@@ -2581,6 +2581,18 @@ abstract class AppLocalizations {
   /// **'画面共有の配信に失敗しました'**
   String get voiceErrorScreenSharePublishFailed;
 
+  /// No description provided for @voiceErrorScreenShareCodecUnsupported.
+  ///
+  /// In ja, this message translates to:
+  /// **'配信サーバーがその映像コーデックを許可していないため、そのまま配信できませんでした'**
+  String get voiceErrorScreenShareCodecUnsupported;
+
+  /// No description provided for @voiceErrorScreenSharePeerDisconnected.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS の配信が終わりました'**
+  String get voiceErrorScreenSharePeerDisconnected;
+
   /// No description provided for @voiceScreenSharePickerTitle.
   ///
   /// In ja, this message translates to:
@@ -2784,6 +2796,186 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'解像度・システム音声・カーソルとフレームレートの引き上げは次回の共有開始時、ビットレートとフレームレートの引き下げは配信中にも反映されます'**
   String get voiceScreenShareApplyNote;
+
+  /// No description provided for @voiceWhipTab.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS (WHIP)'**
+  String get voiceWhipTab;
+
+  /// No description provided for @voiceWhipIdle.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS の配信開始を待っています'**
+  String get voiceWhipIdle;
+
+  /// No description provided for @voiceWhipConnecting.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS に接続しています'**
+  String get voiceWhipConnecting;
+
+  /// No description provided for @voiceWhipConnected.
+  ///
+  /// In ja, this message translates to:
+  /// **'接続済み。最初のキーフレームを待機中です'**
+  String get voiceWhipConnected;
+
+  /// No description provided for @voiceWhipStreaming.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS から映像を受信中'**
+  String get voiceWhipStreaming;
+
+  /// No description provided for @voiceWhipStatResolution.
+  ///
+  /// In ja, this message translates to:
+  /// **'解像度'**
+  String get voiceWhipStatResolution;
+
+  /// No description provided for @voiceWhipStatCodec.
+  ///
+  /// In ja, this message translates to:
+  /// **'コーデック'**
+  String get voiceWhipStatCodec;
+
+  /// No description provided for @voiceWhipStatAudio.
+  ///
+  /// In ja, this message translates to:
+  /// **'音声'**
+  String get voiceWhipStatAudio;
+
+  /// No description provided for @voiceWhipAudioYes.
+  ///
+  /// In ja, this message translates to:
+  /// **'あり'**
+  String get voiceWhipAudioYes;
+
+  /// No description provided for @voiceWhipAudioNo.
+  ///
+  /// In ja, this message translates to:
+  /// **'なし'**
+  String get voiceWhipAudioNo;
+
+  /// No description provided for @voiceWhipNoAudioNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）'**
+  String get voiceWhipNoAudioNote;
+
+  /// WHIP パススルーでフレームが捨てられている警告
+  ///
+  /// In ja, this message translates to:
+  /// **'{dropped} フレームが破棄されています。OBS のビットレートを見直してください'**
+  String voiceWhipDroppedWarning(int dropped);
+
+  /// No description provided for @voiceWhipEndedStopped.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS 入力を終了しました'**
+  String get voiceWhipEndedStopped;
+
+  /// No description provided for @voiceWhipEndedConnectionFailed.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS との接続が切れました'**
+  String get voiceWhipEndedConnectionFailed;
+
+  /// No description provided for @voiceWhipEndedAudioFailed.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS の音声を中継できませんでした。音声なしで共有します'**
+  String get voiceWhipEndedAudioFailed;
+
+  /// No description provided for @voiceWhipEndedSetupFailed.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS とのセッション確立に失敗しました'**
+  String get voiceWhipEndedSetupFailed;
+
+  /// WHIP サーバーのポート競合エラー
+  ///
+  /// In ja, this message translates to:
+  /// **'ポート {port} はすでに使われています'**
+  String voiceWhipErrorPortInUse(int port);
+
+  /// No description provided for @voiceWhipSettingsTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS 入力 (WHIP)'**
+  String get voiceWhipSettingsTitle;
+
+  /// No description provided for @voiceWhipSettingsDescription.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS の WHIP 配信を受け取り、再エンコードせずに画面共有として中継します'**
+  String get voiceWhipSettingsDescription;
+
+  /// No description provided for @voiceWhipUrlTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'WHIP URL'**
+  String get voiceWhipUrlTitle;
+
+  /// No description provided for @voiceWhipTokenTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'ベアラートークン'**
+  String get voiceWhipTokenTitle;
+
+  /// No description provided for @voiceWhipTokenRegenerate.
+  ///
+  /// In ja, this message translates to:
+  /// **'トークンを作り直す'**
+  String get voiceWhipTokenRegenerate;
+
+  /// No description provided for @voiceWhipTokenRegenerateNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'作り直したあとは OBS 側にも貼り直しが必要です'**
+  String get voiceWhipTokenRegenerateNote;
+
+  /// No description provided for @voiceWhipTokenCopied.
+  ///
+  /// In ja, this message translates to:
+  /// **'トークンをコピーしました'**
+  String get voiceWhipTokenCopied;
+
+  /// No description provided for @voiceWhipPortTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'ポート'**
+  String get voiceWhipPortTitle;
+
+  /// No description provided for @voiceWhipPortSave.
+  ///
+  /// In ja, this message translates to:
+  /// **'ポートを保存'**
+  String get voiceWhipPortSave;
+
+  /// WHIP サーバーの待受け中表示
+  ///
+  /// In ja, this message translates to:
+  /// **'127.0.0.1:{port} で待ち受けています'**
+  String voiceWhipListening(int port);
+
+  /// No description provided for @voiceWhipNotListening.
+  ///
+  /// In ja, this message translates to:
+  /// **'WHIP サーバーは待機していません。通話中に OBS (WHIP) タブを開いている間だけ待ち受けます'**
+  String get voiceWhipNotListening;
+
+  /// No description provided for @voiceWhipRecommendedTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS の推奨設定'**
+  String get voiceWhipRecommendedTitle;
+
+  /// No description provided for @voiceWhipRecommendedBody.
+  ///
+  /// In ja, this message translates to:
+  /// **'配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートは 15000 kbps 以下) / 音声: Opus'**
+  String get voiceWhipRecommendedBody;
 
   /// No description provided for @voicePttShortcut.
   ///

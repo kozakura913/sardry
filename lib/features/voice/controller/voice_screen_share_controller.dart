@@ -14,6 +14,7 @@ import '../../../core/logging.dart';
 import '../broadcast_settings.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
+import '../whip/whip_models.dart';
 import 'voice_track_utils.dart';
 
 // コンストラクタの引数名を読みやすい公開名に保つため、private フィールドへの
@@ -42,6 +43,77 @@ class PreparedScreenShare {
 
   final lk.LocalVideoTrack videoTrack;
   final lk.LocalAudioTrack? audioTrack;
+}
+
+/// WHIP（OBS 入力）で共有するソース。テストでは偽物に差し替える。
+///
+/// セッションそのものは渡さず、共有に必要な値（リレーのソース ID、
+/// ネゴシエートされた映像コーデック、音声のリレーの有無）だけを公開する。
+abstract interface class WhipScreenShareSource {
+  /// エンコード済みリレーのソース ID（`whip-relay:<id>`）。
+  String get sourceId;
+
+  /// OBS とネゴシエートした映像コーデック。
+  WhipVideoCodec get codec;
+
+  /// 音声のリレーが動いているか。false なら映像だけで共有する。
+  bool get hasAudio;
+}
+
+/// WHIP パススルー配信で、実際にネゴシエートされたコーデックを求める。
+///
+/// サーバーが配信コーデックを書き換えた場合（`enabledPublishCodecs` の
+/// フォールバック）、パススルーが黙って壊れるため検知してエラーにする。
+/// ネゴシエーション前などでコーデックが読めない場合は null（検証しない）。
+@visibleForTesting
+String? whipNegotiatedCodecMismatch(
+  rtc.RTCRtpParameters? params,
+  WhipVideoCodec codec,
+) {
+  final codecs = params?.codecs;
+  if (codecs == null || codecs.isEmpty) return null;
+  final names = <String>{};
+  for (final c in codecs) {
+    final name = (c.name ?? '').toLowerCase();
+    // rtx は再送拡張で本体コーデックではない。
+    if (name.isEmpty || name == 'rtx') continue;
+    names.add(name);
+  }
+  if (names.isEmpty) return null;
+  if (names.contains(codec.name)) return null;
+  return names.join(', ');
+}
+
+/// AV1 の publish 直後に `scalabilityMode` を L1T1 へ補正する。
+///
+/// livekit_client は AV1 の画面共有で常に L1T3 を指定するが、パススルー
+/// エンコーダーは L1T1 以外を拒否する。`setParameters` が失敗・拒否された
+/// 場合はログに残すだけ（実機での確認材料）。
+@visibleForTesting
+Future<void> fixWhipAv1ScalabilityMode(rtc.RTCRtpSender? sender) async {
+  if (sender == null) return;
+  try {
+    final params = sender.parameters;
+    final encodings = params.encodings;
+    if (encodings == null || encodings.isEmpty) return;
+    var changed = false;
+    for (final encoding in encodings) {
+      if (encoding.scalabilityMode != kWhipPassthroughScalabilityMode) {
+        encoding.scalabilityMode = kWhipPassthroughScalabilityMode;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    final ok = await sender.setParameters(params);
+    if (!ok) {
+      log('voice').warning(
+        'WHIP AV1 の scalabilityMode を '
+        '$kWhipPassthroughScalabilityMode に変更できませんでした',
+      );
+    }
+  } on Object catch (e) {
+    log('voice').warning('WHIP AV1 の scalabilityMode の補正に失敗しました', e);
+  }
 }
 
 /// 既定の画面共有トラック生成。
@@ -182,6 +254,9 @@ class VoiceScreenShareController {
   lk.LocalAudioTrack? _audioTrack;
   lk.LocalTrackPublication<lk.LocalAudioTrack>? _audioPublication;
 
+  /// 共有中の WHIP パススルーの映像コーデック（通常の共有・未共有なら null）。
+  WhipVideoCodec? _whipCodec;
+
   /// 画面共有の開始・停止を直列化するための実行中 Future。
   Future<void>? _op;
   bool _busy = false;
@@ -318,6 +393,28 @@ class VoiceScreenShareController {
     );
   }
 
+  /// WHIP（OBS 入力）で画面共有を開始する。
+  ///
+  /// 映像と音声（`screenShareAudio`）はエンコード済みリレー由来のトラックを
+  /// そのままパススルー配信する。開始条件（接続済み・未共有・非処理中）は
+  /// [start] と同じ。配信コーデックがサーバー側で書き換えられた場合は
+  /// [VoiceScreenShareErrorCode.codecUnsupported] を投げる。
+  Future<void> startWhip({
+    required WhipScreenShareSource source,
+    String? sourceName,
+  }) async {
+    if (_room() == null || !_isConnected()) {
+      return;
+    }
+    if (_track != null || _busy) return;
+    _stopRequested = false;
+    _busy = true;
+    _onStateChanged(busy: true, clearSourceName: false);
+    await _runScreenShareOp(
+      () => _startWhipScreenShare(source: source, sourceName: sourceName),
+    );
+  }
+
   /// 画面共有を停止する。
   ///
   /// 共有中でも開始処理中でもないときは何もしない。停止は再接続中でも実行し、
@@ -363,9 +460,23 @@ class VoiceScreenShareController {
     }
   }
 
+  Future<void> _startWhipScreenShare({
+    required WhipScreenShareSource source,
+    String? sourceName,
+  }) async {
+    await _startScreenShare(
+      sourceId: source.sourceId,
+      sourceName: sourceName,
+      whipCodec: source.codec,
+      whipAudio: source.hasAudio,
+    );
+  }
+
   Future<void> _startScreenShare({
     required String sourceId,
     String? sourceName,
+    WhipVideoCodec? whipCodec,
+    bool whipAudio = false,
   }) async {
     if (_track != null) return;
     final room = _room();
@@ -382,6 +493,7 @@ class VoiceScreenShareController {
     final options = buildScreenShareCaptureOptions(
       _broadcastSettings(),
       sourceId: sourceId,
+      whipAudio: whipAudio,
     );
     List<lk.LocalTrack> tracks;
     try {
@@ -407,6 +519,7 @@ class VoiceScreenShareController {
       audioTrack: audioTrack,
       gen: gen,
       sourceName: sourceName,
+      whipCodec: whipCodec,
     );
   }
 
@@ -444,6 +557,7 @@ class VoiceScreenShareController {
     required lk.LocalAudioTrack? audioTrack,
     required int gen,
     String? sourceName,
+    WhipVideoCodec? whipCodec,
   }) async {
     var activeAudioTrack = audioTrack;
     // publish 前に OS 側でキャプチャが終了したか。
@@ -481,7 +595,10 @@ class VoiceScreenShareController {
     try {
       publication = await local.publishVideoTrack(
         video,
-        publishOptions: buildScreenSharePublishOptions(_broadcastSettings()),
+        publishOptions: buildScreenSharePublishOptions(
+          _broadcastSettings(),
+          codec: whipCodec,
+        ),
       );
     } on Object catch (e) {
       await discardTracks();
@@ -542,11 +659,48 @@ class VoiceScreenShareController {
     // publish 待ちに OS 側で終了した場合（videoEnded）や停止要求・退出があった場合は、
     // 直前の shouldAbort() で unpublish・破棄してここへ到達しない。ここから先は
     // 共有状態を確定させるだけでよい。
+    //
+    // WHIP パススルー: 実際にネゴシエートされたコーデックが要求と一致するかを
+    // 確認し、AV1 なら scalabilityMode を L1T1 へ補正する。サーバーが配信コーデックを
+    // 書き換えていた場合はパススルーが壊れるため、公開を取り消してエラーにする。
+    if (whipCodec != null) {
+      final mismatch = whipNegotiatedCodecMismatch(
+        video.sender?.parameters,
+        whipCodec,
+      );
+      if (mismatch != null) {
+        log('voice').warning(
+          'WHIP の配信コーデックがサーバー側で書き換えられました '
+          '(要求: ${whipCodec.name}, 実際の候補: $mismatch)',
+        );
+        try {
+          await local.removePublishedTrack(publication.sid);
+        } on Object {
+          // 既に外れている。
+        }
+        if (audioPublication != null) {
+          try {
+            await local.removePublishedTrack(audioPublication.sid);
+          } on Object {
+            // 既に外れている。
+          }
+        }
+        await discardTracks();
+        throw VoiceScreenShareException(
+          VoiceScreenShareErrorCode.codecUnsupported,
+          mismatch,
+        );
+      }
+      if (whipCodec == WhipVideoCodec.av1) {
+        await fixWhipAv1ScalabilityMode(video.sender);
+      }
+    }
     _track = video;
     _publication = publication;
     _audioTrack = activeAudioTrack;
     _audioPublication = audioPublication;
     _sourceName = sourceName;
+    _whipCodec = whipCodec;
     final localId = _localStreamId();
     if (localId != null) _onLocalStreamStarted(localId);
     // E2EE ルームでは自分の鍵インデックスを画面共有の送信側にも適用する。
@@ -570,6 +724,7 @@ class VoiceScreenShareController {
     _audioTrack = null;
     _audioPublication = null;
     _sourceName = null;
+    _whipCodec = null;
     final local = _room()?.localParticipant;
     if (local != null) {
       if (publication != null) {
@@ -700,6 +855,9 @@ class VoiceScreenShareController {
   Future<void> applyEncoding(BroadcastSettings settings) async {
     final sender = _track?.sender;
     if (sender == null) return;
+    // WHIP パススルーは OBS のエンコーダーが送出を決めるため、配信設定の
+    // ビットレート・フレームレートは適用しない（applyEncoding は無視）。
+    if (_whipCodec != null) return;
     try {
       final params = sender.parameters;
       final encodings = params.encodings;
@@ -763,6 +921,7 @@ class VoiceScreenShareController {
     _audioTrack = null;
     _audioPublication = null;
     _sourceName = null;
+    _whipCodec = null;
     return (video: video, audio: audio);
   }
 }

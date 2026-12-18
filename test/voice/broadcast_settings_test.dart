@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix_voice/features/voice/broadcast_settings.dart';
 import 'package:matrix_voice/features/voice/voice_models.dart';
+import 'package:matrix_voice/features/voice/whip/whip_models.dart';
 
 void main() {
   group('BroadcastSettings カメラ既定値', () {
@@ -433,6 +434,90 @@ void main() {
         kMaxScreenShareBitrateKbps * 1000,
       );
       expect(high.screenShareEncoding!.maxFramerate, kMaxScreenShareFps);
+    });
+  });
+
+  group('WHIP のキャプチャ・配信オプション', () {
+    test('リレーソース ID の判定', () {
+      expect(isWhipRelaySourceId('whip-relay:abc123'), isTrue);
+      expect(isWhipRelaySourceId('screen:1'), isFalse);
+      expect(isWhipRelaySourceId(''), isFalse);
+    });
+
+    test('リレーソースは解像度上限・カーソル・フレームレートを付けない', () {
+      final options = buildScreenShareCaptureOptions(
+        const BroadcastSettings(
+          screenShareResolution: ScreenShareResolution.p720,
+          screenShareFps: 15,
+          screenShareShowCursor: true,
+        ),
+        sourceId: 'whip-relay:42',
+        whipAudio: true,
+      );
+      expect(options.sourceId, 'whip-relay:42');
+      expect(options.captureScreenAudio, isTrue);
+      expect(options.maxWidth, isNull);
+      expect(options.maxHeight, isNull);
+      expect(options.maxFrameRate, isNull);
+      final map = options.toMediaConstraintsMap();
+      expect(map['deviceId'], {'exact': 'whip-relay:42'});
+      expect(map['mandatory'], isNot(contains('maxWidth')));
+      expect(map['mandatory'], isNot(contains('frameRate')));
+    });
+
+    test('音声なしセッションなら captureScreenAudio は false', () {
+      final options = buildScreenShareCaptureOptions(
+        const BroadcastSettings(screenShareAudioEnabled: true),
+        sourceId: 'whip-relay:42',
+      );
+      expect(options.captureScreenAudio, isFalse);
+    });
+
+    test('パススルー配信オプション (H.264)', () {
+      final options = buildScreenSharePublishOptions(
+        const BroadcastSettings(
+          screenShareBitrateKbps: 6000,
+          screenShareFps: 30,
+        ),
+        codec: WhipVideoCodec.h264,
+      );
+      expect(options.videoCodec, 'h264');
+      expect(options.backupVideoCodec.enabled, isFalse);
+      expect(options.simulcast, isFalse);
+      expect(
+        options.degradationPreference,
+        lk.DegradationPreference.maintainResolution,
+      );
+      final encoding = options.screenShareEncoding;
+      expect(encoding, isNotNull);
+      expect(encoding!.maxBitrate, kWhipPassthroughMaxBitrate);
+      expect(kWhipPassthroughMaxBitrate, kMaxScreenShareBitrateKbps * 1000);
+      // 送信側がフレームを捨てないよう、設定のスライダー値は使わない。
+      expect(encoding.maxBitrate, greaterThan(6000 * 1000));
+      expect(encoding.maxFramerate, kWhipPassthroughMaxFramerate);
+      expect(
+        options.scalabilityMode,
+        isNull,
+        reason: 'AV1 の L1T1 補正は publish 後に行うため、ここでは指定しない',
+      );
+    });
+
+    test('パススルー配信オプション (AV1)', () {
+      final options = buildScreenSharePublishOptions(
+        const BroadcastSettings(),
+        codec: WhipVideoCodec.av1,
+      );
+      expect(options.videoCodec, 'av1');
+      expect(options.backupVideoCodec.enabled, isFalse);
+      expect(options.simulcast, isFalse);
+    });
+
+    test('コーデックなし (通常の共有) は配信コーデックを指定しない', () {
+      final options = buildScreenSharePublishOptions(
+        const BroadcastSettings(),
+      );
+      expect(options.videoCodec, isNot(anyOf('h264', 'av1')));
+      expect(options.backupVideoCodec.enabled, isTrue);
     });
   });
 }

@@ -13,6 +13,7 @@ import 'package:matrix_voice/features/voice/broadcast_settings.dart';
 import 'package:matrix_voice/features/voice/voice_controller.dart';
 import 'package:matrix_voice/features/voice/voice_error_format.dart';
 import 'package:matrix_voice/features/voice/voice_models.dart';
+import 'package:matrix_voice/features/voice/whip/whip_models.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -58,6 +59,23 @@ class _FakeMediaStream extends Fake implements rtc.MediaStream {
 
   @override
   String get id => _id;
+}
+
+/// WHIP（OBS 入力）の共有ソースのフェイク。
+class _FakeWhipSource implements WhipScreenShareSource {
+  _FakeWhipSource({
+    this.codec = WhipVideoCodec.h264,
+    this.hasAudio = true,
+  });
+
+  @override
+  String get sourceId => 'whip-relay:42';
+
+  @override
+  final WhipVideoCodec codec;
+
+  @override
+  final bool hasAudio;
 }
 
 void main() {
@@ -132,6 +150,7 @@ void main() {
   _MockScreenShareVideoTrack screenShareVideoTrack({
     _FakeMediaStreamTrack? mediaTrack,
     rtc.MediaStream? mediaStream,
+    rtc.RTCRtpSender? sender,
   }) {
     final track = _MockScreenShareVideoTrack();
     when(() => track.stop()).thenAnswer((_) async => true);
@@ -140,7 +159,7 @@ void main() {
         .thenReturn(mediaTrack ?? _FakeMediaStreamTrack());
     when(() => track.mediaStream)
         .thenReturn(mediaStream ?? _FakeMediaStream('stream-video'));
-    when(() => track.sender).thenReturn(null);
+    when(() => track.sender).thenReturn(sender);
     return track;
   }
 
@@ -1315,5 +1334,247 @@ void main() {
         expect(videoMediaTrack.stopCount, 0);
       },
     );
+  });
+
+  group('WHIP（OBS 入力）での共有', () {
+    test('パススルーで映像と音声公開し、音声リレー中は screenShareAudio も配信する', () async {
+      final video = screenShareVideoTrack();
+      final audio = screenShareAudioTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      final audioPub = audioPublication('TR_WA', track: audio);
+      MvScreenShareCaptureOptions? captured;
+
+      final vc = createController(
+        tracksFactory: (options) async {
+          captured = options;
+          return [video, audio];
+        },
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+      stubPublishAudio(audioPub);
+
+      await vc.startWhipScreenShare(
+        _FakeWhipSource(hasAudio: true),
+        sourceName: 'OBS (WHIP)',
+      );
+
+      // リレー由来のソース。解像度上限は付けず、音声はリレーから取る。
+      expect(captured, isNotNull);
+      expect(captured!.sourceId, 'whip-relay:42');
+      expect(captured!.captureScreenAudio, isTrue);
+      expect(captured!.maxWidth, isNull);
+      expect(captured!.maxHeight, isNull);
+
+      final published = verify(
+        () => participant.publishVideoTrack(
+          captureAny(),
+          publishOptions: captureAny(named: 'publishOptions'),
+        ),
+      ).captured;
+      final options = published[1] as lk.VideoPublishOptions;
+      expect(options.videoCodec, 'h264');
+      expect(options.backupVideoCodec.enabled, isFalse);
+      expect(options.simulcast, isFalse);
+      expect(options.screenShareEncoding!.maxBitrate, 15000 * 1000);
+
+      verify(() => audio.start()).called(1);
+      verify(
+        () => participant.publishAudioTrack(
+          audio,
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).called(1);
+      expect(vc.state.screenShareEnabled, isTrue);
+      expect(vc.state.screenShareSourceName, 'OBS (WHIP)');
+    });
+
+    test('音声なしのセッションは captureScreenAudio なしで映像だけ配信する', () async {
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      MvScreenShareCaptureOptions? captured;
+
+      final vc = createController(
+        tracksFactory: (options) async {
+          captured = options;
+          return [video];
+        },
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await vc.startWhipScreenShare(_FakeWhipSource(hasAudio: false));
+
+      expect(captured!.captureScreenAudio, isFalse);
+      verifyNever(
+        () => participant.publishAudioTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      );
+      expect(vc.state.screenShareEnabled, isTrue);
+    });
+
+    test('サーバーが配信コーデックを書き換えていたらエラーで公開を取り消す', () async {
+      final sender = _MockRtpSender();
+      when(
+        () => sender.parameters,
+      ).thenReturn(
+        rtc.RTCRtpParameters(codecs: [rtc.RTCRTPCodec(name: 'VP8')]),
+      );
+      final video = screenShareVideoTrack(sender: sender);
+      final videoPub = videoPublication('TR_W', track: video);
+
+      final vc = createController(tracksFactory: (_) async => [video]);
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await expectLater(
+        vc.startWhipScreenShare(_FakeWhipSource(codec: WhipVideoCodec.h264)),
+        throwsA(
+          isA<VoiceScreenShareException>().having(
+            (e) => e.code,
+            'code',
+            VoiceScreenShareErrorCode.codecUnsupported,
+          ),
+        ),
+      );
+
+      verify(() => participant.removePublishedTrack('TR_W')).called(1);
+      verify(() => video.dispose()).called(1);
+      expect(vc.state.screenShareEnabled, isFalse);
+      expect(vc.state.screenShareSourceName, isNull);
+    });
+
+    test('AV1 は publish 直後に scalabilityMode を L1T1 へ補正する', () async {
+      final encoding = rtc.RTCRtpEncoding(scalabilityMode: 'L1T3');
+      final sender = _MockRtpSender();
+      when(
+        () => sender.parameters,
+      ).thenReturn(
+        rtc.RTCRtpParameters(
+          codecs: [rtc.RTCRTPCodec(name: 'AV1')],
+          encodings: [encoding],
+        ),
+      );
+      rtc.RTCRtpParameters? applied;
+      when(() => sender.setParameters(any())).thenAnswer((inv) async {
+        applied = inv.positionalArguments.first as rtc.RTCRtpParameters;
+        return true;
+      });
+      final video = screenShareVideoTrack(sender: sender);
+      final videoPub = videoPublication('TR_W', track: video);
+
+      final vc = createController(tracksFactory: (_) async => [video]);
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await vc.startWhipScreenShare(_FakeWhipSource(codec: WhipVideoCodec.av1));
+
+      expect(vc.state.screenShareEnabled, isTrue);
+      expect(applied, isNotNull);
+      expect(applied!.encodings!.single.scalabilityMode, 'L1T1');
+    });
+
+    test('WHIP 共有中は配信設定の即時反映 (applyEncoding) を無視する', () async {
+      final encoding = rtc.RTCRtpEncoding(maxBitrate: 1, maxFramerate: 1);
+      final sender = _MockRtpSender();
+      when(
+        () => sender.parameters,
+      ).thenReturn(
+        rtc.RTCRtpParameters(
+          codecs: [rtc.RTCRTPCodec(name: 'H264')],
+          encodings: [encoding],
+        ),
+      );
+      when(() => sender.setParameters(any())).thenAnswer((_) async => true);
+      final video = screenShareVideoTrack(sender: sender);
+      final videoPub = videoPublication('TR_W', track: video);
+
+      final vc = createController(tracksFactory: (_) async => [video]);
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await vc.startWhipScreenShare(_FakeWhipSource());
+      expect(vc.state.screenShareEnabled, isTrue);
+
+      await vc.updateBroadcastSettings(
+        const BroadcastSettings(
+          screenShareBitrateKbps: 1000,
+          screenShareFps: 10,
+        ),
+      );
+      verifyNever(() => sender.setParameters(any()));
+    });
+
+    test('共有を止めてもソース (WHIP セッション) はそのまま', () async {
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      final vc = createController(tracksFactory: (_) async => [video]);
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      final source = _FakeWhipSource();
+      await vc.startWhipScreenShare(source);
+      await vc.stopScreenShare();
+
+      expect(vc.state.screenShareEnabled, isFalse);
+      // セッション側 (呼び出し側) はそのまま再度開始できる。
+      await vc.startWhipScreenShare(source);
+      expect(vc.state.screenShareEnabled, isTrue);
+      verify(() => participant.publishVideoTrack(
+        video,
+        publishOptions: any(named: 'publishOptions'),
+      )).called(2);
+    });
+  });
+
+  group('whipNegotiatedCodecMismatch', () {
+    test('ネゴシエーション前は検証しない', () {
+      expect(whipNegotiatedCodecMismatch(null, WhipVideoCodec.h264), isNull);
+      expect(
+        whipNegotiatedCodecMismatch(
+          rtc.RTCRtpParameters(codecs: const []),
+          WhipVideoCodec.h264,
+        ),
+        isNull,
+      );
+    });
+
+    test('要求どおりの場合は null', () {
+      expect(
+        whipNegotiatedCodecMismatch(
+          rtc.RTCRtpParameters(
+            codecs: [
+              rtc.RTCRTPCodec(name: 'H264'),
+              rtc.RTCRTPCodec(name: 'rtx'),
+            ],
+          ),
+          WhipVideoCodec.h264,
+        ),
+        isNull,
+      );
+    });
+
+    test('書き換えられている場合は実際の候補名を返す', () {
+      expect(
+        whipNegotiatedCodecMismatch(
+          rtc.RTCRtpParameters(
+            codecs: [
+              rtc.RTCRTPCodec(name: 'VP8'),
+              rtc.RTCRTPCodec(name: 'rtx'),
+            ],
+          ),
+          WhipVideoCodec.av1,
+        ),
+        'vp8',
+      );
+    });
   });
 }

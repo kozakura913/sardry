@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/logging.dart';
 import 'voice_models.dart';
+import 'whip/whip_models.dart';
 
 /// 画面共有の解像度。
 ///
@@ -362,11 +363,52 @@ lk.VideoParameters _screenShareVideoParameters(
     lk.VideoParametersPresets.screenShareH1440FPS30,
 };
 
+/// エンコード済みリレーのソース ID の接頭辞 (flutter-webrtc 側と共通)。
+const String kWhipRelaySourcePrefix = 'whip-relay:';
+
+/// [sourceId] が WHIP のエンコード済みリレーのソース ID かどうか。
+bool isWhipRelaySourceId(String sourceId) =>
+    sourceId.startsWith(kWhipRelaySourcePrefix);
+
+/// WHIP パススルー配信のビットレート上限 (bps)。
+///
+/// OBS の出力レートに追従できないため、設定のスライダー上限 (15000 kbps) と
+/// 同じ値をそのまま使う。これより低い値を指定すると送信側でフレームが捨てられる。
+const int kWhipPassthroughMaxBitrate = kMaxScreenShareBitrateKbps * 1000;
+
+/// WHIP パススルー配信に使うフレームレートの上限。
+///
+/// `VideoEncoding.maxFramerate` は必須で、パススルーではフレームレートを
+/// 制御しない。OBS 側が出す値を常に上回る大きな値を置き、フレームを
+/// 落とさないようにするだけでよい。
+const int kWhipPassthroughMaxFramerate = 120;
+
+/// WHIP パススルー配信で AV1 に求める scalabilityMode。
+///
+/// livekit_client は AV1 の画面共有で常に `L1T3` を指定するが、パススルー
+/// エンコーダーは単一の空間・時間レイヤーしか転送できないため `L1T1` 以外を
+/// 拒否する。publish 直後に [fixWhipAv1ScalabilityMode] で補正する。
+const String kWhipPassthroughScalabilityMode = 'L1T1';
+
 /// [BroadcastSettings] から画面共有のキャプチャオプションを組み立てる。
+///
+/// [whipAudio] は WHIP のリレーソースを使うときに音声を付けるかどうか。
+/// リレー由来のソースはキャプチャではなく転送なので、解像度上限・カーソル・
+/// フレームレートは付けられない (ネイティブ側でも無視される)。
 MvScreenShareCaptureOptions buildScreenShareCaptureOptions(
   BroadcastSettings settings, {
   required String sourceId,
+  bool whipAudio = false,
 }) {
+  if (isWhipRelaySourceId(sourceId)) {
+    return MvScreenShareCaptureOptions(
+      sourceId: sourceId,
+      params: lk.VideoParametersPresets.screenShareH1080FPS30,
+      captureScreenAudio: whipAudio,
+      // 解像度上限はつけない (リレーはスケールできない)。
+      showCursor: false,
+    );
+  }
   final resolution = settings.screenShareResolution;
   return MvScreenShareCaptureOptions(
     sourceId: sourceId,
@@ -383,17 +425,37 @@ MvScreenShareCaptureOptions buildScreenShareCaptureOptions(
 ///
 /// 画面共有は解像度を優先し、帯域が詰まっても解像度を落としすぎないよう
 /// `maintainResolution` を指定する。シムキャストは使わない（1 本の高画質配信）。
+///
+/// [codec] を渡すと WHIP のパススルー配信として組み立てる。ネゴシエートされた
+/// コーデックをそのまま指定し、バックアップコーデックをoff、ビットレートは
+/// OBS の出力に追従できるよう上限を大きくし、フレームレートは落とさない値を
+/// 置く。サイマルキャストと `maintainResolution` は通常の共有と同じ。
 lk.VideoPublishOptions buildScreenSharePublishOptions(
-  BroadcastSettings settings,
-) => lk.VideoPublishOptions(
-  simulcast: false,
-  screenShareEncoding: lk.VideoEncoding(
-    maxBitrate:
-        clampScreenShareBitrateKbps(settings.screenShareBitrateKbps) * 1000,
-    maxFramerate: clampScreenShareFps(settings.screenShareFps),
-  ),
-  degradationPreference: lk.DegradationPreference.maintainResolution,
-);
+  BroadcastSettings settings, {
+  WhipVideoCodec? codec,
+}) {
+  if (codec != null) {
+    return lk.VideoPublishOptions(
+      simulcast: false,
+      videoCodec: codec.name,
+      backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
+      screenShareEncoding: const lk.VideoEncoding(
+        maxBitrate: kWhipPassthroughMaxBitrate,
+        maxFramerate: kWhipPassthroughMaxFramerate,
+      ),
+      degradationPreference: lk.DegradationPreference.maintainResolution,
+    );
+  }
+  return lk.VideoPublishOptions(
+    simulcast: false,
+    screenShareEncoding: lk.VideoEncoding(
+      maxBitrate:
+          clampScreenShareBitrateKbps(settings.screenShareBitrateKbps) * 1000,
+      maxFramerate: clampScreenShareFps(settings.screenShareFps),
+    ),
+    degradationPreference: lk.DegradationPreference.maintainResolution,
+  );
+}
 
 /// [BroadcastSettings] を shared_preferences に保存する。
 class BroadcastSettingsStore {

@@ -956,6 +956,8 @@
   "voiceErrorScreenShareSourceNotFound": "共有する画面が見つかりません",
   "voiceErrorScreenShareUnavailable": "画面共有を開始できません",
   "voiceErrorScreenSharePublishFailed": "画面共有の配信に失敗しました",
+  "voiceErrorScreenShareCodecUnsupported": "配信サーバーがその映像コーデックを許可していないため、そのまま配信できませんでした",
+  "voiceErrorScreenSharePeerDisconnected": "OBS の配信が終わりました",
   "voiceScreenSharePickerTitle": "画面を共有",
   "voiceScreenShareStart": "画面共有を開始",
   "voiceScreenShareStop": "画面共有を停止",
@@ -1014,6 +1016,60 @@
   "voiceScreenShareCursorTitle": "カーソルを表示",
   "voiceScreenShareCursorSub": "共有映像にマウスカーソルを含めます",
   "voiceScreenShareApplyNote": "解像度・システム音声・カーソルとフレームレートの引き上げは次回の共有開始時、ビットレートとフレームレートの引き下げは配信中にも反映されます",
+  "voiceWhipTab": "OBS (WHIP)",
+  "voiceWhipIdle": "OBS の配信開始を待っています",
+  "voiceWhipConnecting": "OBS に接続しています",
+  "voiceWhipConnected": "接続済み。最初のキーフレームを待機中です",
+  "voiceWhipStreaming": "OBS から映像を受信中",
+  "voiceWhipStatResolution": "解像度",
+  "voiceWhipStatCodec": "コーデック",
+  "voiceWhipStatAudio": "音声",
+  "voiceWhipAudioYes": "あり",
+  "voiceWhipAudioNo": "なし",
+  "voiceWhipNoAudioNote": "音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）",
+  "voiceWhipDroppedWarning": "{dropped} フレームが破棄されています。OBS のビットレートを見直してください",
+  "@voiceWhipDroppedWarning": {
+    "description": "WHIP パススルーでフレームが捨てられている警告",
+    "placeholders": {
+      "dropped": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceWhipEndedStopped": "OBS 入力を終了しました",
+  "voiceWhipEndedConnectionFailed": "OBS との接続が切れました",
+  "voiceWhipEndedAudioFailed": "OBS の音声を中継できませんでした。音声なしで共有します",
+  "voiceWhipEndedSetupFailed": "OBS とのセッション確立に失敗しました",
+  "voiceWhipErrorPortInUse": "ポート {port} はすでに使われています",
+  "@voiceWhipErrorPortInUse": {
+    "description": "WHIP サーバーのポート競合エラー",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceWhipSettingsTitle": "OBS 入力 (WHIP)",
+  "voiceWhipSettingsDescription": "OBS の WHIP 配信を受け取り、再エンコードせずに画面共有として中継します",
+  "voiceWhipUrlTitle": "WHIP URL",
+  "voiceWhipTokenTitle": "ベアラートークン",
+  "voiceWhipTokenRegenerate": "トークンを作り直す",
+  "voiceWhipTokenRegenerateNote": "作り直したあとは OBS 側にも貼り直しが必要です",
+  "voiceWhipTokenCopied": "トークンをコピーしました",
+  "voiceWhipPortTitle": "ポート",
+  "voiceWhipPortSave": "ポートを保存",
+  "voiceWhipListening": "127.0.0.1:{port} で待ち受けています",
+  "@voiceWhipListening": {
+    "description": "WHIP サーバーの待受け中表示",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceWhipNotListening": "WHIP サーバーは待機していません。通話中に OBS (WHIP) タブを開いている間だけ待ち受けます",
+  "voiceWhipRecommendedTitle": "OBS の推奨設定",
+  "voiceWhipRecommendedBody": "配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートは 15000 kbps 以下) / 音声: Opus",
   "voicePttShortcut": "PTT ショートカット",
   "voicePttPressKey": "キーを押してください…",
   "voicePttAndroidNote": "※ Android では通話画面の PTT ボタンを使います",
