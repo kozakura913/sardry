@@ -7,14 +7,19 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/l10n.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets/mv_card.dart';
+import '../../../l10n/generated/app_localizations.dart';
 import '../broadcast_settings.dart';
+import '../voice_error_format.dart';
 import '../voice_providers.dart';
+import '../whip/whip_models.dart';
+import '../whip/whip_providers.dart';
 import 'voice_settings_widgets.dart';
 
 class ScreenShareSettingsPage extends ConsumerStatefulWidget {
@@ -137,6 +142,10 @@ class _ScreenShareSettingsPageState
                 _update((s) => s.copyWith(screenShareShowCursor: v)),
           ),
         ),
+        if (ref.watch(whipInputSupportedProvider).value == true) ...[
+          const SizedBox(height: 20),
+          _buildWhipSection(l10n),
+        ],
         const SizedBox(height: 12),
         MvCard(
           shadow: false,
@@ -165,4 +174,182 @@ class _ScreenShareSettingsPageState
     padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
     child: child,
   );
+
+  // ---------------------------------------------------------------- WHIP
+
+  /// WHIP 設定のポート入力欄（設定の読み込み完了後に生成する）。
+  TextEditingController? _portController;
+
+  TextEditingController _portControllerFor(int port) =>
+      _portController ??= TextEditingController(text: '$port');
+
+  @override
+  void dispose() {
+    _portController?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _copyWhipText(String text, String copiedMessage) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(copiedMessage)),
+    );
+  }
+
+  Future<void> _saveWhipPort() async {
+    final raw = int.tryParse(_portController?.text ?? '');
+    if (raw == null) return;
+    await ref.read(whipConfigProvider.notifier).setPort(clampWhipPort(raw));
+  }
+
+  Widget _buildWhipSection(AppLocalizations l10n) {
+    final config = ref.watch(whipConfigProvider).value;
+    final runtime = ref.watch(whipRuntimeProvider);
+    final server = runtime.server;
+    final port = config?.port ?? kDefaultWhipPort;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.voiceWhipSettingsTitle, style: MvText.section),
+        const SizedBox(height: 2),
+        Text(l10n.voiceWhipSettingsDescription, style: MvText.dim),
+        const SizedBox(height: 10),
+        MvCard(
+          key: const Key('screenShareSettings.whipSection'),
+          shadow: false,
+          color: MvColors.cardRaised,
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l10n.voiceWhipUrlTitle, style: MvText.dim),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      whipUrl(server is WhipServerListening ? server.port : port),
+                      key: const Key('screenShareSettings.whipUrl'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: MvColors.textStrong,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy, size: 16),
+                    tooltip: l10n.e2eeRecoveryKeyCopy,
+                    onPressed: () => unawaited(
+                      _copyWhipText(
+                        whipUrl(
+                          server is WhipServerListening ? server.port : port,
+                        ),
+                        l10n.voiceWhipTokenCopied,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(l10n.voiceWhipTokenTitle, style: MvText.dim),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      config?.token ?? '',
+                      key: const Key('screenShareSettings.whipToken'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: MvColors.textStrong,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('screenShareSettings.whipCopyToken'),
+                    icon: const Icon(Icons.copy, size: 16),
+                    tooltip: l10n.e2eeRecoveryKeyCopy,
+                    onPressed: config == null
+                        ? null
+                        : () => unawaited(
+                            _copyWhipText(config.token, l10n.voiceWhipTokenCopied),
+                          ),
+                  ),
+                  IconButton(
+                    key: const Key('screenShareSettings.whipRegenerateToken'),
+                    icon: const Icon(Icons.refresh, size: 16),
+                    tooltip: l10n.voiceWhipTokenRegenerate,
+                    onPressed: () => unawaited(
+                      ref.read(whipConfigProvider.notifier).regenerateToken(),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                l10n.voiceWhipTokenRegenerateNote,
+                style: const TextStyle(fontSize: 11, color: MvColors.textMuted),
+              ),
+              const SizedBox(height: 10),
+              Text(l10n.voiceWhipPortTitle, style: MvText.dim),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 120,
+                    child: TextField(
+                      key: const Key('screenShareSettings.whipPortField'),
+                      controller: _portControllerFor(port),
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  TextButton(
+                    key: const Key('screenShareSettings.whipPortSave'),
+                    onPressed: () => unawaited(_saveWhipPort()),
+                    child: Text(l10n.voiceWhipPortSave),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                switch (server) {
+                  WhipServerListening() => l10n.voiceWhipListening(server.port),
+                  WhipServerStartFailed(:final error) =>
+                    formatVoiceError(error, l10n),
+                  WhipServerStopped() => l10n.voiceWhipNotListening,
+                },
+                key: const Key('screenShareSettings.whipServerState'),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: server is WhipServerStartFailed
+                      ? MvColors.danger
+                      : MvColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        MvCard(
+          shadow: false,
+          color: MvColors.cardRaised,
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l10n.voiceWhipRecommendedTitle, style: MvText.dim),
+              const SizedBox(height: 4),
+              Text(
+                l10n.voiceWhipRecommendedBody,
+                style: const TextStyle(fontSize: 11, color: MvColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

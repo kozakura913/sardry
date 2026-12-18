@@ -23,6 +23,8 @@ import '../voice_controller.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
 import '../voice_providers.dart';
+import '../whip/whip_providers.dart';
+import 'screen_share_whip_tab.dart';
 import 'voice_settings_widgets.dart';
 
 /// テスト差し替え用: Wayland 事前取得済みトラックのプレビュー描画ビルダー。
@@ -35,15 +37,23 @@ final screenShareNativePreviewBuilderProvider =
 ///
 /// X11 / Windows では選んだソース（[source]）を返し、
 /// Wayland（OS ネイティブポータル）では事前取得済みトラック（[prepared]）を返す。
+/// 「OBS (WHIP)」タブでは共有開始の合図だけ返す（[whip] が true）。
 class ScreenSharePickerResult {
   const ScreenSharePickerResult.source(VoiceScreenShareSource this.source)
-    : prepared = null;
+    : prepared = null,
+      whip = false;
 
   const ScreenSharePickerResult.prepared(PreparedScreenShare this.prepared)
-    : source = null;
+    : source = null,
+      whip = false;
+
+  const ScreenSharePickerResult.whip() : source = null, prepared = null, whip = true;
 
   final VoiceScreenShareSource? source;
   final PreparedScreenShare? prepared;
+
+  /// WHIP（OBS 入力）で共有を開始する合図。
+  final bool whip;
 }
 
 /// 画面共有のキャプチャ元を選ばせる。
@@ -84,6 +94,13 @@ class _ScreenSharePickerDialogState
   /// ウィンドウタブを選択中か（false ならモニター）。
   bool _windowsTab = false;
 
+  /// OBS (WHIP) タブを選択中か。選択中は WHIP サーバーを起動する。
+  bool _whipTab = false;
+
+  /// WHIP ランタイム。dispose から ref を使えないのでタブを開いたときに
+  /// 確保しておく (初回は _setWhipTab で初期化する)。
+  late final WhipRuntime _whipRuntime = ref.read(whipRuntimeProvider.notifier);
+
   VoiceScreenShareSource? _selected;
 
   /// Wayland（OS ネイティブポータル）で事前取得済みの画面共有。
@@ -122,6 +139,12 @@ class _ScreenSharePickerDialogState
 
   @override
   void dispose() {
+    if (_whipTab) {
+      // WHIP タブを開いたまま閉じた。共有中・共有開始待ちでなければ
+      // ランタイム側で待受けとセッションが止まる (共有中は維持される)。
+      // dispose では ref を使えないので、開いたときに確保した実体を使う。
+      unawaited(_whipRuntime.closeTab());
+    }
     final prepared = _prepared;
     _prepared = null;
     if (prepared != null) {
@@ -254,10 +277,24 @@ class _ScreenSharePickerDialogState
     }
   }
 
+  /// タブを切り替える。WHIP タブの開閉にあわせてサーバーを起動・停止する。
+  void _setWhipTab(bool select) {
+    if (_whipTab == select) return;
+    _whipTab = select;
+    final notifier = _whipRuntime;
+    if (select) {
+      unawaited(notifier.openTab());
+    } else {
+      unawaited(notifier.closeTab());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final nativePicker = ref.watch(voiceScreenShareNativePickerProvider);
+    final whipSupported =
+        ref.watch(whipInputSupportedProvider).value == true;
     final settings =
         ref.watch(broadcastSettingsProvider).value ?? const BroadcastSettings();
 
@@ -269,8 +306,13 @@ class _ScreenSharePickerDialogState
 
     // 開始できるのは、OS ネイティブポータル利用時は事前取得済みのとき、
     // それ以外は読み込みも失敗もしておらず選択中ソースがいま表示中のタブにあるとき。
+    // WHIP タブはセッションが配信中のとき。
     ScreenSharePickerResult? readyResult;
-    if (nativePicker) {
+    if (_whipTab) {
+      if (ref.watch(whipRuntimeProvider).canStartShare) {
+        readyResult = const ScreenSharePickerResult.whip();
+      }
+    } else if (nativePicker) {
       final prepared = _prepared;
       if (!_preparingNative && prepared != null) {
         readyResult = ScreenSharePickerResult.prepared(prepared);
@@ -315,22 +357,26 @@ class _ScreenSharePickerDialogState
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildHeader(l10n),
-            if (!nativePicker) _buildTabs(l10n),
+            if (!nativePicker || whipSupported) _buildTabs(l10n, whipSupported),
             const Divider(height: 1),
             Flexible(
               child: ListView(
                 shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
                 children: [
-                  if (nativePicker)
+                  if (_whipTab)
+                    const ScreenShareWhipTab()
+                  else if (nativePicker)
                     _buildNativePickerSection(l10n)
                   else ...[
                     _buildSourceArea(l10n, visible),
                     const SizedBox(height: 18),
                     const Divider(height: 1),
                   ],
-                  const SizedBox(height: 14),
-                  _buildQuickSettings(l10n, settings, fps, bitrate),
+                  if (!_whipTab) ...[
+                    const SizedBox(height: 14),
+                    _buildQuickSettings(l10n, settings, fps, bitrate),
+                  ],
                 ],
               ),
             ),
@@ -467,7 +513,7 @@ class _ScreenSharePickerDialogState
     ),
   );
 
-  Widget _buildTabs(AppLocalizations l10n) => Padding(
+  Widget _buildTabs(AppLocalizations l10n, bool whipSupported) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
     child: Row(
       children: [
@@ -485,8 +531,9 @@ class _ScreenSharePickerDialogState
                   key: const Key('screenSharePicker.tabScreen'),
                   label: l10n.voiceScreenShareTabScreens,
                   icon: Icons.monitor_outlined,
-                  selected: !_windowsTab,
+                  selected: !_windowsTab && !_whipTab,
                   onTap: () {
+                    if (_whipTab) _setWhipTab(false);
                     if (!_windowsTab) return;
                     setState(() {
                       _windowsTab = false;
@@ -495,33 +542,48 @@ class _ScreenSharePickerDialogState
                     });
                   },
                 ),
-                _buildTab(
-                  key: const Key('screenSharePicker.tabWindow'),
-                  label: l10n.voiceScreenShareTabWindows,
-                  icon: Icons.web_asset_outlined,
-                  selected: _windowsTab,
-                  onTap: () {
-                    if (_windowsTab) return;
-                    setState(() {
-                      _windowsTab = true;
-                      _selected = null;
-                    });
-                  },
-                ),
+                if (!ref.watch(voiceScreenShareNativePickerProvider))
+                  _buildTab(
+                    key: const Key('screenSharePicker.tabWindow'),
+                    label: l10n.voiceScreenShareTabWindows,
+                    icon: Icons.web_asset_outlined,
+                    selected: _windowsTab && !_whipTab,
+                    onTap: () {
+                      if (_whipTab) _setWhipTab(false);
+                      if (_windowsTab) return;
+                      setState(() {
+                        _windowsTab = true;
+                        _selected = null;
+                      });
+                    },
+                  ),
+                if (whipSupported)
+                  _buildTab(
+                    key: const Key('screenSharePicker.tabWhip'),
+                    label: l10n.voiceWhipTab,
+                    icon: Icons.cast_outlined,
+                    selected: _whipTab,
+                    onTap: () {
+                      if (_whipTab) return;
+                      setState(() => _setWhipTab(true));
+                    },
+                  ),
               ],
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        Opacity(
-          opacity: _loading ? 0.4 : 1,
-          child: MvRoundButton(
-            key: const Key('screenSharePicker.reloadButton'),
-            icon: Icons.refresh,
-            tooltip: l10n.voiceScreenShareReload,
-            onPressed: _loading ? null : () => unawaited(_load()),
+        if (!_whipTab) ...[
+          const SizedBox(width: 8),
+          Opacity(
+            opacity: _loading ? 0.4 : 1,
+            child: MvRoundButton(
+              key: const Key('screenSharePicker.reloadButton'),
+              icon: Icons.refresh,
+              tooltip: l10n.voiceScreenShareReload,
+              onPressed: _loading ? null : () => unawaited(_load()),
+            ),
           ),
-        ),
+        ],
       ],
     ),
   );
@@ -778,6 +840,11 @@ class _ScreenSharePickerDialogState
                       // 呼び出し側へ所有権を渡すため、dispose で破棄しないよう手放す。
                       if (result.prepared != null) {
                         _prepared = null;
+                      }
+                      if (result.whip) {
+                        // ダイアログを閉じたあともセッションと待受けを残す
+                        // (共有が始まれば共有終了まで維持される)。
+                        ref.read(whipRuntimeProvider.notifier).beginHandoff();
                       }
                       Navigator.of(context).pop(result);
                     },

@@ -312,6 +312,34 @@ typedef WhipRelayFactory =
       RTCRtpReceiver? audio,
     });
 
+/// ランタイム (UI 側) が観察できるセッションの形。
+///
+/// HTTP の口 (`WhipServerSession`) に加え、状態・統計・リレーのソース ID を
+/// 公開する。Riverpod のランタイムはこの形だけでセッションを扱い、
+/// テストでは偽物に差し替えられる。
+abstract interface class WhipObservableSession implements WhipServerSession {
+  /// 状態の変化。
+  Stream<WhipState> get states;
+
+  /// 現在の状態。
+  WhipState get currentState;
+
+  /// 終了理由 (終了するまで null)。
+  WhipEndReason? get endReason;
+
+  /// 音声リレーが動いているか。
+  bool get audioRelayEnabled;
+
+  /// ネゴシエートした (リレーが報告した) 映像コーデック。
+  WhipVideoCodec get videoCodec;
+
+  /// リレーのローカルトラック用ソース ID (リレーができるまで null)。
+  String? get relaySourceId;
+
+  /// リレーの統計 (リレーが出来るまで null)。
+  Future<WhipRelayStats?> stats();
+}
+
 /// flutter-webrtc の EncodedRelay のラッパ。
 class WhipWebRtcRelay implements WhipRelayHandle {
   WhipWebRtcRelay(this._relay) {
@@ -391,7 +419,7 @@ class WhipWebRtcRelay implements WhipRelayHandle {
 /// SDP のネゴシエーション (映像 H.264 / AV1、音声 Opus) を済ませた状態で
 /// 返す。トラックが届いたらエンコード済みリレーを作り、最初のキーフレーム
 /// で配信中になる。音声のリレーに失敗しても映像の共有は続ける。
-class WhipSession implements WhipServerSession {
+class WhipSession implements WhipObservableSession {
   WhipSession._({
     required this.peer,
     required this.relayFactory,
@@ -436,6 +464,7 @@ class WhipSession implements WhipServerSession {
   final List<WhipSdpMedia> offerMedia;
 
   /// ネゴシエートした (リレーが報告した) 映像コーデック。
+  @override
   WhipVideoCodec videoCodec;
 
   /// オファーに Opus があったか。
@@ -467,20 +496,25 @@ class WhipSession implements WhipServerSession {
   String get answerSdp => _answerSdp;
 
   /// 状態の変化。
+  @override
   Stream<WhipState> get states => _stateController.stream;
 
+  @override
   WhipState get currentState => _state;
 
   /// 終了理由 (終了するまで null)。
+  @override
   WhipEndReason? get endReason => _endedReason;
 
   /// 音声リレーが動いているか。
+  @override
   bool get audioRelayEnabled => _audioRelay;
 
   /// 警告 (音声リレーの失敗や対応外コーデックなど)。ログと同じ文言。
   List<String> get warnings => List.unmodifiable(_warnings);
 
   /// リレーのローカルトラック用ソース ID (リレーができるまで null)。
+  @override
   String? get relaySourceId => _relay?.sourceId;
 
   @override
@@ -754,6 +788,7 @@ class WhipSession implements WhipServerSession {
   }
 
   /// リレーの統計 (リレーが出来るまで null)。
+  @override
   Future<WhipRelayStats?> stats() async {
     final relay = _relay;
     if (relay == null) return null;

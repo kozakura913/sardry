@@ -64,7 +64,7 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
   - 状態のストリームとして、接続中、接続済み、配信中 (幅、高さ、映像コーデック、音声の有無)、終了 (理由) を公開します。接続状態が failed か closed になったら、セッションを終えます。
 - `lib/features/voice/whip/whip_models.dart`: 純粋な Dart のモデル (`WhipState`、`WhipConfig`、映像コーデック)。`WhipConfig` はポートとトークンを持ちます (有効化フラグは持ちません)。
 - `lib/features/voice/whip/whip_settings.dart`: shared_preferences にポートとトークンを保存します。トークンは 32 バイトの乱数を base64url にしたもので、WHIP 設定を初めて使うときに作ります。作り直す操作も用意します。
-- `lib/features/voice/whip/whip_providers.dart`: サーバーを制御する Riverpod の `Notifier`。対応環境では、通話中かつピッカーの WHIP タブを開いている間だけサーバーを動かします。タブを離れる・ダイアログを閉じる・通話から切断するときは、待受け・セッション・リレーを解放します。
+- `lib/features/voice/whip/whip_providers.dart`: サーバーを制御する Riverpod の `Notifier`。対応環境では、通話中で、ピッカーの WHIP タブを開いているか、セッション・共有が生きている間サーバーを動かす (セッション中は待受けを維持する。詳細は進捗メモの S4 を参照)。
 - `lib/features/voice/ui/screen_share_whip_tab.dart`: ピッカーのタブ。待機中、接続済み、エラーの状態と、統計から得た解像度・fps・映像コーデック・音声の有無・ビットレートを表示します。
 
 ### 5.2 既存ファイルの変更
@@ -72,11 +72,11 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 - `voice_providers.dart`: `whipInputSupportedProvider` を足します。Linux で、flutter-webrtc のエンコード済みリレーが利用可能なときに true になります。開発者向け設定の有無では判定しません。
 - `voice_models.dart`: 画面共有ソースの種類として WHIP を足します (モニター、ウィンドウ、WHIP)。WHIP の状態表示用のモデルもここに足します。
 - `broadcast_settings.dart`:
-  - `buildScreenShareCaptureOptions` は WHIP の映像ソース ID を受け付けます。カーソルと最大サイズは付けず、`captureScreenAudio` は false にします。音声はキャプチャではなく、リレーが作った音声トラックを使います。
-  - `buildScreenSharePublishOptions(settings, {bool passthrough, WhipVideoCodec? codec})`: パススルーのときは、ネゴシエーションされた映像コーデックに合わせて `videoCodec` を `h264` または `av1` にし、バックアップコーデックをオフにし、サイマルキャストはオフのまま `maintainResolution` にし、送信側がフレームを捨てないよう `maxBitrate` を 15000 kbps にします。`maxFramerate` は指定しません。
+  - `buildScreenShareCaptureOptions` は WHIP の映像ソース ID を受け付けます。カーソルと最大サイズ・フレームレートは付けず、`captureScreenAudio` は音声リレーが生きているときに true にします (修正: リレーの音声トラックは `deviceId: exact whip-relay:<id>` の `getDisplayMedia` の `audio: true` で届くため、キャプチャ側で音声要求が必要)。
+  - `buildScreenSharePublishOptions(settings, {WhipVideoCodec? codec})`: パススルーのときは、ネゴシエーションされた映像コーデックに合わせて `videoCodec` を `h264` または `av1` にし、バックアップコーデックをオフにし、サイマルキャストはオフのまま `maintainResolution` にし、送信側がフレームを捨てないよう `maxBitrate` を 15000 kbps にします。`maxFramerate` は API 上必須なので 120 にします (修正: 実質無制限。指定しないことはできない)。
   - 音声は既存の画面共有音声と同じ配信経路 (`screenShareAudio`) を使い、`AudioPublishOptions(red: false)` のままエンコード済み Opus をパススルーします。
 - `voice_screen_share_controller.dart`: WHIP で共有する経路を足します。WHIP のソースでリレーから映像と音声のトラックを作り、パススルー用のオプションで `screenShareAudio` と一緒に配信します。停止時は publish だけを外してローカルトラックを破棄し、WHIP セッションとリレーは維持して再共有できるようにします。リレーが終わったら (OBS の停止・切断)、理由を付けて共有を止めます。Wayland のポータルの経路は WHIP では使いません。
-- `screen_share_picker_dialog.dart`: 対応している環境では WHIP のタブを常に表示します。WHIP タブを開いている間だけサーバーを動かし、タブを離れる・ダイアログを閉じるときはサーバーとセッションを閉じます (共有中なら共有も止めます)。フレームがネイティブなので、ローカルプレビューの代わりに状態のカード (解像度、fps、映像コーデック、音声の有無、ビットレート) を表示します。最初のキーフレームが届くまで開始ボタンを押せなくします。
+- `screen_share_picker_dialog.dart`: 対応している環境では WHIP のタブを常に表示します (Wayland ネイティブポータル経由でも表示)。タブを開いている間サーバーを動かし、閉じるときは「共有を開始」でハンドオフしたか共有・セッションが生きているかで残すか決めます (セッション中は待受けを維持。キャンセルやタブ切り替えではセッションごと閉じる)。フレームがネイティブなので、ローカルプレビューの代わりに状態のカード (解像度、fps、映像コーデック、音声の有無、破棄フレーム) を表示します。最初のキーフレームが届くまで開始ボタンを押せなくします。
 - `screen_share_settings_page.dart`: WHIP の項目を足します (URL、トークン、ポート、OBS の推奨設定、サーバーの起動エラー、待機中かどうかの表示)。有効化のトグルは置きません。
 - `voice_error_format.dart`: WHIP のエラーメッセージ (ポートが使用中、OBS が切断した、対応していない映像コーデック、対応していない音声コーデック、音声リレーの失敗、publish 失敗) を足します。音声だけ失敗した場合は映像の共有を継続し、警告を出します。
 - l10n: `lib/l10n/app_ja.arb` に新しいキーを足し、`lib/l10n/generated/` を生成し直します。
@@ -97,7 +97,7 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 
 - `127.0.0.1` だけで待ち受けます。既定のポートは 15944 とし、設定で変えられるようにします。待ち受けに失敗したら、設定画面とピッカーにエラーを出します。
 - ベアラートークンは必須で、トークンのないリクエストには 401 を返します。トークンはログに記録しません。
-- セッションは 1 つだけ受け付けます (使用中は 409)。サーバーは通話中でも WHIP タブを開いている間だけ動かし、それ以外はリクエストを拒否します。
+- セッションは 1 つだけ受け付けます (使用中は 409)。サーバーは通話中で、WHIP タブを開いているか、セッション・共有が生きている間だけ動かし、それ以外はリクエストを拒否します。
 - 開発者向けの設定で機能を隠すことはしません。対応環境とリレーの利用可否だけで表示を決めます。
 
 ## 6. テスト
@@ -124,8 +124,8 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 | S0 | 完了 | 専用ブランチ `feature/obs-whip-input` を切り、`pubspec.yaml` の flutter_webrtc override を `kozakura913/flutter-webrtc` の固定コミット (音声・AV1 対応を含む) に更新する | Linux で通話と画面共有の回帰テストが通る |
 | S1 | 完了 | `whip_server`、`whip_models`、`whip_settings` とテスト | サーバーと設定のテストが通る |
 | S2 | 完了 | `whip_session` と、映像 (H.264 / AV1)・音声 (Opus) のリレーを繋ぐ | OBS が接続し、映像と音声のリレーの統計・イベントが得られる |
-| S3 | 未着手 | 画面共有の制御と配信オプション (映像と `screenShareAudio`) | Element Call に映像と音声が映り、E2EE で再生できる |
-| S4 | 未着手 | UI (タブ、設定、エラー) と l10n。タブの開閉でサーバーを起動・停止する | UI のテストが通る。開発者設定なしで対応環境に表示される |
+| S3 | コード完了 (確認待ち) | 画面共有の制御と配信オプション (映像と `screenShareAudio`) | Element Call に映像と音声が映り、E2EE で再生できる |
+| S4 | コード完了 (確認待ち) | UI (タブ、設定、エラー) と l10n。タブの開閉でサーバーを起動・停止する | UI のテストが通る。開発者設定なしで対応環境に表示される |
 | S5 | 未着手 | エンドツーエンドの確認項目とドキュメント | 確認項目をすべて終える |
 
 ### 進捗メモ
@@ -144,6 +144,17 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
   - 状態は接続中 -> 接続済み -> 配信中 (最初のキーフレームから。接続よりキーフレームが早い場合は接続完了でそのまま配信中へ進む)。failed / closed / リレー終了でセッションを終える。`stats()` と `requestKeyFrame()` を公開する。
   - 完了条件のうち「OBS が接続し、統計・イベントが得られる」の実機確認は、UI (S4) 実装後の S5 手動確認に回す。S2 では偽のリレーでのユニットテストと SDP 解析のテストで簡易確認とする。
   - `flutter test` 全体は、S0 と同じ `tearDownAll` で 128 件通過後に停止 (環境依存で停止)。停止までの 128 件と、停止箇所より後のファイル (voice_screen_share_* 105 件、whip_* 65 件、voice_join_mute 単独 11 件など) の個別実行はいずれも失敗 0 で通過。
+- S3: 配信制御とパススルーオプション。`broadcast_settings.dart` に WHIP 定数とリレー用キャプチャオプション、`buildScreenSharePublishOptions(codec:)` のパススルー分岐を追加。`voice_screen_share_controller.dart` に `WhipScreenShareSource` と `startWhipScreenShare()` を追加。テストは `broadcast_settings_test.dart` (計 38 件) と `voice_screen_share_controller_test.dart` (計 46 件) で通過。
+  - 設計の修正: リレーの音声トラックは `getDisplayMedia` の `audio: true` (`deviceId: exact 'whip-relay:<id>'`) で届くため、WHIP キャプチャの `captureScreenAudio` は音声リレー中に true (当初メモの false は誤り)。「システム音声を共有」トグルは WHIP では無視し、音声があるときは常に `screenShareAudio` として配信する。
+  - `VideoEncoding.maxFramerate` は API 上必須。パススルーでフレームを落とさないよう 120 を指定する (当初の「指定しない」は不可)。
+  - livekit_client 2.15.0 は AV1 画面共有で `scalabilityMode: L1T3` を強制し、サーバーの `enabledPublishCodecs` にないコーデックは黙って書き換える。フォークの `PassthroughAV1` は L1T1 以外を拒否するため、publish 直後に sender の `scalabilityMode` を L1T1 へ補正する (`fixWhipAv1ScalabilityMode`)。
+  - コーデックの検証は事前の `enabledPublishCodecs` 照合ではなく、publish 後の `track.sender.parameters.codecs` で行う。書き換えられていたら unpublish して `codecUnsupported` エラー (`whipNegotiatedCodecMismatch`)。
+  - WHIP 共有中は配信設定のスライダー変更 (`applyEncoding`) を無視する。共有を止めてもセッション (ソース) は残り、そのまま再共有できる。
+- S4: UI とランタイム。`whip_providers.dart` に `whipInputSupportedProvider`、`WhipConfigNotifier`、`WhipRuntime` (サーバーとセッションのライフサイクル) を追加。セッションは `WhipObservableSession` (状態ストリーム・統計・ソース ID) として公開し、`whipSessionFactoryProvider` 経由で注入 (テストは偽セッションで駆動)。ピッカーに `screen_share_whip_tab.dart`、設定画面に WHIP 節、l10n に約 27 キー追加 (gen-l10n 再生成済み)。テストは `whip_providers_test.dart` (9 件) と `voice_screen_share_ui_test.dart` (計 35 件) で通過。
+  - ライフサイクル方針 (確定): サーバーは「通話中で、タブが開いているか、セッション・共有・ハンドオフが生きている間」待受けする。セッション中はタブを閉じても待受けとセッションを残す (OBS の配信が続く限り再共有可能)。共有しないままタブを閉じる・キャンセルするとセッションごと閉じ、タブも閉じた状態でセッションが終われば待受けも止まる (以降の POST は 409)。通話から抜けるとすべて止まる。
+  - OBS の配信終了 (セッション終了) では共有も止め、`endedSeq` の変化で通話画面が SnackBar に理由を出す。
+  - ウィジェット実装で修正した実バグ 2 つ: WHIP タブのタップが `setState` なしで本文へ切り替わらない。Riverpod 3 は `dispose()` での `ref` 使用を禁止するため、ピッカーはランタイムの notifier を `late final` フィールドに確保して `closeTab()` を呼ぶ。
+  - 実機確認 (Element Call への配信、E2EE、AV1 の L1T1 補正の実効性) は S5 の手動確認項目として実施。
 
 ## 8. リスク
 
@@ -172,7 +183,7 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 
 - 作業するフォークは `kozakura913/flutter-webrtc` (`whip-relay-poc`)。
 - 既定のポートは 15944。
-- サーバーは通話中でも WHIP タブを開いている間だけ動かす。タブを離れる・ダイアログを閉じる・切断で停止する。
+- サーバーは通話中で、WHIP タブを開いているかセッション・共有が生きている間動かす (セッション中は待受けを維持)。タブを離れる・ダイアログを閉じる・切断で、セッションが残っている場合はそのまま維持し、残っていなければ停止する。
 - 映像のみの OBS 配信は許容する。音声のみの配信は映像を待機し、共有を開始しない。
 - 取り込む flutter-webrtc のコミットは `e4ad6cfb2accdd1a7f3add20c5668f21323ec298`、libwebrtc は `m150.7871.09-p6`。
 

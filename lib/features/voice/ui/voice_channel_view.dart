@@ -22,6 +22,7 @@ import '../voice_controller.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
 import '../voice_providers.dart';
+import '../whip/whip_providers.dart';
 import 'fullscreen_video_view.dart';
 import 'participant_tile.dart';
 import 'screen_share_picker_dialog.dart';
@@ -303,6 +304,22 @@ Future<void> _startPreparedScreenShareWithFeedback(
 ) async {
   try {
     await ref.read(voiceControllerProvider).startPreparedScreenShare(prepared);
+  } on Object catch (e) {
+    if (!context.mounted) return;
+    _showScreenShareError(context, e);
+  }
+}
+
+/// WHIP（OBS 入力）の画面共有を開始し、失敗時は SnackBar で理由を表示する。
+Future<void> _startWhipScreenShareWithFeedback(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  try {
+    await ref.read(whipRuntimeProvider.notifier).startShare(
+      ref.read(voiceControllerProvider),
+      sourceName: context.l10n.voiceWhipTab,
+    );
   } on Object catch (e) {
     if (!context.mounted) return;
     _showScreenShareError(context, e);
@@ -1120,6 +1137,10 @@ class _ControlsState extends ConsumerState<_Controls> {
       );
       return;
     }
+    if (result.whip) {
+      await _startWhipScreenShareWithFeedback(context, ref);
+      return;
+    }
     await _startScreenShareWithFeedback(context, ref, result.source!);
   }
 
@@ -1127,6 +1148,16 @@ class _ControlsState extends ConsumerState<_Controls> {
   Widget build(BuildContext context) {
     final c = ref.read(voiceControllerProvider);
     final call = widget.call;
+    // WHIP セッションが共有中に終わった (OBS の停止・切断など) とき、
+    // ピッカーが閉じていても理由を SnackBar で出す。
+    ref.listen(whipRuntimeProvider, (prev, next) {
+      if (next.endedSeq == (prev?.endedSeq ?? 0)) return;
+      final reason = next.endedReason;
+      if (reason == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(formatVoiceError(reason, context.l10n))),
+      );
+    });
     if (!widget.joined) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 18, top: 6),

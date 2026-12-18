@@ -23,6 +23,8 @@ import 'package:matrix_voice/features/voice/voice_controller.dart';
 import 'package:matrix_voice/features/voice/voice_error_format.dart';
 import 'package:matrix_voice/features/voice/voice_models.dart';
 import 'package:matrix_voice/features/voice/voice_providers.dart';
+import 'package:matrix_voice/features/voice/whip/whip_models.dart';
+import 'package:matrix_voice/features/voice/whip/whip_providers.dart';
 import 'package:matrix_voice/l10n/generated/app_localizations.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -237,6 +239,8 @@ void main() {
     Size size = const Size(900, 1000),
     BroadcastSettings broadcastSettings = const BroadcastSettings(),
     bool nativePicker = false,
+    bool whipSupported = false,
+    WhipRuntime? whipRuntime,
     Widget Function(lk.LocalVideoTrack track)? nativePreviewBuilder,
     ValueChanged<ScreenSharePickerResult?>? onResult,
   }) async {
@@ -252,6 +256,10 @@ void main() {
           () => _FixedBroadcastSettingsNotifier(broadcastSettings),
         ),
         voiceScreenShareNativePickerProvider.overrideWithValue(nativePicker),
+        if (whipSupported)
+          whipInputSupportedProvider.overrideWith((ref) => Future.value(true)),
+        if (whipRuntime != null)
+          whipRuntimeProvider.overrideWith(() => whipRuntime),
       ],
     );
     addTearDown(container.dispose);
@@ -292,6 +300,7 @@ void main() {
   Future<ProviderContainer> pumpSettingsPage(
     WidgetTester tester, {
     required bool screenShareUiSupported,
+    bool whipSupported = false,
     BroadcastSettings initial = const BroadcastSettings(),
     Size size = const Size(1000, 900),
   }) async {
@@ -313,6 +322,15 @@ void main() {
         voiceScreenShareUiSupportedProvider.overrideWithValue(
           screenShareUiSupported,
         ),
+        if (whipSupported) ...[
+          whipInputSupportedProvider.overrideWith(
+            (ref) => Future.value(true),
+          ),
+          // WHIP ランタイムが通話状態を読む (サーバーは起動しない)。
+          voiceCallStateProvider.overrideWith(
+            (ref) => Stream.value(joinedState()),
+          ),
+        ],
       ],
     );
     addTearDown(container.dispose);
@@ -1147,6 +1165,96 @@ void main() {
     });
   });
 
+  group('画面共有ピッカー (OBS WHIP タブ)', () {
+    FilledButton startButton(WidgetTester tester) =>
+        tester.widget<FilledButton>(
+          find.byKey(const Key('screenSharePicker.startButton')),
+        );
+
+    testWidgets('非対応なら WHIP タブを表示しない', (tester) async {
+      await pumpPicker(tester);
+      expect(find.byKey(const Key('screenSharePicker.tabWhip')), findsNothing);
+    });
+
+    testWidgets('対応環境ではタブを開くと待受け開始、セッションがなければ開始できない', (
+      tester,
+    ) async {
+      final runtime = _FakeWhipRuntime();
+      await pumpPicker(tester, whipSupported: true, whipRuntime: runtime);
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabWhip')));
+      await tester.pumpAndSettle();
+
+      expect(runtime.opened, 1);
+      expect(
+        find.byKey(const Key('screenShareWhip.serverState')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('screenShareWhip.sessionState')),
+        findsOneWidget,
+      );
+      // セッションがないので開始できない。
+      expect(startButton(tester).onPressed, isNull);
+
+      // ダイアログを閉じるとタブを閉じた扱いになる。
+      await tester.tap(find.byKey(const Key('screenSharePicker.cancelButton')));
+      await tester.pumpAndSettle();
+      expect(runtime.closed, 1);
+    });
+
+    testWidgets('タブを他に切り替えると closeTab、配信中なら開始でき whip を返す', (
+      tester,
+    ) async {
+      ScreenSharePickerResult? result;
+      final runtime = _FakeWhipRuntime();
+      await pumpPicker(
+        tester,
+        whipSupported: true,
+        whipRuntime: runtime,
+        onResult: (r) => result = r,
+      );
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabWhip')));
+      await tester.pumpAndSettle();
+      expect(runtime.opened, 1);
+
+      // ソースタブへ戻すと WHIP タブは閉じる。
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabScreen')));
+      await tester.pumpAndSettle();
+      expect(runtime.closed, 1);
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabWhip')));
+      await tester.pumpAndSettle();
+      expect(runtime.opened, 2);
+
+      // 配信中のセッションを注入 (統計タイマーが動くので pumpAndSettle は使わない)。
+      runtime.pushState(
+        const WhipRuntimeState(
+          server: WhipServerListening(kDefaultWhipPort),
+          session: WhipStateStreaming(
+            width: 1920,
+            height: 1080,
+            codec: WhipVideoCodec.h264,
+            hasAudio: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(startButton(tester).onPressed, isNotNull);
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.startButton')));
+      await tester.pump();
+      // ルート閉じのアニメーションまで進めて統計タイマーを解消させる。
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(result, isNotNull);
+      expect(result!.whip, isTrue);
+      expect(result!.source, isNull);
+      expect(runtime.handoffs, 1);
+    });
+  });
+
   group('設定画面の画面共有節', () {
     testWidgets('非対応環境では節ごと隠す', (tester) async {
       await pumpSettingsPage(tester, screenShareUiSupported: false);
@@ -1320,5 +1428,96 @@ void main() {
       expect(find.text(l10n.voiceScreenShareSettingsTitle), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('WHIP 対応環境では設定節があり、ポートとトークンを操作できる', (
+      tester,
+    ) async {
+      final container = await pumpSettingsPage(
+        tester,
+        screenShareUiSupported: true,
+        whipSupported: true,
+      );
+      await tester.tap(find.text(l10n.settingsSectionScreenShare));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('screenShareSettings.whipSection')),
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      expect(find.byKey(const Key('screenShareSettings.whipSection')),
+          findsOneWidget);
+      final config = await container.read(whipConfigProvider.future);
+      expect(config.port, kDefaultWhipPort);
+      expect(
+        find.text('http://127.0.0.1:$kDefaultWhipPort/whip'),
+        findsOneWidget,
+      );
+      expect(find.text(config.token), findsOneWidget);
+
+      // ポートの変更を保存する。
+      await tester.enterText(
+        find.byKey(const Key('screenShareSettings.whipPortField')),
+        '3456',
+      );
+      await tester.tap(
+        find.byKey(const Key('screenShareSettings.whipPortSave')),
+      );
+      await tester.pumpAndSettle();
+      expect((await container.read(whipConfigProvider.future)).port, 3456);
+      expect(find.text('http://127.0.0.1:3456/whip'), findsOneWidget);
+
+      // トークンを作り直せる。
+      await tester.tap(
+        find.byKey(const Key('screenShareSettings.whipRegenerateToken')),
+      );
+      await tester.pumpAndSettle();
+      final regenerated = await container.read(whipConfigProvider.future);
+      expect(regenerated.token, isNot(config.token));
+      expect(find.text(regenerated.token), findsOneWidget);
+    });
+
+    testWidgets('WHIP 非対応環境では設定節を隠す', (tester) async {
+      await pumpSettingsPage(tester, screenShareUiSupported: true);
+      await tester.tap(find.text(l10n.settingsSectionScreenShare));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byType(ScreenShareSettingsPage),
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      expect(
+        find.byKey(const Key('screenShareSettings.whipSection')),
+        findsNothing,
+      );
+    });
   });
+}
+
+/// ピッカーの WHIP タブ用の偽ランタイム。開閉とハンドオフを記録し、
+/// 任意の状態を注入できる (サーバーは起動しない)。
+class _FakeWhipRuntime extends WhipRuntime {
+  _FakeWhipRuntime();
+
+  static const WhipRuntimeState _initialState = WhipRuntimeState();
+
+  int opened = 0;
+  int closed = 0;
+  int handoffs = 0;
+
+  @override
+  WhipRuntimeState build() => _initialState;
+
+  /// 状態を差し替えて UI に再描画させる。
+  void pushState(WhipRuntimeState next) => state = next;
+
+  @override
+  Future<void> openTab() async => opened++;
+
+  @override
+  Future<void> closeTab() async => closed++;
+
+  @override
+  void beginHandoff() => handoffs++;
 }
