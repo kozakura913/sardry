@@ -518,9 +518,9 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "74d6b1403361d36a34da5f9d2e88a08baa351e00"
-      resolved-ref: "74d6b1403361d36a34da5f9d2e88a08baa351e00"
-      url: "https://github.com/4ster1sk/flutter-webrtc.git"
+      ref: e4ad6cfb2accdd1a7f3add20c5668f21323ec298
+      resolved-ref: e4ad6cfb2accdd1a7f3add20c5668f21323ec298
+      url: "https://github.com/kozakura913/flutter-webrtc.git"
     source: git
     version: "1.7.0"
   fuchsia_remote_debug_protocol:
