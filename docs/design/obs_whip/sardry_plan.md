@@ -123,7 +123,7 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 |---|---|---|---|
 | S0 | 完了 | 専用ブランチ `feature/obs-whip-input` を切り、`pubspec.yaml` の flutter_webrtc override を `kozakura913/flutter-webrtc` の固定コミット (音声・AV1 対応を含む) に更新する | Linux で通話と画面共有の回帰テストが通る |
 | S1 | 完了 | `whip_server`、`whip_models`、`whip_settings` とテスト | サーバーと設定のテストが通る |
-| S2 | 未着手 | `whip_session` と、映像 (H.264 / AV1)・音声 (Opus) のリレーを繋ぐ | OBS が接続し、映像と音声のリレーの統計・イベントが得られる |
+| S2 | 完了 | `whip_session` と、映像 (H.264 / AV1)・音声 (Opus) のリレーを繋ぐ | OBS が接続し、映像と音声のリレーの統計・イベントが得られる |
 | S3 | 未着手 | 画面共有の制御と配信オプション (映像と `screenShareAudio`) | Element Call に映像と音声が映り、E2EE で再生できる |
 | S4 | 未着手 | UI (タブ、設定、エラー) と l10n。タブの開閉でサーバーを起動・停止する | UI のテストが通る。開発者設定なしで対応環境に表示される |
 | S5 | 未着手 | エンドツーエンドの確認項目とドキュメント | 確認項目をすべて終える |
@@ -136,6 +136,14 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
   - ポートが使用中の判定は `SocketException` のエラーコードと文言の両方で行う (Dart は `shared=false` のバインド失敗を独自文言で返す)。
   - `BytesBuilder` は `dart:io` の再エクスポートが非推奨のため `dart:typed_data` から使う。
   - 開発環境の注意: `flutter test` はネイティブアセットのビルドに GTK3 / X11 / Xi の開発パッケージと clang を必要にする。無い環境では `pkg-config` が失敗してビルド全体が止まる。
+- S2: `lib/features/voice/whip/whip_session.dart` にセッションと flutter_webrtc のラッパを追加。`test/voice/whip_session_test.dart` (34 件) と `whip_server_test.dart` の 406 の追加 (計 65 件) が通過。
+  - ピア接続 (`WhipPeer`) とエンコード済みリレー (`WhipRelayHandle` / `WhipRelayFactory`) をインターフェース化し、セッション本体は flutter_webrtc の型を direct import しない (webrtc_interface の型のみ)。テストは偽物で駆動する。
+  - SDP は `parseWhipSdpMedia()` で読み、H.264 / AV1 の有無をセッション作成前に検査する。検査で弾いたオファーは 406、壊れた SDP は 400 を返す (`WhipUnsupportedVideoCodecException` は `FormatException` を継承)。
+  - セッションは setRemote -> 受信側の `setCodecPreferences` (オファーのペイロードタイプと能力の積だけ使い、H.264 -> AV1、Opus の順。red / ulpfec は除く) -> アンサー (ICE 候補集め 2 秒待ち) の順でネゴシエーションする。
+  - リレーは `onTrack` で映像トラックが届いた時点で作り、音声はリレー作成時に受信側を固定する仕様のため、音声トラックを 300 ms 待ってから音声付きで作る。音声付きで失敗した場合は警告して映像だけで作り直す。
+  - 状態は接続中 -> 接続済み -> 配信中 (最初のキーフレームから。接続よりキーフレームが早い場合は接続完了でそのまま配信中へ進む)。failed / closed / リレー終了でセッションを終える。`stats()` と `requestKeyFrame()` を公開する。
+  - 完了条件のうち「OBS が接続し、統計・イベントが得られる」の実機確認は、UI (S4) 実装後の S5 手動確認に回す。S2 では偽のリレーでのユニットテストと SDP 解析のテストで簡易確認とする。
+  - `flutter test` 全体は、S0 と同じ `tearDownAll` で 128 件通過後に停止 (環境依存で停止)。停止までの 128 件と、停止箇所より後のファイル (voice_screen_share_* 105 件、whip_* 65 件、voice_join_mute 単独 11 件など) の個別実行はいずれも失敗 0 で通過。
 
 ## 8. リスク
 

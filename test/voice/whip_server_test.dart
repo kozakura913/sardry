@@ -222,6 +222,16 @@ void main() {
       expect(response.statusCode, HttpStatus.badRequest);
     });
 
+    test('対応外コーデックのオファーは 406', () async {
+      await startServer(
+        whipFactory: _ThrowingFactory(
+          WhipUnsupportedVideoCodecException(['vp8', 'red']),
+        ),
+      );
+      final response = await client!.request('POST', '/whip', token: _token);
+      expect(response.statusCode, HttpStatus.notAcceptable);
+    });
+
     test('Location の ID で DELETE できる', () async {
       await startServer();
       final created = await client!.request('POST', '/whip', token: _token);

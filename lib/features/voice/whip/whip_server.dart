@@ -216,6 +216,9 @@ class WhipServer {
     final WhipServerSession session;
     try {
       session = await sessionFactory.create(body);
+    } on WhipUnsupportedVideoCodecException {
+      // H.264 / AV1 が無いオファー (OBS のエンコーダー設定ミス)。
+      return const _WhipPostResult(HttpStatus.notAcceptable);
     } on FormatException {
       return const _WhipPostResult(HttpStatus.badRequest);
     }
