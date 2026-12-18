@@ -1,0 +1,156 @@
+# OBS WHIP 入力: sardry の作業計画
+
+関連ドキュメント: `libwebrtc_patch_plan.md` (パッチで運用する libwebrtc), `flutter_webrtc_fork_plan.md` (flutter_webrtc フォーク)
+
+flutter-webrtc 側の実装は別作業で完了しています (`https://github.com/kozakura913/flutter-webrtc/tree/whip-relay-poc`)。この計画では、その取り込みと sardry アプリ側の統合を扱います。
+
+作業ブランチ: `feature/obs-whip-input`
+
+## 1. 目的とスコープ
+
+- 画面共有のソースとして「OBS (WHIP)」を選べるようにします。
+- OBS はストリームを、アプリが localhost で立てる WHIP のエンドポイントに送ります。アプリは受け取った映像 (H.264 / AV1) と音声 (Opus) をデコードも再エンコードもせず、flutter-webrtc のエンコード済みリレーを使って画面共有 (映像と `screenShareAudio`) として LiveKit に配信します。
+- PoC のスコープ: Linux x64、映像 (H.264 / AV1)、音声 (Opus)、E2EE ルームでの利用。開発者向けの設定は設けず、対応環境では常に使えるようにします。
+- flutter-webrtc の実装は本計画の対象外です。sardry はフォークが公開するリレー API を利用し、`pubspec.yaml` の override で固定します。
+- libwebrtc の運用がフォークから「上流 + パッチ」に変わっても、アプリ側のコードは変わりません。
+
+## 2. 背景
+
+| 選択肢 | 結果 |
+|---|---|
+| OBS のプロジェクターをウィンドウキャプチャする | 今のままで動くが、ウィンドウを開いておく必要があり、再エンコードも入る |
+| OBS の仮想カメラ | コストは低いが、音声がなく、Linux では v4l2loopback が要る |
+| アプリで WHIP を受けてパススルーする | 採用。映像 (H.264 / AV1) と音声 (Opus) を再エンコードなしで中継でき、E2EE が効く |
+| WHIP で LiveKit Ingress に送る | 不採用。メディアの E2EE がかからず、MatrixRTC の参加者にならず、クライアントからは Ingress を作れない |
+| RTMP / SRT / NDI | 不採用。遅延が大きいか、コストが高い (フレームの注入とライセンス) |
+
+## 3. 現状
+
+- 画面共有の制御: `lib/features/voice/controller/voice_screen_share_controller.dart` (`desktopCapturer` でソースを列挙し、`createScreenShareTrack(WithAudio)` でトラックを作り、Wayland のポータル経由で事前に取得したトラックを扱い、`publishVideoTrack` で配信します。システム音声のトラックは `screenShareAudio` として `publishAudioTrack` で配信します)。
+- UI: `lib/features/voice/ui/screen_share_picker_dialog.dart`, `lib/features/voice/ui/screen_share_settings_page.dart`。
+- 設定: `lib/features/voice/broadcast_settings.dart`。`buildScreenSharePublishOptions` は、サイマルキャストをオフにし、`maintainResolution`、最大ビットレート 500〜15000 kbps、5〜60 fps を設定します。
+- ソースのモデル: `lib/features/voice/voice_models.dart` の `VoiceScreenShareSource`。
+- プラットフォームの判定: `lib/features/voice/voice_providers.dart`。
+- 暗号化されたルームでは E2EE が有効になります (`VoiceController`)。
+- flutter-webrtc は、`pubspec.yaml` の `dependency_overrides` でフォークに固定しています。現在は `4ster1sk/flutter-webrtc` のコミットを指しています。
+- flutter-webrtc フォークには、エンコード済みの映像 (H.264 / AV1) と音声 (Opus) をデコードせずにローカルトラックへ転送するリレーが実装済みです。
+
+## 4. ユーザーの操作の流れ (PoC)
+
+1. ボイスチャンネルに参加すると、対応環境では WHIP サーバーが `127.0.0.1` で待ち受けます (開発者向けの有効化操作はありません)。
+2. 画面共有の設定ページに、WHIP の URL (`http://127.0.0.1:<port>/whip`)、ベアラートークン (コピーと作り直しの操作付き)、ポート、OBS の推奨設定が表示されます。
+3. OBS の「設定 > 配信」でサービスに「WHIP」を選び、URL とトークンを貼り付けます。エンコーダーは映像に H.264 (x264 かハードウェア) または AV1、音声に Opus を選びます。H.264 / AV1 とも CBR、キーフレーム間隔 1〜2 秒、ビットレートはアプリの上限以下にします。
+4. 画面共有のピッカーを開き、「OBS (WHIP)」タブを選びます。状態として、OBS を待っている、接続済み (解像度、fps、映像コーデック、音声の有無)、エラーのいずれかが表示されます。
+5. OBS で配信を始めます (タブを開く前でも後でもかまいません)。最初のキーフレームが届くと、「共有を開始」が押せるようになります。
+6. 共有を始めると、映像が画面共有として、音声があれば `screenShareAudio` として配信されます。止めると配信が止まり、WHIP のセッションは OBS が配信をやめるまで残ります (再び共有を開始できます)。
+7. OBS が止まると (DELETE リクエストか接続断)、画面共有が終わり、メッセージが表示されます。
+
+## 5. 設計
+
+### 5.1 新規ファイル
+
+- `lib/features/voice/whip/whip_server.dart`: `dart:io` の `HttpServer` を `127.0.0.1` だけで待ち受けさせます。ポートは設定で変えられます。
+  - `POST /whip`: `Authorization: Bearer <token>` を定数時間で比較して検証し、`Content-Type: application/sdp` を要求します。セッションは同時に 1 つだけ (使用中なら 409)。`WhipSessionFactory` でセッションを作り、SDP のアンサー、`Location: /whip/<sessionId>`、`Content-Type: application/sdp` を付けて 201 を返します。
+  - `DELETE /whip/<sessionId>`: セッションを閉じて 200 を返します。
+  - `PATCH`: 405 (トリクル ICE には対応しません)。`OPTIONS`: 許可するメソッドを付けて 204。
+  - それ以外のリクエスト: 404 か 405。ボディのサイズは 64 KiB までにします。リクエストは fine レベルでログに残し、トークンは決して記録しません。
+  - 通話に参加していない間 (サーバー停止中) は待ち受け自体を停止します。
+- `lib/features/voice/whip/whip_session.dart`: ICE サーバーなし、`max-bundle` の `RTCPeerConnection` を包みます。
+  - オファーをリモートの description に設定し、映像は H.264 と AV1、音声は Opus を優先するよう `setCodecPreferences` をします。映像と音声のトランシーバーを有効にし、映像・音声の両方を受け取ります。
+  - アンサーを作り、ICE の候補を集め終わるまで待って (タイムアウト 2 秒)、ローカルの description を返します。
+  - 映像のトラックが届いたら、flutter-webrtc のエンコード済み映像リレーを作ります。音声のトラックが届いたら、エンコード済み音声リレーを作ります。ネゴシエーションの結果が対応コーデック外 (映像が H.264 / AV1 以外、音声が Opus 以外) になった場合はエラーにして止めます。
+  - リレーから映像・音声のローカルトラックを作れるようにし、トラック ID とリレーのイベント・統計を公開します。
+  - 状態のストリームとして、接続中、接続済み、配信中 (幅、高さ、映像コーデック、音声の有無)、終了 (理由) を公開します。接続状態が failed か closed になったら、セッションを終えます。
+- `lib/features/voice/whip/whip_models.dart`: 純粋な Dart のモデル (`WhipState`、`WhipConfig`、映像コーデック)。`WhipConfig` はポートとトークンを持ちます (有効化フラグは持ちません)。
+- `lib/features/voice/whip/whip_settings.dart`: shared_preferences にポートとトークンを保存します。トークンは 32 バイトの乱数を base64url にしたもので、WHIP 設定を初めて使うときに作ります。作り直す操作も用意します。
+- `lib/features/voice/whip/whip_providers.dart`: サーバーを制御する Riverpod の `Notifier`。対応環境では、通話に参加している間だけサーバーを動かします。切断時は待ち受け・セッション・リレーを解放します。
+- `lib/features/voice/ui/screen_share_whip_tab.dart`: ピッカーのタブ。待機中、接続済み、エラーの状態と、統計から得た解像度・fps・映像コーデック・音声の有無・ビットレートを表示します。
+
+### 5.2 既存ファイルの変更
+
+- `voice_providers.dart`: `whipInputSupportedProvider` を足します。Linux で、flutter-webrtc のエンコード済みリレーが利用可能なときに true になります。開発者向け設定の有無では判定しません。
+- `voice_models.dart`: 画面共有ソースの種類として WHIP を足します (モニター、ウィンドウ、WHIP)。WHIP の状態表示用のモデルもここに足します。
+- `broadcast_settings.dart`:
+  - `buildScreenShareCaptureOptions` は WHIP の映像ソース ID を受け付けます。カーソルと最大サイズは付けず、`captureScreenAudio` は false にします。音声はキャプチャではなく、リレーが作った音声トラックを使います。
+  - `buildScreenSharePublishOptions(settings, {bool passthrough, WhipVideoCodec? codec})`: パススルーのときは、ネゴシエーションされた映像コーデックに合わせて `videoCodec` を `h264` または `av1` にし、バックアップコーデックをオフにし、サイマルキャストはオフのまま `maintainResolution` にし、送信側がフレームを捨てないよう `maxBitrate` を 15000 kbps にします。`maxFramerate` は指定しません。
+  - 音声は既存の画面共有音声と同じ配信経路 (`screenShareAudio`) を使い、`AudioPublishOptions(red: false)` のままエンコード済み Opus をパススルーします。
+- `voice_screen_share_controller.dart`: WHIP で共有する経路を足します。WHIP のソースでリレーから映像と音声のトラックを作り、パススルー用のオプションで `screenShareAudio` と一緒に配信します。停止時は publish だけを外してローカルトラックを破棄し、WHIP セッションとリレーは維持して再共有できるようにします。リレーが終わったら (OBS の停止・切断)、理由を付けて共有を止めます。Wayland のポータルの経路は WHIP では使いません。
+- `screen_share_picker_dialog.dart`: 対応している環境では WHIP のタブを常に表示します。フレームがネイティブなので、ローカルプレビューの代わりに状態のカード (解像度、fps、映像コーデック、音声の有無、ビットレート) を表示します。最初のキーフレームが届くまで開始ボタンを押せなくします。
+- `screen_share_settings_page.dart`: WHIP の項目を足します (URL、トークン、ポート、OBS の推奨設定、サーバーの起動エラー)。有効化のトグルは置きません。
+- `voice_error_format.dart`: WHIP のエラーメッセージ (ポートが使用中、OBS が切断した、対応していない映像コーデック、対応していない音声コーデック、音声リレーの失敗、publish 失敗) を足します。音声だけ失敗した場合は映像の共有を継続し、警告を出します。
+- l10n: `lib/l10n/app_ja.arb` に新しいキーを足し、`lib/l10n/generated/` を生成し直します。
+- `pubspec.yaml`: flutter-webrtc の override を `kozakura913/flutter-webrtc` の固定コミット (`whip-relay-poc` の音声・AV1 対応を含むもの) に向けます。ブランチ名ではなくコミット SHA で固定します。
+- ドキュメント: `README.md` の機能の表とプラットフォームごとの制限を更新し、利用者向けの手順書 `docs/obs_whip.md` を書きます (音声と AV1 の設定を含めます)。
+
+### 5.3 配信
+
+- 映像は H.264 と AV1 を必須にします。ネゴシエーションの結果がどちらでもない場合は、エラーにして止めます。OBS が両方を提示した場合の優先順位は H.264 を先にします。
+- 音声は Opus を必須にします。OBS から音声が届かない、または音声トラックがない場合は映像のみで共有を続けます。対応していない音声コーデックになった場合は警告を出し、音声だけを止めます。
+- AV1 を選んだ場合、視聴側のクライアントが AV1 を扱えないと再生できないため、必要なら OBS で H.264 を選ぶようエラーで案内します (再エンコードはしません)。
+- E2EE はいつもどおり効きます。映像と音声の両方が FrameCryptor を通ることを、エンドツーエンドのテストで確かめます。
+- PoC ではローカルプレビューを出しません。自分の画面共有のタイルにはプレースホルダーを表示します。
+- `VideoEncoding.maxBitrate` は OBS のビットレート以上にします。統計でフレームの破棄が見えたら警告を出します。
+
+### 5.4 ポートとセキュリティ
+
+- `127.0.0.1` だけで待ち受けます。既定のポートはあまり使われない番号にし、設定で変えられるようにします。待ち受けに失敗したら、設定画面とピッカーにエラーを出します。
+- ベアラートークンは必須で、トークンのないリクエストには 401 を返します。トークンはログに記録しません。
+- セッションは 1 つだけ受け付けます (使用中は 409)。通話に参加していない間はサーバーを停止し、リクエストを拒否します。
+- 開発者向けの設定で機能を隠すことはしません。対応環境とリレーの利用可否だけで表示を決めます。
+
+## 6. テスト
+
+- `test/voice/whip_server_test.dart`: 認証、メソッド (POST は 201 と `Location`、DELETE は 200、PATCH は 405、不明なパスは 404)、Content-Type、ボディのサイズ制限、使用中の 409 を、ダミーの `WhipSessionFactory` で確かめます。トークンがログに出ないことも確かめます。
+- `test/voice/whip_session_test.dart`: ダミーのピア接続とリレーで、コーデックの指定 (H.264 / AV1 / Opus)、ICE の候補集めの待機、接続状態の対応付け、映像トラックと音声トラックが届いたときのリレー作成、対応外コーデックのエラーを確かめます。
+- `test/voice/broadcast_settings_test.dart`: パススルー用の配信オプション (H.264 と AV1 で `videoCodec` が切り替わること、サイマルキャストのオフ、バックアップコーデックのオフ、15000 kbps、`maxFramerate` なし) を確かめます。
+- `test/voice/voice_screen_share_controller_test.dart`: WHIP での共有の開始と停止、映像と `screenShareAudio` の publish、停止しても WHIP セッションが残って再共有できること、リレーが終わったときに共有が止まること、音声だけ失敗した場合に映像を続けることを確かめます。
+- `test/voice/voice_screen_share_ui_test.dart`: WHIP のタブを出す条件 (開発者設定ではなく対応環境かで決まること)、状態の表示 (解像度、fps、コーデック、音声)、最初のキーフレームの後に開始ボタンが押せるようになること、設定画面のエラー表示を確かめます。
+- 手動のエンドツーエンドの確認項目:
+  - OBS で H.264 (x264)、1080p30、CBR 6000 kbps、キーフレーム間隔 1 秒、Opus 音声を、E2EE のルームにいる sardry (Linux) へ送る。
+  - OBS で AV1 (SVT-AV1 かハードウェア) と Opus 音声を送り、同じく E2EE のルームで確認する。
+  - Element Call (Chrome と Firefox) と Element X (Android) で映像と音声が再生される。
+  - sardry の CPU 使用率が低いままで、getStats の `encoderImplementation` が `PassthroughH264` または `PassthroughAV1` になっている。音声も再エンコードされていないことをリレーの統計で確認する。
+  - あとから参加した視聴者の待ち時間が、キーフレーム間隔を超えない。
+  - OBS を止めると画面共有 (映像と音声) が終わる。共有の停止後も、OBS が配信中なら再共有できる。
+  - ネットワークを絞った状態 (`tc`) でも、キーフレームのところで映像が復帰する。
+  - ポートを既存のサービスが使っている状態で、設定画面とピッカーに分かりやすいエラーが出る。
+
+## 7. タスクと完了条件
+
+| # | タスク | 完了条件 |
+|---|---|---|
+| S0 | 専用ブランチ `feature/obs-whip-input` を切り、`pubspec.yaml` の flutter_webrtc override を `kozakura913/flutter-webrtc` の固定コミット (音声・AV1 対応を含む) に更新する | Linux で通話と画面共有の回帰テストが通る |
+| S1 | `whip_server`、`whip_models`、`whip_settings` とテスト | サーバーと設定のテストが通る |
+| S2 | `whip_session` と、映像 (H.264 / AV1)・音声 (Opus) のリレーを繋ぐ | OBS が接続し、映像と音声のリレーの統計・イベントが得られる |
+| S3 | 画面共有の制御と配信オプション (映像と `screenShareAudio`) | Element Call に映像と音声が映り、E2EE で再生できる |
+| S4 | UI (タブ、設定、エラー) と l10n | UI のテストが通る。開発者設定なしで対応環境に表示される |
+| S5 | エンドツーエンドの確認項目とドキュメント | 確認項目をすべて終える |
+
+## 8. リスク
+
+| リスク | 対策 |
+|---|---|
+| livekit_client がトラックごとの H.264 / AV1 の指定やバックアップコーデックを許さない | `VideoPublishOptions.videoCodec` と `backupVideoCodec` の挙動を確認する |
+| Element Call や Element X が、ネゴシエーションされたプロファイルや AV1 をデコードできない | エンドツーエンドのテストで確かめ、必要なら OBS で H.264 (baseline か main) を使うよう案内する |
+| 音声のパススルーや E2EE の音声経路が想定と違う | ダミーと実機で音声リレーを確かめ、問題があれば音声だけ止めて映像を継続できるようにする |
+| OBS が PLI を無視するため、あとから参加した視聴者が待たされる | 許容する。キーフレーム間隔 1〜2 秒を推奨する |
+| ビットレートに追従できないため、ネットワークが混むとフレームが捨てられる | 控えめなビットレートの CBR を推奨し、警告を出す |
+| ポートの競合 | ポートを設定で変えられるようにし、分かりやすいエラーを出す |
+| フォークの API や能力判定が取り込むコミットとずれる | コミット SHA で固定し、起動時にリレーの対応状況を確認する。対応外なら WHIP のタブを出さない |
+
+## 9. スコープ外とあとの作業
+
+- HEVC のパススルー。
+- Windows への対応。
+- サイマルキャストのパススルー (OBS の rid レイヤー)。
+- デコードや再エンコードによるフォールバック (AV1 非対応クライアント向けのトランスコードなど)。
+- WHIP のトリクル ICE (`PATCH`) 対応。
+- flutter-webrtc フォーク本体の実装 (別作業で完了済み。sardry では固定コミットの取り込みと検証だけを行う)。
+
+## 10. 未決事項
+
+- 既定のポート番号。
+- サーバーを動かす期間 (通話中だけにする予定。PoC では通話中だけを推奨)。
+- 2 つ目のセッションの扱い (拒否するか、置き換えるか)。
+- 映像が音声より先に届いた場合や、音声のみの OBS 配信を許すかどうか。
+- 取り込む flutter-webrtc のコミット SHA (音声・AV1 対応を含むもの)。
