@@ -159,7 +159,11 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 ### S5 で判明した不具合 (2026-12-19)
 
 - 「OBS から映像を受信中」なのに「n フレームが破棄されています」が増え続けた。原因はフォークのリレー (`flutter_encoded_relay.cc`)。H.264 のデルタフレームは RTP メタデータの解像度が 0 で届く (SPS はキーフレームの最初のパケットにしか伝播されない) のに、解像度を前フレームへ補う処理が AV1 分岐にしかなく、`RTCVideoFrame::CreateEncoded` が失敗してデルタフレームがすべて破棄されていた。キーフレームだけが転送されるので破棄カウンタは毎秒増え、視聴側は数秒に 1 枚のスライドショーになる。フォーク側で修正し、キーフレームを待つ判定は libwebrtc 非依存の `encoded_relay_policy.h` に分離して C++ のユニットテスト (`test/unit/cpp/`, build.yml の cpp-unit-tests ジョブ) を追加した。フォークの `whip-relay-poc` に push 済み (dcaa314 / 5611dab / db91f64) で、sardry のピンは db91f64 へ更新した。
-- 「共有を開始」したあと共有を止めるとコアダンプした。原因は未確定。静的解析で分かった欠陥は 2 つ。(1) `peerConnectionDispose` はピア接続をマップに残したまま閉じるため、破棄済みの ID が解決できてしまい、以後の `getSenders` / `removeTrack` / `getStats` が閉じ済みの接続で走る (フォーク db91f64 で破棄済み ID を nullptr に変換し、例外として扱う)。(2) 共有に一度でも使ったセッションを共有停止で閉じていたため、セッションの終了処理 (リレーとピア接続の破棄) が LiveKit の同じトラックの unpublish と競合する (sardry f7cb91d で共有停止でもセッションを残した)。デバッグビルドのログに破棄の順序を残し (sardry 01a0ded)、次のダンプで直前の呼び出しを確認できるまでが現状。
+- 「共有を開始」したあと共有を止めたときのコアダンプは、OBS が配信を終えたときのコアダンプと同じ原因で確定した (ダンプ `core.matrix_voice.1000.cc117e72...zst`)。障害スレッドは WebRTC のネットワークスレッドで、`RtpVideoStreamReceiverFrameTransformerDelegate::Init()+0x27`、`rbx = 0` で落ちている。デリゲートの `frame_transformer_` が null で、仮想呼び出し `mov (%rbx),%rax` がそれを参照解除している。経路は `DisposeRelay` -> `SetEncodedVideoFrameObserver(nullptr)` -> `RtpReceiverBase::SetFrameTransformer(nullptr)`。このマイルストーンでは `RtpReceiverBase::SetFrameTransformer()` は渡された値をそのままメディアチャネルへ渡し、固定リビジョン (bcc1cac) の `RtpVideoStreamReceiver2::SetDepacketizerToDecoderFrameTransformer()` は値を問わずデリゲートを作って `Init()` を呼ぶ。`Init()` はトランスフォーマーに sink コールバックを登録するので、null のトランスフォーマーは受け付けられない (アップストリームはのちに current master で null チェックを追加している)。
+  - 共有を止める場合も OBS が配信を終える場合もリレーを終了させる (`DisposeRelay`) ため、両者は同じデタッチ経路を辿る。音声リレーがある場合は `SetEncodedAudioFrameObserver(nullptr)` も同じ経路。
+  - 静的解析で分かった 2 つの欠陥 (破棄済みの ID が解決できてしまう / セッション終了処理が LiveKit の unpublish と競合する) は実在するが、この SIGSEGV の原因ではない。前者は db91f64、後者は f7cb91d で手をつけており、残る unpublish との競合 (破棄の並行性) は別の潜在問題として追い続ける。
+  - 修正はラッパーのパッチ 01。フレームトランスフォーマーは一度インストールして以降は外さない。`EncodedFrameTransformer` はレシーバー自身のコールバック (映像は `RegisterTransformedFrameSinkCallback()`、音声は `RegisterTransformedFrameCallback()`) を保持し、オブザーバーが未設定のあいだはフレームをすべてそこから戻すので、フレームは破棄されずにデコーダへ戻る。オブザーバーの解除はポインタをクリアするだけ。
+  - フォークにネイティブテストを追加した: `third_party/libwebrtc/tests/relay_detach_contract_test.cc` と `relay_detach_passthrough_test.cc`。stage A バンドルに対して `scripts/relay_detach_test.py` でビルド・実行する。擬似 `RtpReceiverInterface` 経由で `RTCRtpReceiverImpl` を駆動するので、ピア接続も音声デバイスも不要 (開発 VM には ALSA デバイスがなく、ピア接続工場は init で abort するため、実接続を使うテストはこの環境では組めない)。コントラクトテストは修正版で全 check 通過、修正前のパッチでは 3 check 失敗 (null をインストールする、トランスフォーマーが外れる) になることを確認した。オブザーバー解除後にフレームがレシーバーへ戻ることも修正版で全 check 通過。
 
 ## 8. リスク
 
@@ -195,4 +199,5 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 未決事項:
 
 - 2 つ目のセッションの扱い (設計は 409 で拒否。PoC もこのままでよいか)。
-- 共有を止めたときのコアダンプ。`flutter run` のログ (破棄の順序) とバックトレースを採取して原因を確定し、フォーク側の修正が要るなら切り分ける。
+- 共有を止めたときのコアダンプ: 原因は特定済みで、フォークのパッチ 01 で修正した (S5 で判明した不具合の項目を参照)。残るはリリース作業のみで、フォークのコミット (`4b9e410` と `b89ff80`) を push して stage B を走らせ、`m150.7871.09-p7` のアセットを公開してから `third_party/libwebrtc_version.ini` の `binary_version_linux` / `sha256_linux` と `pubspec.yaml` / `pubspec.lock` のピンを更新する。開発 VM には GitHub へ push する認証情報がないため、フォークの変更はリポジトリルートにパッチファイルとして保存してある (`0001-fix-libwebrtc-pass-frames-through-without-an-observer.patch`、`0002-test-libwebrtc-cover-the-encoded-relay-detach-path.patch`)。いずれもピン中の `db91f64` とブランチ先端 `ffc7cfd` の両上で `git am` が通り、結果のツリーはテスト済みのフォークコミット (`4b9e410` / `b89ff80`) と同じになる。p7 のビルド自体は開発 VM の stage B で成功し、verify.py も通っている (zip sha256 `ecb9b99a...`)。実機での再発確認 (OBS 配信 -> 共有停止 -> 通話切断、および OBS 側の配信終了) は p7 を取り込んだ状態で行う。
+- リレーとピア接続の破棄が LiveKit の unpublish と競合する件。今回のクラッシュの主因ではないが、破棄の並行性は切り離して確かめる。
