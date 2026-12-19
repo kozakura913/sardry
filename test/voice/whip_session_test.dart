@@ -277,9 +277,12 @@ class _FakePeer implements WhipPeer {
   @override
   Stream<WhipConnectionState> get connectionStates => _connectionStates.stream;
 
+  void Function()? onSetRemoteOffer;
+
   @override
   Future<void> setRemoteOffer(String sdp) async {
     remoteOffer = sdp;
+    onSetRemoteOffer?.call();
   }
 
   @override
@@ -639,6 +642,26 @@ void main() {
       expect(streaming.audioRelayEnabled, isFalse);
       expect(streaming.hasAudio, isFalse);
       expect(streaming.codec, WhipVideoCodec.h264);
+      await session.close();
+    });
+
+    test('リモートオファーの設定中に onTrack が発火しても見逃さない', () async {
+      final h = _Harness();
+      h.peer.onSetRemoteOffer = () {
+        h.peer.fireTrack('audio', _FakeReceiver('audio', receiverId: 'ra'));
+        h.peer.fireTrack('video', _FakeReceiver('video', receiverId: 'rv'));
+      };
+      final session = await h.create(_offerH264AndAv1);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls.single.audio, isNotNull);
+      expect(h.calls.single.video.track?.kind, 'video');
+      expect(session.relaySourceId, 'whip-relay:fake');
+      h.peer.fireConnection(WhipConnectionState.connected);
+      h.relays.single.emit(
+        const WhipRelayFirstKeyFrame(codec: WhipVideoCodec.h264),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(session.currentState, isA<WhipStateStreaming>());
       await session.close();
     });
 

@@ -542,8 +542,10 @@ class WhipSession implements WhipObservableSession {
       );
     }
 
-    await peer.setRemoteOffer(offerSdp);
+    // setRemoteOffer を設定する前にトラックハンドラを登録する。
+    // setRemoteDescription の完了前に onTrack が届くことがあるため。
     peer.onTrack = _handleTrack;
+    await peer.setRemoteOffer(offerSdp);
     _connectionSubscription = peer.connectionStates.listen(
       _handleConnectionState,
       onError: (Object e) {
