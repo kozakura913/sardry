@@ -138,9 +138,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         voiceCallStateProvider.overrideWith((ref) => callState.stream),
-        whipConfigProvider.overrideWith(
-          () => _FixedWhipConfigNotifier(config),
-        ),
+        whipConfigProvider.overrideWith(() => _FixedWhipConfigNotifier(config)),
         whipSessionFactoryProvider.overrideWithValue(sessionFactory),
         voiceControllerProvider.overrideWithValue(voiceController),
       ],
@@ -305,12 +303,14 @@ void main() {
       await runtime().openTab();
       await postOffer();
       final session = sessionFactory.created.single;
-      session.emit(const WhipStateStreaming(
-        width: 1920,
-        height: 1080,
-        codec: WhipVideoCodec.h264,
-        hasAudio: true,
-      ));
+      session.emit(
+        const WhipStateStreaming(
+          width: 1920,
+          height: 1080,
+          codec: WhipVideoCodec.h264,
+          hasAudio: true,
+        ),
+      );
       await pumpEventQueue();
       expect(container.read(whipRuntimeProvider).canStartShare, isTrue);
     });

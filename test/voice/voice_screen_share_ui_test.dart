@@ -323,9 +323,7 @@ void main() {
           screenShareUiSupported,
         ),
         if (whipSupported) ...[
-          whipInputSupportedProvider.overrideWith(
-            (ref) => Future.value(true),
-          ),
+          whipInputSupportedProvider.overrideWith((ref) => Future.value(true)),
           // WHIP ランタイムが通話状態を読む (サーバーは起動しない)。
           voiceCallStateProvider.overrideWith(
             (ref) => Stream.value(joinedState()),
@@ -1176,9 +1174,7 @@ void main() {
       expect(find.byKey(const Key('screenSharePicker.tabWhip')), findsNothing);
     });
 
-    testWidgets('対応環境ではタブを開くと待受け開始、セッションがなければ開始できない', (
-      tester,
-    ) async {
+    testWidgets('対応環境ではタブを開くと待受け開始、セッションがなければ開始できない', (tester) async {
       final runtime = _FakeWhipRuntime();
       await pumpPicker(tester, whipSupported: true, whipRuntime: runtime);
 
@@ -1203,9 +1199,7 @@ void main() {
       expect(runtime.closed, 1);
     });
 
-    testWidgets('タブを他に切り替えると closeTab、配信中なら開始でき whip を返す', (
-      tester,
-    ) async {
+    testWidgets('タブを他に切り替えると closeTab、配信中なら開始でき whip を返す', (tester) async {
       ScreenSharePickerResult? result;
       final runtime = _FakeWhipRuntime();
       await pumpPicker(
@@ -1429,9 +1423,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('WHIP 対応環境では設定節があり、ポートとトークンを操作できる', (
-      tester,
-    ) async {
+    testWidgets('WHIP 対応環境では設定節があり、ポートとトークンを操作できる', (tester) async {
       final container = await pumpSettingsPage(
         tester,
         screenShareUiSupported: true,
@@ -1445,8 +1437,10 @@ void main() {
         200,
         scrollable: screenShareSettingsScrollable(),
       );
-      expect(find.byKey(const Key('screenShareSettings.whipSection')),
-          findsOneWidget);
+      expect(
+        find.byKey(const Key('screenShareSettings.whipSection')),
+        findsOneWidget,
+      );
       final config = await container.read(whipConfigProvider.future);
       expect(config.port, kDefaultWhipPort);
       expect(

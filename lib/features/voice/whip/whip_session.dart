@@ -49,8 +49,9 @@ List<RTCRtpCodecCapability> whipCodecPreferences({
     return matches(mimeType, 'rtx') && offered.contains('rtx');
   }
 
-  final filtered =
-      capabilities.where((codec) => allowed(codec.mimeType)).toList();
+  final filtered = capabilities
+      .where((codec) => allowed(codec.mimeType))
+      .toList();
   int rank(String mimeType) {
     final index = preferred.indexWhere((name) => matches(mimeType, name));
     return index < 0 ? preferred.length : index;
@@ -136,10 +137,8 @@ class WhipWebRtcPeer implements WhipPeer {
     required WhipVideoCodec videoCodec,
     required bool audioOpus,
   }) async {
-    final videoMedia =
-        offerMedia.where((m) => m.kind == 'video').toList();
-    final audioMedia =
-        offerMedia.where((m) => m.kind == 'audio').toList();
+    final videoMedia = offerMedia.where((m) => m.kind == 'video').toList();
+    final audioMedia = offerMedia.where((m) => m.kind == 'audio').toList();
     final transceivers = await _pc.getTransceivers();
     var videoApplied = false;
     RTCRtpCapabilities? videoCaps;
@@ -179,8 +178,7 @@ class WhipWebRtcPeer implements WhipPeer {
     if (!videoApplied) {
       throw WhipSdpException('映像のトランシーバーがありません');
     }
-    if (audioOpus &&
-        !transceivers.any((t) => _transceiverKind(t) == 'audio')) {
+    if (audioOpus && !transceivers.any((t) => _transceiverKind(t) == 'audio')) {
       log('voice').fine('WHIP: 音声のトランシーバーがないため音声なしで続けます');
     }
   }
@@ -224,8 +222,7 @@ class WhipWebRtcPeer implements WhipPeer {
   WhipConnectionState? _mapState(RTCIceConnectionState state) =>
       switch (state) {
         RTCIceConnectionState.RTCIceConnectionStateNew ||
-        RTCIceConnectionState.RTCIceConnectionStateCount =>
-          null,
+        RTCIceConnectionState.RTCIceConnectionStateCount => null,
         RTCIceConnectionState.RTCIceConnectionStateChecking =>
           WhipConnectionState.connecting,
         RTCIceConnectionState.RTCIceConnectionStateConnected =>
@@ -248,8 +245,7 @@ class WhipWebRtcPeer implements WhipPeer {
     }
     final completer = Completer<void>();
     void listener(RTCIceGatheringState state) {
-      if (state ==
-              RTCIceGatheringState.RTCIceGatheringStateComplete &&
+      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete &&
           !completer.isCompleted) {
         completer.complete();
       }
@@ -305,12 +301,11 @@ abstract interface class WhipRelayHandle {
 
 /// リレーを作る口。[video] は必須、[audio] はオファーに Opus があり
 /// 音声トラックが届いたときだけ入る。
-typedef WhipRelayFactory =
-    Future<WhipRelayHandle> Function(
-      RTCPeerConnection pc,
-      RTCRtpReceiver video, {
-      RTCRtpReceiver? audio,
-    });
+typedef WhipRelayFactory = Future<WhipRelayHandle> Function(
+  RTCPeerConnection pc,
+  RTCRtpReceiver video, {
+  RTCRtpReceiver? audio,
+});
 
 /// ランタイム (UI 側) が観察できるセッションの形。
 ///
@@ -525,10 +520,12 @@ class WhipSession implements WhipObservableSession {
     if (offerMedia.isEmpty) {
       throw WhipSdpException('SDP にメディア記述がありません');
     }
-    final video =
-        offerMedia.where((m) => m.kind == 'video' && m.active).toList();
-    final audio =
-        offerMedia.where((m) => m.kind == 'audio' && m.active).toList();
+    final video = offerMedia
+        .where((m) => m.kind == 'video' && m.active)
+        .toList();
+    final audio = offerMedia
+        .where((m) => m.kind == 'audio' && m.active)
+        .toList();
     if (video.isEmpty) {
       throw WhipSdpException('SDP に映像のメディアがありません');
     }
@@ -636,11 +633,7 @@ class WhipSession implements WhipObservableSession {
     final audio = audioOpus ? _audioReceiver : null;
     WhipRelayHandle relay;
     try {
-      relay = await relayFactory(
-        peer.relayPeerConnection,
-        video,
-        audio: audio,
-      );
+      relay = await relayFactory(peer.relayPeerConnection, video, audio: audio);
       _audioRelay = audio != null;
     } on Object catch (e) {
       if (audio == null) rethrow;
@@ -677,9 +670,7 @@ class WhipSession implements WhipObservableSession {
         _height = event.height;
         if (_state is WhipStateStreaming) {
           final current = _state as WhipStateStreaming;
-          _setState(
-            current.copyWith(width: event.width, height: event.height),
-          );
+          _setState(current.copyWith(width: event.width, height: event.height));
         }
       case WhipRelayEnded():
         _end(WhipEndReason.clientClosed);

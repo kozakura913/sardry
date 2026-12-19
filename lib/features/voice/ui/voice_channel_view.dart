@@ -316,10 +316,12 @@ Future<void> _startWhipScreenShareWithFeedback(
   WidgetRef ref,
 ) async {
   try {
-    await ref.read(whipRuntimeProvider.notifier).startShare(
-      ref.read(voiceControllerProvider),
-      sourceName: context.l10n.voiceWhipTab,
-    );
+    await ref
+        .read(whipRuntimeProvider.notifier)
+        .startShare(
+          ref.read(voiceControllerProvider),
+          sourceName: context.l10n.voiceWhipTab,
+        );
   } on Object catch (e) {
     if (!context.mounted) return;
     _showScreenShareError(context, e);

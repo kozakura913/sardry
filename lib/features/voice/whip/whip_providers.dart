@@ -14,8 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meta/meta.dart';
 
 import '../../../core/logging.dart';
-import '../voice_controller.dart'
-    show VoiceController, WhipScreenShareSource;
+import '../voice_controller.dart' show VoiceController, WhipScreenShareSource;
 import '../voice_models.dart';
 import '../voice_providers.dart';
 import 'whip_models.dart';
@@ -392,5 +391,6 @@ class _WhipShareHandle implements WhipScreenShareSource {
   bool get hasAudio => _session.audioRelayEnabled;
 }
 
-final whipRuntimeProvider =
-    NotifierProvider<WhipRuntime, WhipRuntimeState>(WhipRuntime.new);
+final whipRuntimeProvider = NotifierProvider<WhipRuntime, WhipRuntimeState>(
+  WhipRuntime.new,
+);

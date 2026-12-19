@@ -513,9 +513,7 @@ void main() {
     });
 
     test('コーデックなし (通常の共有) は配信コーデックを指定しない', () {
-      final options = buildScreenSharePublishOptions(
-        const BroadcastSettings(),
-      );
+      final options = buildScreenSharePublishOptions(const BroadcastSettings());
       expect(options.videoCodec, isNot(anyOf('h264', 'av1')));
       expect(options.backupVideoCodec.enabled, isTrue);
     });

@@ -192,9 +192,8 @@ class _ScreenShareSettingsPageState
   Future<void> _copyWhipText(String text, String copiedMessage) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(copiedMessage)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(copiedMessage)));
   }
 
   Future<void> _saveWhipPort() async {
@@ -230,7 +229,9 @@ class _ScreenShareSettingsPageState
                 children: [
                   Expanded(
                     child: SelectableText(
-                      whipUrl(server is WhipServerListening ? server.port : port),
+                      whipUrl(
+                        server is WhipServerListening ? server.port : port,
+                      ),
                       key: const Key('screenShareSettings.whipUrl'),
                       style: const TextStyle(
                         fontSize: 12.5,
@@ -274,7 +275,10 @@ class _ScreenShareSettingsPageState
                     onPressed: config == null
                         ? null
                         : () => unawaited(
-                            _copyWhipText(config.token, l10n.voiceWhipTokenCopied),
+                            _copyWhipText(
+                              config.token,
+                              l10n.voiceWhipTokenCopied,
+                            ),
                           ),
                   ),
                   IconButton(
@@ -317,8 +321,10 @@ class _ScreenShareSettingsPageState
               Text(
                 switch (server) {
                   WhipServerListening() => l10n.voiceWhipListening(server.port),
-                  WhipServerStartFailed(:final error) =>
-                    formatVoiceError(error, l10n),
+                  WhipServerStartFailed(:final error) => formatVoiceError(
+                    error,
+                    l10n,
+                  ),
                   WhipServerStopped() => l10n.voiceWhipNotListening,
                 },
                 key: const Key('screenShareSettings.whipServerState'),

@@ -47,7 +47,10 @@ class ScreenSharePickerResult {
     : source = null,
       whip = false;
 
-  const ScreenSharePickerResult.whip() : source = null, prepared = null, whip = true;
+  const ScreenSharePickerResult.whip()
+    : source = null,
+      prepared = null,
+      whip = true;
 
   final VoiceScreenShareSource? source;
   final PreparedScreenShare? prepared;
@@ -293,8 +296,7 @@ class _ScreenSharePickerDialogState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final nativePicker = ref.watch(voiceScreenShareNativePickerProvider);
-    final whipSupported =
-        ref.watch(whipInputSupportedProvider).value == true;
+    final whipSupported = ref.watch(whipInputSupportedProvider).value == true;
     final settings =
         ref.watch(broadcastSettingsProvider).value ?? const BroadcastSettings();
 

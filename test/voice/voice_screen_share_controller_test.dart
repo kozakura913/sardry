@@ -63,10 +63,7 @@ class _FakeMediaStream extends Fake implements rtc.MediaStream {
 
 /// WHIP（OBS 入力）の共有ソースのフェイク。
 class _FakeWhipSource implements WhipScreenShareSource {
-  _FakeWhipSource({
-    this.codec = WhipVideoCodec.h264,
-    this.hasAudio = true,
-  });
+  _FakeWhipSource({this.codec = WhipVideoCodec.h264, this.hasAudio = true});
 
   @override
   String get sourceId => 'whip-relay:42';
@@ -1419,9 +1416,7 @@ void main() {
 
     test('サーバーが配信コーデックを書き換えていたらエラーで公開を取り消す', () async {
       final sender = _MockRtpSender();
-      when(
-        () => sender.parameters,
-      ).thenReturn(
+      when(() => sender.parameters).thenReturn(
         rtc.RTCRtpParameters(codecs: [rtc.RTCRTPCodec(name: 'VP8')]),
       );
       final video = screenShareVideoTrack(sender: sender);
@@ -1452,9 +1447,7 @@ void main() {
     test('AV1 は publish 直後に scalabilityMode を L1T1 へ補正する', () async {
       final encoding = rtc.RTCRtpEncoding(scalabilityMode: 'L1T3');
       final sender = _MockRtpSender();
-      when(
-        () => sender.parameters,
-      ).thenReturn(
+      when(() => sender.parameters).thenReturn(
         rtc.RTCRtpParameters(
           codecs: [rtc.RTCRTPCodec(name: 'AV1')],
           encodings: [encoding],
@@ -1483,9 +1476,7 @@ void main() {
     test('WHIP 共有中は配信設定の即時反映 (applyEncoding) を無視する', () async {
       final encoding = rtc.RTCRtpEncoding(maxBitrate: 1, maxFramerate: 1);
       final sender = _MockRtpSender();
-      when(
-        () => sender.parameters,
-      ).thenReturn(
+      when(() => sender.parameters).thenReturn(
         rtc.RTCRtpParameters(
           codecs: [rtc.RTCRTPCodec(name: 'H264')],
           encodings: [encoding],
@@ -1528,10 +1519,12 @@ void main() {
       // セッション側 (呼び出し側) はそのまま再度開始できる。
       await vc.startWhipScreenShare(source);
       expect(vc.state.screenShareEnabled, isTrue);
-      verify(() => participant.publishVideoTrack(
-        video,
-        publishOptions: any(named: 'publishOptions'),
-      )).called(2);
+      verify(
+        () => participant.publishVideoTrack(
+          video,
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).called(2);
     });
   });
 

@@ -26,8 +26,7 @@ class ScreenShareWhipTab extends ConsumerStatefulWidget {
   const ScreenShareWhipTab({super.key});
 
   @override
-  ConsumerState<ScreenShareWhipTab> createState() =>
-      _ScreenShareWhipTabState();
+  ConsumerState<ScreenShareWhipTab> createState() => _ScreenShareWhipTabState();
 }
 
 class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
@@ -93,8 +92,7 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
                 children: [
                   Icon(
                     switch (server) {
-                      WhipServerListening() =>
-                        Icons.lan_outlined,
+                      WhipServerListening() => Icons.lan_outlined,
                       WhipServerStartFailed() => Icons.error_outline,
                       WhipServerStopped() => Icons.lan_outlined,
                     },
@@ -109,8 +107,10 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
                       switch (server) {
                         WhipServerListening(:final port) =>
                           l10n.voiceWhipListening(port),
-                        WhipServerStartFailed(:final error) =>
-                          formatVoiceError(error, l10n),
+                        WhipServerStartFailed(:final error) => formatVoiceError(
+                          error,
+                          l10n,
+                        ),
                         WhipServerStopped() => l10n.voiceWhipNotListening,
                       },
                       style: TextStyle(
@@ -124,10 +124,7 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
                 ],
               ),
               const SizedBox(height: 10),
-              Text(
-                l10n.voiceWhipUrlTitle,
-                style: MvText.dim,
-              ),
+              Text(l10n.voiceWhipUrlTitle, style: MvText.dim),
               const SizedBox(height: 2),
               SelectableText(
                 whipUrl(
@@ -216,10 +213,7 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
                 l10n.voiceWhipStatResolution,
                 '${state.width}x${state.height}',
               ),
-            _statChip(
-              l10n.voiceWhipStatCodec,
-              state.codec.name.toUpperCase(),
-            ),
+            _statChip(l10n.voiceWhipStatCodec, state.codec.name.toUpperCase()),
             _statChip(
               l10n.voiceWhipStatAudio,
               state.hasAudio ? l10n.voiceWhipAudioYes : l10n.voiceWhipAudioNo,

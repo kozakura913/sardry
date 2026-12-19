@@ -127,11 +127,7 @@ a=rtpmap:102 VP8/90000\r
 ''';
 
 List<WhipSdpMedia> _media(String kind, Map<String, String> codecs) => [
-  WhipSdpMedia(
-    kind: kind,
-    payloadTypes: codecs.keys.toList(),
-    codecs: codecs,
-  ),
+  WhipSdpMedia(kind: kind, payloadTypes: codecs.keys.toList(), codecs: codecs),
 ];
 
 // ---------------------------------------------------------------------------
@@ -338,8 +334,7 @@ class _Harness {
   final List<_FakeRelay>? extraRelays;
 
   /// 最後に作られたリレー (既定の factory では [relays] の 1 本目)。
-  _FakeRelay get latestRelay =>
-      (extraRelays != null && extraRelays!.isNotEmpty)
+  _FakeRelay get latestRelay => (extraRelays != null && extraRelays!.isNotEmpty)
       ? extraRelays!.last
       : relays.single;
 
@@ -404,7 +399,8 @@ void main() {
     });
 
     test('v= より前と空フォーマットの m= 行は無視する', () {
-      final sdp = 'v=0\r\n'
+      final sdp =
+          'v=0\r\n'
           'o=- 0 0 IN IP4 127.0.0.1\r\n'
           'a=group:BUNDLE 0 1 2\r\n'
           'm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'
@@ -462,9 +458,7 @@ void main() {
     test('Opus の有無', () {
       expect(
         whipOfferHasOpus(
-          parseWhipSdpMedia(_offerH264AndAv1).where(
-            (m) => m.kind == 'audio',
-          ),
+          parseWhipSdpMedia(_offerH264AndAv1).where((m) => m.kind == 'audio'),
         ),
         isTrue,
       );
@@ -509,10 +503,11 @@ void main() {
         }),
         preferred: const ['av1', 'h264'],
       );
-      expect(
-        prefs.map((c) => c.mimeType),
-        ['video/AV1', 'video/H264', 'video/rtx'],
-      );
+      expect(prefs.map((c) => c.mimeType), [
+        'video/AV1',
+        'video/H264',
+        'video/rtx',
+      ]);
     });
 
     test('オファーに無い符号は能力にあっても除外する', () {
@@ -596,19 +591,13 @@ void main() {
 
     test('SDP が壊れていると FormatException', () async {
       final h = _Harness();
-      await expectLater(
-        h.create('v=0\r\n'),
-        throwsA(isA<WhipSdpException>()),
-      );
+      await expectLater(h.create('v=0\r\n'), throwsA(isA<WhipSdpException>()));
       expect(h.peer.disposed, isTrue);
     });
 
     test('オファーにメディア記述が無ければ FormatException', () async {
       final h = _Harness();
-      await expectLater(
-        h.create(''),
-        throwsA(isA<WhipSdpException>()),
-      );
+      await expectLater(h.create(''), throwsA(isA<WhipSdpException>()));
     });
 
     test('音声に Opus が無い場合は警告して映像だけで続ける', () async {
