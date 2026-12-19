@@ -268,11 +268,13 @@ class WhipWebRtcPeer implements WhipPeer {
 
   @override
   Future<void> dispose() async {
+    log('voice').fine('WHIP: ピア接続を close します');
     try {
       await _pc.close();
     } on Object catch (e) {
       log('voice').fine('WHIP ピア接続の close に失敗しました', e);
     }
+    log('voice').fine('WHIP: ピア接続を dispose します');
     try {
       await _pc.dispose();
     } on Object catch (e) {
@@ -404,6 +406,7 @@ class WhipWebRtcRelay implements WhipRelayHandle {
     _disposed = true;
     await _subscription?.cancel();
     _subscription = null;
+    log('voice').fine('WHIP: エンコード済みリレーを dispose します');
     await _relay.dispose();
     if (!_controller.isClosed) await _controller.close();
   }

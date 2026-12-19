@@ -727,6 +727,7 @@ class VoiceScreenShareController {
     _whipCodec = null;
     final local = _room()?.localParticipant;
     if (local != null) {
+      log('voice').fine('画面共有の停止: unpublish から');
       if (publication != null) {
         try {
           await local.removePublishedTrack(publication.sid);
@@ -742,6 +743,7 @@ class VoiceScreenShareController {
         }
       }
     }
+    log('voice').fine('画面共有の停止: トラックの破棄へ');
     await disposeLocalTrack(track);
     await disposeLocalTrack(audioTrack);
     // 退出→再参加→新しい共有の開始と競合した場合、古い停止処理で新しい共有の
