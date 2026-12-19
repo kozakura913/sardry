@@ -194,10 +194,10 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 - 既定のポートは 15944。
 - サーバーは通話中で、WHIP タブを開いているかセッション・共有が生きている間動かす (セッション中は待受けを維持)。タブを離れる・ダイアログを閉じる・切断で、セッションが残っている場合はそのまま維持し、残っていなければ停止する。
 - 映像のみの OBS 配信は許容する。音声のみの配信は映像を待機し、共有を開始しない。
-- 取り込む flutter-webrtc のコミットは `db91f64b665fb8259ec94c5aa09700e9b4f70ce0` (`whip-relay-poc` 先端)、libwebrtc は `m150.7871.09-p6`。フォーク側を変えるたびにピンを追い、`pubspec.yaml` と `pubspec.lock` の SHA をそろえる。リレー解除のクラッシュ修正で `whip-relay-poc` の先端は `cafb427`、Linux アーティファクトは `m150.7871.09-p7` まで進んだ (どちらも公開済み)。ピンは ini のアーティファクト更新が push されたあとに動く。
+- 取り込む flutter-webrtc のコミットは `db91f64b665fb8259ec94c5aa09700e9b4f70ce0` (`whip-relay-poc` 先端)、libwebrtc は `m150.7871.09-p6`。フォーク側を変えるたびにピンを追い、`pubspec.yaml` と `pubspec.lock` の SHA をそろえる。リレー解除のクラッシュ修正で `whip-relay-poc` の先端は `cafb427`、Linux アーティファクトは `m150.7871.09-p7` まで進んだ (どちらも公開済み)。ピンは現在 `5fd5d2b487a36e51198dc42346228a3addd2c2fb` にある。
 
 未決事項:
 
 - 2 つ目のセッションの扱い (設計は 409 で拒否。PoC もこのままでよいか)。
-- 共有を止めたときのコアダンプ: 原因は特定済みで、フォークのパッチ 01 で修正済み。修正入り libwebrtc も公開されている (`m150.7871.09-p7`、`libwebrtc-linux-x64-release.zip` の sha256 `8dcd322e...`。公開版のエクスポートシンボル 78 個は開発 VM の stage B ビルドと完全一致)。残るは取り込み作業のみ。(1) リポジトリルートに置いてある ini 更新パッチ `0003-build-libwebrtc-pin-the-m150.7871.09-p7-linux-artifact.patch` (`binary_version_linux` を `m150.7871.09-p7`、`sha256_linux` を公開済みハッシュへ変更。`cafb427` 上で `git am` が通ることを確認済み) を適用して push。(2) そのコミット SHA へ `pubspec.yaml` / `pubspec.lock` のピンを更新して `flutter pub get`。(3) 実機で再発確認 (OBS 配信 -> 共有停止 -> 通話切断、および OBS 側の配信終了)。開発 VM には GitHub へ push する認証情報がないため、フォーク変更はパッチファイルで受け渡している (`0001-fix-libwebrtc-pass-frames-through-without-an-observer.patch` と `0002-test-libwebrtc-cover-the-encoded-relay-detach-path.patch` は適用済みで、リモートの `2e8f2ac` / `cafb427` に入った)。
+- 共有を止めたときのコアダンプ: 原因は特定済みで、フォークのパッチ 01 で修正し、Sardry へ取り込み済み。`whip-relay-poc` の先端は `5fd5d2b` (修正 `2e8f2ac`、ネイティブテスト `cafb427`、`libwebrtc_version.ini` を `m150.7871.09-p7` へ更新) で、いずれもリモートへ push 済み。同じ変更がリモートに入ったので、リポジトリルートに置いてあった受け渡し用パッチファイルは削除した。`pubspec.yaml` / `pubspec.lock` のピンを `5fd5d2b` へ更新し、`flutter pub get` と `flutter build linux --debug` は成功。デバッグバンドルの `libwebrtc.so` は公開済み `m150.7871.09-p7` アーティファクト (sha256 `7b0e7f2e...`) とバイト単位で同一で、アプリはクラッシュ修正入りのビルドになった。残るは実機での再発確認 (OBS 配信 -> 共有停止 -> 通話切断、および OBS 側の配信終了)。
 - リレーとピア接続の破棄が LiveKit の unpublish と競合する件。今回のクラッシュの主因ではないが、破棄の並行性は切り離して確かめる。
