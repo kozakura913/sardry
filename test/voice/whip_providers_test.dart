@@ -1,8 +1,9 @@
 // WHIP ランタイム (WhipRuntime) のライフサイクルテスト。
 //
 // サーバーの待受けは「通話中で、タブが開いているか、セッション / 共有が
-// 生きている間だけ」。タブを閉じても共有中・共有開始待ちならセッションと
-// 待受けを残し、それ以外は閉じる。セッショ ン終了で共有も止まる。
+// 生きている間だけ」。タブを閉じても共有中・共有開始待ち・共有を開始した
+// セッションならセッションと待受けを残し、それ以外は閉じる。
+// 共有を止めてもセッションは OBS の配信終了まで残る。セッション終了で共有も止まる。
 // セッションは偽物 (WhipObservableSession) で駆動する。
 
 import 'dart:async';
@@ -340,6 +341,33 @@ void main() {
           sourceName: any(named: 'sourceName'),
         ),
       ).called(2);
+    });
+
+    test('タブを閉じたあと共有を止めてもセッションは OBS の配信終了まで残る', () async {
+      await runtime().openTab();
+      await postOffer();
+      await runtime().startShare(voiceController);
+      // 共有を開始してダイアログを閉じ、通話画面で共有だけを止めた状態。
+      await runtime().closeTab();
+      pushCall(call(sharing: true));
+      await settle();
+      pushCall(call(sharing: false));
+      await settle();
+
+      expect(sessionFactory.created.single.closed, isFalse);
+      expect(
+        container.read(whipRuntimeProvider).server,
+        isA<WhipServerListening>(),
+      );
+
+      // OBS が配信をやめたらセッションも待受けも止まる。
+      sessionFactory.created.single.end(WhipEndReason.clientClosed);
+      await pumpEventQueue();
+      expect(sessionFactory.created.single.closed, isTrue);
+      expect(
+        container.read(whipRuntimeProvider).server,
+        isA<WhipServerStopped>(),
+      );
     });
   });
 }

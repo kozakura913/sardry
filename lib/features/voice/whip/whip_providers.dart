@@ -3,8 +3,9 @@
 // 対応環境では、通話中にピッカーの WHIP タブを開いている間だけサーバーを
 // 動かす。タブを離れる・ダイアログを閉じるときは、共有していなければ
 // セッションごと閉じる。共有中は「共有を開始」でダイアログを閉じても
-// セッションと待受けを残し、OBS の配信が続く限り再共有できるようにする
-// (共有が終われば閉じる)。通話から抜けるとすべて止まる。
+// セッションと待受けを残し、OBS の配信が続く限り再共有できるようにする。
+// 共有を止めてもセッションは OBS が配信をやめるまで残る (共有を開始した
+// セッションを、共有の停止で閉さない)。通話から抜けるとすべて止まる。
 
 import 'dart:async';
 import 'dart:io';
@@ -127,13 +128,20 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
   /// WHIP での共有が有効か。
   bool _shareActive = false;
 
+  /// 一度でも共有を開始したセッションか。
+  ///
+  /// 共有を開始したセッションは、共有を止めても OBS が配信をやめるまで残す
+  /// (そのまま再共有できる)。タブを閉じた直後に共有の停止だけで消えると、
+  /// 配信中のピア接続を無駄に破壊することになる。
+  bool _shareStarted = false;
+
   int _endedSeq = 0;
 
   @override
   WhipRuntimeState build() {
     // 通話の状態を見て、切断したらサーバーとセッションを止める。
     // 共有が止まったとき (_shareActive のまま screenShareEnabled が落ちた) は
-    // タブが開いていなければセッションも閉じる。
+    // 共有だけを止めた状態なので、セッションは OBS の配信終了まで残す。
     // ライフサイクルコールバック内で Ref を使えないため、同期は翌マイクロタスクへ回す。
     ref.listen(voiceCallStateProvider, (prev, next) {
       final wasCall = _inCallFrom(prev);
@@ -165,6 +173,7 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
       _tabOpen = false;
       _handoff = false;
       _shareActive = false;
+      _shareStarted = false;
       // 破棄中なので state の更新と Ref 使用はしない (publish: false)。
       unawaited(_tearDownSession());
       unawaited(_stopServer(publish: false));
@@ -232,6 +241,8 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     _shareActive = true;
     try {
       await controller.startWhipScreenShare(handle, sourceName: sourceName);
+      // 共有を一度でも開始したセッションは、共有を止めても残す。
+      _shareStarted = true;
     } on Object {
       _shareActive = false;
       rethrow;
@@ -246,8 +257,12 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
   Future<void> _sync() async {
     final inCall = _inCall();
     // タブも開いておらず共有もしていないのに OBS だけ繋がっている状態は
-    // 残さない (設定画面だけを開いているときなど)。
-    if (_session != null && !_tabOpen && !_shareActive && !_handoff) {
+    // 残さない (設定画面だけを開いているときなど)。一度共有を開始した
+    // セッションは、共有を止めても OBS の配信が続く限り残す。
+    // 通話から抜けたときは共有の有無にかかわらず閉じる。
+    if (_session != null &&
+        (!inCall ||
+            (!_tabOpen && !_shareActive && !_handoff && !_shareStarted))) {
       await _tearDownSession();
     }
     final wantServer =
@@ -346,6 +361,7 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
   Future<void> _tearDownSession() async {
     final session = _session;
     _session = null;
+    _shareStarted = false;
     await _sessionStateSub?.cancel();
     _sessionStateSub = null;
     if (session != null) {
