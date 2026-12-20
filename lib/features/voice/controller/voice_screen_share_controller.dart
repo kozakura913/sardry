@@ -107,27 +107,9 @@ Future<void> fixWhipAv1ScalabilityMode(rtc.RTCRtpSender? sender) async {
     if (!changed) return;
     final ok = await sender.setParameters(params);
     if (!ok) {
-      // 失敗後に sender を読み直し、「変更が届いていない」のか
-      // 「ネイティブの校验に拒否された」のかを切り分ける材料にする。
-      // 拒否理由そのものは libwebrtc のログ (SARDRY_WEBRTC_LOG=info)。
-      var observed = '不明';
-      try {
-        observed =
-            sender.parameters.encodings
-                ?.map((e) => e.scalabilityMode ?? 'none')
-                .join(', ') ??
-            observed;
-      } on Object catch (_) {}
       log('voice').warning(
         'WHIP AV1 の scalabilityMode を '
-        '$kWhipPassthroughScalabilityMode に変更できませんでした。'
-        'sender は現在 $observed を報告しています。ネイティブ側の拒否理由を'
-        '見るには SARDRY_WEBRTC_LOG=info を設定して起動してください',
-      );
-    } else {
-      log('voice').info(
-        'WHIP AV1 の画面共有 sender の scalabilityMode を '
-        '$kWhipPassthroughScalabilityMode に設定しました',
+        '$kWhipPassthroughScalabilityMode に変更できませんでした',
       );
     }
   } on Object catch (e) {
