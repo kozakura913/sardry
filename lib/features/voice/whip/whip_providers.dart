@@ -227,6 +227,15 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     return session.stats();
   }
 
+  /// 送信側 (OBS) にキーフレームを要求する。
+  Future<void> requestKeyFrame() async {
+    try {
+      await _session?.requestKeyFrame();
+    } on Object catch (e) {
+      log('voice').fine('WHIP のキーフレーム要求に失敗しました', e);
+    }
+  }
+
   /// WHIP で画面共有を開始する。
   ///
   /// 開始できないときは何もしない (共有中・セッションなしなど)。失敗時は

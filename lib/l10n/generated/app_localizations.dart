@@ -3061,6 +3061,18 @@ abstract class AppLocalizations {
   /// **'解像度'**
   String get voiceWhipStatResolution;
 
+  /// WHIP リレーが転送した受信フレーム数
+  ///
+  /// In ja, this message translates to:
+  /// **'受信フレーム'**
+  String get voiceWhipStatFrames;
+
+  /// WHIP リレーが転送したキーフレーム数
+  ///
+  /// In ja, this message translates to:
+  /// **'キーフレーム'**
+  String get voiceWhipStatKeyFrames;
+
   /// No description provided for @voiceWhipStatCodec.
   ///
   /// In ja, this message translates to:
@@ -3091,10 +3103,16 @@ abstract class AppLocalizations {
   /// **'音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）'**
   String get voiceWhipNoAudioNote;
 
-  /// WHIP パススルーでフレームが捨てられている警告
+  /// OBS にキーフレームを要求するボタン
   ///
   /// In ja, this message translates to:
-  /// **'{dropped} フレームが破棄されています。OBS エンコーダーの設定を確認してください'**
+  /// **'キーフレームを要求'**
+  String get voiceWhipRequestKeyFrame;
+
+  /// WHIP パススルーのリレーでフレームが捨てられている警告
+  ///
+  /// In ja, this message translates to:
+  /// **'リレーで {dropped} フレームが破棄されています'**
   String voiceWhipDroppedWarning(int dropped);
 
   /// No description provided for @voiceWhipEndedStopped.

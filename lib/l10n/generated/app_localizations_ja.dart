@@ -1659,6 +1659,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceWhipStatResolution => '解像度';
 
   @override
+  String get voiceWhipStatFrames => '受信フレーム';
+
+  @override
+  String get voiceWhipStatKeyFrames => 'キーフレーム';
+
+  @override
   String get voiceWhipStatCodec => 'コーデック';
 
   @override
@@ -1675,8 +1681,11 @@ class AppLocalizationsJa extends AppLocalizations {
       '音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）';
 
   @override
+  String get voiceWhipRequestKeyFrame => 'キーフレームを要求';
+
+  @override
   String voiceWhipDroppedWarning(int dropped) {
-    return '$dropped フレームが破棄されています。OBS エンコーダーの設定を確認してください';
+    return 'リレーで $dropped フレームが破棄されています';
   }
 
   @override

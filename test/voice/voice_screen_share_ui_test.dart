@@ -1358,6 +1358,46 @@ void main() {
       expect(result!.source, isNull);
       expect(runtime.handoffs, 1);
     });
+
+    testWidgets('配信中は受信統計とキーフレーム要求ボタンを表示する', (tester) async {
+      final runtime = _FakeWhipRuntime();
+      await pumpPicker(tester, whipSupported: true, whipRuntime: runtime);
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabWhip')));
+      await tester.pumpAndSettle();
+
+      runtime.stats = const WhipRelayStats(frames: 120, keyFrames: 4);
+      runtime.pushState(
+        const WhipRuntimeState(
+          server: WhipServerListening(kDefaultWhipPort),
+          session: WhipStateStreaming(
+            width: 1920,
+            height: 1080,
+            codec: WhipVideoCodec.h264,
+            hasAudio: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text(l10n.voiceWhipStatFrames), findsOneWidget);
+      expect(find.text(l10n.voiceWhipStatKeyFrames), findsOneWidget);
+      expect(find.text('120'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      final button = find.byKey(
+        const Key('screenShareWhip.requestKeyFrameButton'),
+      );
+      expect(button, findsOneWidget);
+
+      await tester.tap(button);
+      await tester.pump();
+      expect(runtime.keyFrameRequests, 1);
+
+      // 統計タイマーを止めるため、ピッカーを閉じる。
+      await tester.tap(find.byKey(const Key('screenSharePicker.cancelButton')));
+      await tester.pump(const Duration(seconds: 1));
+    });
   });
 
   group('設定画面の画面共有節', () {
@@ -1675,6 +1715,8 @@ class _FakeWhipRuntime extends WhipRuntime {
   int opened = 0;
   int closed = 0;
   int handoffs = 0;
+  int keyFrameRequests = 0;
+  WhipRelayStats? stats;
 
   @override
   WhipRuntimeState build() => _initialState;
@@ -1690,4 +1732,10 @@ class _FakeWhipRuntime extends WhipRuntime {
 
   @override
   void beginHandoff() => handoffs++;
+
+  @override
+  Future<WhipRelayStats?> currentStats() async => stats;
+
+  @override
+  Future<void> requestKeyFrame() async => keyFrameRequests++;
 }

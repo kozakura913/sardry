@@ -335,6 +335,9 @@ abstract interface class WhipObservableSession implements WhipServerSession {
 
   /// リレーの統計 (リレーが出来るまで null)。
   Future<WhipRelayStats?> stats();
+
+  /// 送信側 (OBS) にキーフレームを求める。
+  Future<void> requestKeyFrame();
 }
 
 /// flutter-webrtc の EncodedRelay のラッパ。
@@ -792,6 +795,7 @@ class WhipSession implements WhipObservableSession {
   }
 
   /// 送信側 (OBS) にキーフレームを求める。
+  @override
   Future<void> requestKeyFrame() async {
     final relay = _relay;
     if (relay == null) return;

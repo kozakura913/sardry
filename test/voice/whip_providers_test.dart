@@ -72,6 +72,11 @@ class _FakeSession implements WhipObservableSession {
   @override
   Future<WhipRelayStats?> stats() async => const WhipRelayStats(frames: 10);
 
+  int keyFrameRequests = 0;
+
+  @override
+  Future<void> requestKeyFrame() async => keyFrameRequests++;
+
   void emit(WhipState state) {
     _state = state;
     _states.add(state);
@@ -298,6 +303,13 @@ void main() {
       expect(state.session, isNull);
       // タブも閉じていて共有も止まったので待受けも停止する。
       expect(state.server, isA<WhipServerStopped>());
+    });
+
+    test('キーフレーム要求をセッションへ転送する', () async {
+      await runtime().openTab();
+      await postOffer();
+      await runtime().requestKeyFrame();
+      expect(sessionFactory.created.single.keyFrameRequests, 1);
     });
 
     test('セッションの状態変化がランタイム状態へ伝わる', () async {

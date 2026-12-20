@@ -1076,14 +1076,26 @@
   "voiceWhipConnected": "接続済み。最初のキーフレームを待機中です",
   "voiceWhipStreaming": "OBS から映像を受信中",
   "voiceWhipStatResolution": "解像度",
+  "voiceWhipStatFrames": "受信フレーム",
+  "@voiceWhipStatFrames": {
+    "description": "WHIP リレーが転送した受信フレーム数"
+  },
+  "voiceWhipStatKeyFrames": "キーフレーム",
+  "@voiceWhipStatKeyFrames": {
+    "description": "WHIP リレーが転送したキーフレーム数"
+  },
   "voiceWhipStatCodec": "コーデック",
   "voiceWhipStatAudio": "音声",
   "voiceWhipAudioYes": "あり",
   "voiceWhipAudioNo": "なし",
   "voiceWhipNoAudioNote": "音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）",
-  "voiceWhipDroppedWarning": "{dropped} フレームが破棄されています。OBS エンコーダーの設定を確認してください",
+  "voiceWhipRequestKeyFrame": "キーフレームを要求",
+  "@voiceWhipRequestKeyFrame": {
+    "description": "OBS にキーフレームを要求するボタン"
+  },
+  "voiceWhipDroppedWarning": "リレーで {dropped} フレームが破棄されています",
   "@voiceWhipDroppedWarning": {
-    "description": "WHIP パススルーでフレームが捨てられている警告",
+    "description": "WHIP パススルーのリレーでフレームが捨てられている警告",
     "placeholders": {
       "dropped": {
         "type": "int"

@@ -1,8 +1,9 @@
 // 画面共有ピッカーの「OBS (WHIP)」タブ。
 //
 // フレームがネイティブなためローカルプレビューは出さず、状態カード
-// (待機中 / 接続済み / 配信中 / エラー) と統計 (解像度、コーデック、
-// 音声の有無、破棄フレーム) を表示する。
+// (待機中 / 接続済み / 配信中 / エラー) と統計 (解像度、受信フレーム、
+// キーフレーム、コーデック、音声の有無、破棄フレーム) を表示する。
+// 配信中はキーフレーム要求ボタンも出す。
 
 import 'dart:async';
 
@@ -213,12 +214,28 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
                 l10n.voiceWhipStatResolution,
                 '${state.width}x${state.height}',
               ),
+            if (stats != null) ...[
+              _statChip(l10n.voiceWhipStatFrames, '${stats.frames}'),
+              _statChip(l10n.voiceWhipStatKeyFrames, '${stats.keyFrames}'),
+            ],
             _statChip(l10n.voiceWhipStatCodec, state.codec.name.toUpperCase()),
             _statChip(
               l10n.voiceWhipStatAudio,
               state.hasAudio ? l10n.voiceWhipAudioYes : l10n.voiceWhipAudioNo,
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const Key('screenShareWhip.requestKeyFrameButton'),
+            onPressed: () => unawaited(
+              ref.read(whipRuntimeProvider.notifier).requestKeyFrame(),
+            ),
+            icon: const Icon(Icons.refresh, size: 16),
+            label: Text(l10n.voiceWhipRequestKeyFrame),
+          ),
         ),
         if (stats != null && stats.dropped > 0) ...[
           const SizedBox(height: 8),
