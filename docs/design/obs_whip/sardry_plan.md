@@ -1,6 +1,6 @@
 # OBS WHIP 入力: sardry の作業計画
 
-関連ドキュメント: `libwebrtc_patch_plan.md` (パッチで運用する libwebrtc), `flutter_webrtc_fork_plan.md` (flutter_webrtc フォーク)
+関連ドキュメント: `libwebrtc_patch_plan.md` (パッチで運用する libwebrtc), `flutter_webrtc_fork_plan.md` (flutter_webrtc フォーク), `block_noise_plan.md` (パススルー配信のブロックノイズ対策)
 
 flutter-webrtc 側の実装は別作業で完了しています (`https://github.com/kozakura913/flutter-webrtc/tree/whip-relay-poc`)。この計画では、その取り込みと sardry アプリ側の統合を扱います。
 
