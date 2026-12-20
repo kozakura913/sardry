@@ -1429,10 +1429,10 @@ void main() {
       expect(options.videoCodec, 'h264');
       expect(options.backupVideoCodec.enabled, isFalse);
       expect(options.simulcast, isFalse);
-      // OBS の出力に追従できるよう、設定のスライダー上限をそのまま使う。
+      // OBS の設定に従うため、アプリのスライダー上限は使わない。
       expect(
         options.screenShareEncoding!.maxBitrate,
-        kMaxScreenShareBitrateKbps * 1000,
+        kWhipPassthroughMaxBitrate,
       );
 
       verify(() => audio.start()).called(1);

@@ -54,13 +54,13 @@
 
 実装・公開済み (2026-12-20)。フォークは `initialize()` の options から生の trial 文字列の `fieldTrials` リストを読む (`whip-relay-poc` の `7127e77` として push 済み。sardry のピンもこれへ進めた)。sardry は `lib/features/voice/whip/whip_webrtc_init.dart` を追加し、`main()` で LiveKit より先に `WebRTC-CongestionWindow/DropFrame:false/` を渡す。テストはフォークの `test/unit/webrtc_initialize_field_trials_test.dart` と sardry の `test/voice/whip_webrtc_init_test.dart` (trial 文字列と LiveKit より先に initialize する順序を固定)。m150 のソースで機構を確認済み: 既定は `QueueSize:350,MinBitrate:30000,DropFrame:true` で、`DropFrame:false` にすると `GoogCcNetworkController` は `cwnd_reduce_ratio` を 0 と報告し、プッシュバック済みの目標レートをエンコーダへ渡すため、`VideoStreamEncoder` の `cwnd_frame_drop_interval_` は立たない (間引き自体が消える)。残るはステージ 0 の実測 (間引きあり / なしの比較)。
 
-## 5. ステージ 2: libwebrtc パッチ (パッチ作業が固まってから 1 回で p8 へ)
+## 5. ステージ 2: libwebrtc パッチ (F3 で p8、残りは p9 にまとめる)
 
-- **F1 穴のあとのデルタフレームを転送しない**: 送信せずに return するすべての経路 (割当 0 ゲート、停止・再開を含む) でキーフレーム待ち状態を立てる。判定は `encoded_relay_policy.h` の隣に移し、libwebrtc なしで単体テストできるようにする。効果はブロックノイズがクリーンなフリーズに変わり、OBS の協力を必要としないこと。**F1 を先に適用する**。注 (2026-12-20、m150 のソース確認): この手段がカバーできるのはエンコーダ自身が送らなかった分だけ。`VideoStreamEncoder` の上流で失われるフレーム (C1・C2・C3) は `Encode()` に届かないので、エンコーダ側の待ち状態では見えない。C2 は F2 で消え、C1 はステージ 1 の対象で、C3 は実測まで GOP 依存のまま。パッチ 03 の `EncodePassthrough` が持つ `drop_until_key_frame_` は現在 1.5 倍 30 フレームの超過判定でしか立たないので (割当 0 ゲートも `CreateEncoded` の失敗も立たせない)、F1 は「送らなかった全経路で立たせる」拡張として扱う。
+- **F1 穴のあとのデルタフレームを転送しない**: 送信せずに return するすべての経路 (割当 0 ゲート、停止・再開を含む) でキーフレーム待ち状態を立てる。判定は `encoded_relay_policy.h` の隣に移し、libwebrtc なしで単体テストできるようにする。効果はブロックノイズがクリーンなフリーズに変わり、OBS の協力を必要としないこと。**F1 を先に適用する**。注 (2026-12-20、m150 のソース確認): この手段がカバーできるのはエンコーダ自身が送らなかった分だけ。`VideoStreamEncoder` の上流で失われるフレーム (C1・C2・C3) は `Encode()` に届かないので、エンコーダ側の待ち状態では見えない。C2 は F2 で消え、C1 はステージ 1 の対象で、C3 は実測まで GOP 依存のまま。F3 でパッチ 03 のビットレート由来のゲートと `drop_until_key_frame_` を削除したため、F1 は「送らなかった全経路で待ち状態を立てる」拡張として入れ直す。
 - **F2 タイムスタンプを正す**: OBS フレームの RTP タイムスタンプを捨てるのをやめ、`CreateEncoded` とフレームへ引き継ぐ。公開の `RTCVideoFrame` API には時刻のアクセス口が無い (p7 バンドルの `include/rtc_video_frame.h` で確認済み) ので、patch 02 でシグネチャを拡張する。ms 単位で厳密に増加する ntp 時間を返し、増加しない場合は 1 ms ずらして VSE の重複チェックを発火させない。音声側 (patch 04) と同じ時計に揃える。重複破棄が解消し、OBS のメディアクロックが送出側に載るので音声と映像の同期にも効く。
-- **F3 ゲートを無害化する**: 目標ビットレート 0 は不明として素通しする。1.5 倍超過の独自判定は削除、または sardry 側の明示オプションへ移す (上限は `kWhipPassthroughMaxBitrate` でアプリが既に持っているため二重管理を避ける)。
+- **F3 ゲートを無害化する**: 目標ビットレート 0 は不明として扱い、すべてのフレームを転送する。1.5 倍超過の独自判定とアプリ側の上限を削除し、OBS の設定でビットレートを決める。100 Mbps は libwebrtc の既定 2500 kbps を避けるための実質無制限値。
 - **F4 キーフレーム要求を実際に配線する**: `Encode()` がキーフレームを要求されたら、WHIP 側の `receiver->RequestKeyFrame()` に PLI / FIR として約 1 秒間隔で流し、統計にカウントする。エンコーダはファクトリで生成されるため、正しいリレーへ到達する口を設計する (トラック ID か SSRC をキーにしたレジストリ案)。**前提として OBS の WHIP 出力が PLI / FIR を効かせるかを実測**する。効けば回復が GOP 非依存になる。
-- **F5 アーティファクトの更新は最後に 1 回**: libwebrtc のリリースを上げ、`libwebrtc_version.ini` と `pubspec.yaml` / `pubspec.lock` の SHA をそろえ、Linux デバッグバンドルを再ビルドして `libwebrtc.so` の sha256 を公開アーティファクトと照合する (クラッシュ修正投入時と同じ手順)。
+- **F5 アーティファクトの更新**: F3 で p8 を公開する。残りのパッチは p9 にまとめ、libwebrtc のリリースを上げ、`libwebrtc_version.ini` と `pubspec.yaml` / `pubspec.lock` の SHA をそろえ、Linux デバッグバンドルを再ビルドして `libwebrtc.so` の sha256 を公開アーティファクトと照合する (クラッシュ修正投入時と同じ手順)。
 
 ## 6. ステージ 3: sardry 側
 
@@ -87,7 +87,7 @@
 | T1 | 完了 (コード・pin とも push 済み) | フォークに field trial の口を足し、sardry が起動時に適用する | 間引きの有無でノイズを比較できる (ステージ 0 の実測は未実施) |
 | T2 | 未着手 | F1 (穴のあとは転送しない) をパッチとリレーへ入れる | C++ のテストで穴のあとのデルタフレームが転送されないことを示せる |
 | T3 | 未着手 | F2 (RTP / ntp タイムスタンプ) を patch 02 とリレーへ入れる | ログに重複破棄が出ず、転送フレーム数と `framesEncoded` の差が 0 で保てる |
-| T4 | 未着手 | F3 (ゲート無害化) と F4 (キーフレーム要求の実配線) | 要求が OBS に届き応答が統計に出る。応答しない場合は制限として文書に書く |
+| T4 | F3 完了 (p8 のアーティファクト待ち)、F4 未着手 | F3 (ゲート無害化) と F4 (キーフレーム要求の実配線) | 要求が OBS に届き応答が統計に出る。応答しない場合は制限として文書に書く |
 | T5 | 未着手 | F5 で p8 へ更新し、ピンとライブラリをそろえる | 実機でノイズがフリーズへ変わったことを確認できる |
 | T6 | 未着手 | sardry 側の表示と確認項目、l10n、文書 | UI テストが通る。S5 の確認項目に新しいチェックが入る |
 

@@ -1081,7 +1081,7 @@
   "voiceWhipAudioYes": "あり",
   "voiceWhipAudioNo": "なし",
   "voiceWhipNoAudioNote": "音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）",
-  "voiceWhipDroppedWarning": "{dropped} フレームが破棄されています。OBS のビットレートを見直してください",
+  "voiceWhipDroppedWarning": "{dropped} フレームが破棄されています。OBS エンコーダーの設定を確認してください",
   "@voiceWhipDroppedWarning": {
     "description": "WHIP パススルーでフレームが捨てられている警告",
     "placeholders": {
@@ -1123,7 +1123,7 @@
   },
   "voiceWhipNotListening": "WHIP サーバーは待機していません。通話中に OBS (WHIP) タブを開いている間だけ待ち受けます",
   "voiceWhipRecommendedTitle": "OBS の推奨設定",
-  "voiceWhipRecommendedBody": "配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートは 15000 kbps 以下) / 音声: Opus",
+  "voiceWhipRecommendedBody": "配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートとフレームレートは OBS に準拠) / 音声: Opus",
   "voicePttShortcut": "PTT ショートカット",
   "voicePttPressKey": "キーを押してください…",
   "voicePttAndroidNote": "※ Android では通話画面の PTT ボタンを使います",

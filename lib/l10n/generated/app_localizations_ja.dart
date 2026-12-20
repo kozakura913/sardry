@@ -1676,7 +1676,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String voiceWhipDroppedWarning(int dropped) {
-    return '$dropped フレームが破棄されています。OBS のビットレートを見直してください';
+    return '$dropped フレームが破棄されています。OBS エンコーダーの設定を確認してください';
   }
 
   @override
@@ -1738,7 +1738,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceWhipRecommendedBody =>
-      '配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートは 15000 kbps 以下) / 音声: Opus';
+      '配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートとフレームレートは OBS に準拠) / 音声: Opus';
 
   @override
   String get voicePttShortcut => 'PTT ショートカット';

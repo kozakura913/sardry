@@ -839,10 +839,17 @@ void main() {
       final encoding = options.screenShareEncoding;
       expect(encoding, isNotNull);
       expect(encoding!.maxBitrate, kWhipPassthroughMaxBitrate);
-      expect(kWhipPassthroughMaxBitrate, kMaxScreenShareBitrateKbps * 1000);
+      // ビットレートは OBS の設定に従うため、アプリのスライダー上限とは
+      // 切り離しておく (未指定にすると libwebrtc の既定 2500 kbps になる)。
+      expect(kWhipPassthroughMaxBitrate, 100 * 1000 * 1000);
+      expect(
+        kWhipPassthroughMaxBitrate,
+        greaterThan(kMaxScreenShareBitrateKbps * 1000),
+      );
       // 送信側がフレームを捨てないよう、設定のスライダー値は使わない。
       expect(encoding.maxBitrate, greaterThan(6000 * 1000));
       expect(encoding.maxFramerate, kWhipPassthroughMaxFramerate);
+      expect(encoding.maxFramerate, greaterThanOrEqualTo(240));
       expect(
         options.scalabilityMode,
         isNull,

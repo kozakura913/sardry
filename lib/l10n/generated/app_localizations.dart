@@ -3094,7 +3094,7 @@ abstract class AppLocalizations {
   /// WHIP パススルーでフレームが捨てられている警告
   ///
   /// In ja, this message translates to:
-  /// **'{dropped} フレームが破棄されています。OBS のビットレートを見直してください'**
+  /// **'{dropped} フレームが破棄されています。OBS エンコーダーの設定を確認してください'**
   String voiceWhipDroppedWarning(int dropped);
 
   /// No description provided for @voiceWhipEndedStopped.
@@ -3202,7 +3202,7 @@ abstract class AppLocalizations {
   /// No description provided for @voiceWhipRecommendedBody.
   ///
   /// In ja, this message translates to:
-  /// **'配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートは 15000 kbps 以下) / 音声: Opus'**
+  /// **'配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートとフレームレートは OBS に準拠) / 音声: Opus'**
   String get voiceWhipRecommendedBody;
 
   /// No description provided for @voicePttShortcut.

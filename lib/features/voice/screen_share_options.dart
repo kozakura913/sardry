@@ -139,16 +139,22 @@ bool isWhipRelaySourceId(String sourceId) =>
 
 /// WHIP パススルー配信のビットレート上限 (bps)。
 ///
-/// OBS の出力レートに追従できないため、設定のスライダー上限 (20000 kbps) と
-/// 同じ値をそのまま使う。これより低い値を指定すると送信側でフレームが捨てられる。
-const int kWhipPassthroughMaxBitrate = kMaxScreenShareBitrateKbps * 1000;
+/// ビットレートは OBS 側の設定に従うため、アプリからは制御しない。ここには
+/// 現実的な OBS の出力を大きく上回る値を置くだけでよい。
+///
+/// `RtpEncodingParameters.maxBitrate` を未指定にすると、libwebrtc は
+/// 960x540 を超える映像で既定の 2500 kbps を適用する
+/// (`EncoderStreamFactory::CreateDefaultVideoStreams`)。そのため「指定しない」
+/// ことは無制限を意味しない。100 Mbps は OBS の出力としては現実的でなく、
+/// `max_bitrate_bps * 3 / 4` の計算でも int の範囲に収まる。
+const int kWhipPassthroughMaxBitrate = 100 * 1000 * 1000;
 
 /// WHIP パススルー配信に使うフレームレートの上限。
 ///
 /// `VideoEncoding.maxFramerate` は必須で、パススルーではフレームレートを
 /// 制御しない。OBS 側が出す値を常に上回る大きな値を置き、フレームを
 /// 落とさないようにするだけでよい。
-const int kWhipPassthroughMaxFramerate = 120;
+const int kWhipPassthroughMaxFramerate = 240;
 
 /// WHIP パススルー配信で AV1 に求める scalabilityMode。
 ///
@@ -198,9 +204,9 @@ MvScreenShareCaptureOptions buildScreenShareCaptureOptions(
 /// サーバーが受け付けないコーデックは livekit_client が自動で受け付けるものに切り替える。
 ///
 /// [codec] を渡すと WHIP のパススルー配信として組み立てる。ネゴシエートされた
-/// コーデックをそのまま指定し、バックアップコーデックを off、ビットレートは
-/// OBS の出力に追従できるよう上限を大きくし、フレームレートは落とさない値を
-/// 置く。サイマルキャストと `maintainResolution` は通常の共有と同じ。
+/// コーデックをそのまま指定し、バックアップコーデックを off、ビットレートと
+/// フレームレートは OBS の出力に任せるため実質無制限の値を置く。
+/// サイマルキャストと `maintainResolution` は通常の共有と同じ。
 lk.VideoPublishOptions buildScreenSharePublishOptions(
   BroadcastSettings settings, {
   WhipVideoCodec? codec,
