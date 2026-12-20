@@ -841,7 +841,9 @@ void main() {
       expect(encoding!.maxBitrate, kWhipPassthroughMaxBitrate);
       // ビットレートは OBS の設定に従うため、アプリのスライダー上限とは
       // 切り離しておく (未指定にすると libwebrtc の既定 2500 kbps になる)。
-      expect(kWhipPassthroughMaxBitrate, 100 * 1000 * 1000);
+      // livekit_client は画面共有の x-google-start-bitrate に maxBitrate の
+      // 90% を入れるため、過大にならない 30 Mbps に抑える。
+      expect(kWhipPassthroughMaxBitrate, 30 * 1000 * 1000);
       expect(
         kWhipPassthroughMaxBitrate,
         greaterThan(kMaxScreenShareBitrateKbps * 1000),

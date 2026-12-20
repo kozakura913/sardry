@@ -145,9 +145,14 @@ bool isWhipRelaySourceId(String sourceId) =>
 /// `RtpEncodingParameters.maxBitrate` を未指定にすると、libwebrtc は
 /// 960x540 を超える映像で既定の 2500 kbps を適用する
 /// (`EncoderStreamFactory::CreateDefaultVideoStreams`)。そのため「指定しない」
-/// ことは無制限を意味しない。100 Mbps は OBS の出力としては現実的でなく、
-/// `max_bitrate_bps * 3 / 4` の計算でも int の範囲に収まる。
-const int kWhipPassthroughMaxBitrate = 100 * 1000 * 1000;
+/// ことは無制限を意味しない。
+///
+/// 一方、livekit_client 2.15.0 は画面共有だけ 1 Mbps のスタートビットレート
+/// 上限を免除し、初回オファーの SDP に `x-google-start-bitrate` として
+/// maxBitrate の 90% を書き込む。100 Mbps では 90,000 kbps になり初期の
+/// 帯域推定を過大にするため、一般的な OBS の出力をカバーしつつ
+/// `kMaxScreenShareBitrateKbps` (20 Mbps) を上回る 30 Mbps に抑える。
+const int kWhipPassthroughMaxBitrate = 30 * 1000 * 1000;
 
 /// WHIP パススルー配信に使うフレームレートの上限。
 ///
