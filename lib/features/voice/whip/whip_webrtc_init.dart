@@ -48,10 +48,7 @@ void enableWhipNativeLogs() {
   if (!kDebugMode || severity == null || severity.isEmpty) {
     return;
   }
-  rtc.Helper.setLogger(
-    pkg_logger.Logger(output: _WebrtcLogOutput()),
-    severity,
-  );
+  rtc.Helper.setLogger(pkg_logger.Logger(output: _WebrtcLogOutput()), severity);
 }
 
 /// flutter_webrtc が要求する package:logger の出力先を、アプリのロガーへ橋渡しする。
