@@ -47,7 +47,7 @@ Future<void> initializeWebRtcForWhip() async {
 /// ネイティブログを Dart へ転送する。既定の重大度は 'none' (無効)。
 /// デバッグビルドを起動するときに `SARDRY_WEBRTC_LOG` を
 /// verbose|info|warning|error のいずれかに設定すると有効になる。
-/// WHIP の調査 (scalabilityMode の校验、エンコーダ設定など) 用。
+/// WHIP の調査 (scalabilityMode の検証、エンコーダ設定など) 用。
 void enableWhipNativeLogs() {
   final severity = Platform.environment['SARDRY_WEBRTC_LOG'];
   if (!kDebugMode || severity == null || severity.isEmpty) {
