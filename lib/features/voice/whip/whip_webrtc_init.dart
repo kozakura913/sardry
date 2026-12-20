@@ -1,4 +1,10 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
+import 'package:logger/logger.dart' as pkg_logger;
+
+import '../../../core/logging.dart';
 
 /// WHIP パススルー配信で適用する field trial。
 ///
@@ -27,4 +33,35 @@ Future<void> initializeWebRtcForWhip() async {
   await rtc.WebRTC.initialize(
     options: <String, dynamic>{'fieldTrials': whipFieldTrials},
   );
+  enableWhipNativeLogs();
+}
+
+/// libwebrtc のネイティブログをアプリのログへ送る。
+///
+/// flutter_webrtc は、`Helper.setLogger` でシンクが付けられている場合のみ
+/// ネイティブログを Dart へ転送する。既定の重大度は 'none' (無効)。
+/// デバッグビルドを起動するときに `SARDRY_WEBRTC_LOG` を
+/// verbose|info|warning|error のいずれかに設定すると有効になる。
+/// WHIP の調査 (scalabilityMode の校验、エンコーダ設定など) 用。
+void enableWhipNativeLogs() {
+  final severity = Platform.environment['SARDRY_WEBRTC_LOG'];
+  if (!kDebugMode || severity == null || severity.isEmpty) {
+    return;
+  }
+  rtc.Helper.setLogger(
+    pkg_logger.Logger(output: _WebrtcLogOutput()),
+    severity,
+  );
+}
+
+/// flutter_webrtc が要求する package:logger の出力先を、アプリのロガーへ橋渡しする。
+class _WebrtcLogOutput extends pkg_logger.LogOutput {
+  _WebrtcLogOutput();
+
+  @override
+  void output(pkg_logger.OutputEvent event) {
+    for (final line in event.lines) {
+      log('webrtc').info(line);
+    }
+  }
 }
