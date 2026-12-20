@@ -339,9 +339,9 @@ class _Logo extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        const Text(
+        Text(
           AppConfig.appName,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
             color: MvColors.textStrong,

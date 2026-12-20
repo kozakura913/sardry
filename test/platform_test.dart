@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/platform/notification_settings.dart';
-import 'package:matrix_voice/platform/notifications.dart';
+import 'package:sardry/platform/notification_settings.dart';
+import 'package:sardry/platform/notifications.dart';
 
 void main() {
   bool check(

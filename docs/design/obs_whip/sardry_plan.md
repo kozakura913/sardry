@@ -28,7 +28,7 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 
 - 画面共有の制御: `lib/features/voice/controller/voice_screen_share_controller.dart` (`desktopCapturer` でソースを列挙し、`createScreenShareTrack(WithAudio)` でトラックを作り、Wayland のポータル経由で事前に取得したトラックを扱い、`publishVideoTrack` で配信します。システム音声のトラックは `screenShareAudio` として `publishAudioTrack` で配信します)。
 - UI: `lib/features/voice/ui/screen_share_picker_dialog.dart`, `lib/features/voice/ui/screen_share_settings_page.dart`。
-- 設定: `lib/features/voice/broadcast_settings.dart`。`buildScreenSharePublishOptions` は、サイマルキャストをオフにし、`maintainResolution`、最大ビットレート 500〜15000 kbps、5〜60 fps を設定します。
+- 設定: `lib/features/voice/screen_share_options.dart` (main が `broadcast_settings.dart` から分離した)。`buildScreenSharePublishOptions` は、サイマルキャストをオフにし、`maintainResolution`、最大ビットレート 500〜20000 kbps、5 / 30 / 60 fps を設定します。
 - ソースのモデル: `lib/features/voice/voice_models.dart` の `VoiceScreenShareSource`。
 - プラットフォームの判定: `lib/features/voice/voice_providers.dart`。
 - 暗号化されたルームでは E2EE が有効になります (`VoiceController`)。
@@ -71,9 +71,9 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 
 - `voice_providers.dart`: `whipInputSupportedProvider` を足します。Linux で、flutter-webrtc のエンコード済みリレーが利用可能なときに true になります。開発者向け設定の有無では判定しません。
 - `voice_models.dart`: 画面共有ソースの種類として WHIP を足します (モニター、ウィンドウ、WHIP)。WHIP の状態表示用のモデルもここに足します。
-- `broadcast_settings.dart`:
+- `screen_share_options.dart` (main が `broadcast_settings.dart` から分離したファイルで、WHIP 用の追加もここに入れました):
   - `buildScreenShareCaptureOptions` は WHIP の映像ソース ID を受け付けます。カーソルと最大サイズ・フレームレートは付けず、`captureScreenAudio` は音声リレーが生きているときに true にします (修正: リレーの音声トラックは `deviceId: exact whip-relay:<id>` の `getDisplayMedia` の `audio: true` で届くため、キャプチャ側で音声要求が必要)。
-  - `buildScreenSharePublishOptions(settings, {WhipVideoCodec? codec})`: パススルーのときは、ネゴシエーションされた映像コーデックに合わせて `videoCodec` を `h264` または `av1` にし、バックアップコーデックをオフにし、サイマルキャストはオフのまま `maintainResolution` にし、送信側がフレームを捨てないよう `maxBitrate` を 15000 kbps にします。`maxFramerate` は API 上必須なので 120 にします (修正: 実質無制限。指定しないことはできない)。
+  - `buildScreenSharePublishOptions(settings, {WhipVideoCodec? codec})`: パススルーのときは、ネゴシエーションされた映像コーデックに合わせて `videoCodec` を `h264` または `av1` にし、バックアップコーデックをオフにし、サイマルキャストはオフのまま `maintainResolution` にし、送信側がフレームを捨てないよう `maxBitrate` を設定のスライダー上限 (20000 kbps) にします。`maxFramerate` は API 上必須なので 120 にします (修正: 実質無制限。指定しないことはできない)。
   - 音声は既存の画面共有音声と同じ配信経路 (`screenShareAudio`) を使い、`AudioPublishOptions(red: false)` のままエンコード済み Opus をパススルーします。
 - `voice_screen_share_controller.dart`: WHIP で共有する経路を足します。WHIP のソースでリレーから映像と音声のトラックを作り、パススルー用のオプションで `screenShareAudio` と一緒に配信します。停止時は publish だけを外してローカルトラックを破棄し、WHIP セッションとリレーは維持して再共有できるようにします。リレーが終わったら (OBS の停止・切断)、理由を付けて共有を止めます。Wayland のポータルの経路は WHIP では使いません。
 - `screen_share_picker_dialog.dart`: 対応している環境では WHIP のタブを常に表示します (Wayland ネイティブポータル経由でも表示)。タブを開いている間サーバーを動かし、閉じるときは「共有を開始」でハンドオフしたか共有・セッションが生きているかで残すか決めます (セッション中は待受けを維持。キャンセルやタブ切り替えではセッションごと閉じる)。フレームがネイティブなので、ローカルプレビューの代わりに状態のカード (解像度、fps、映像コーデック、音声の有無、破棄フレーム) を表示します。最初のキーフレームが届くまで開始ボタンを押せなくします。
@@ -104,7 +104,7 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 
 - `test/voice/whip_server_test.dart`: 認証、メソッド (POST は 201 と `Location`、DELETE は 200、PATCH は 405、不明なパスは 404)、Content-Type、ボディのサイズ制限、使用中の 409 を、ダミーの `WhipSessionFactory` で確かめます。トークンがログに出ないことも確かめます。既定のポートが 15944 であることと、停止中は接続を拒否することも確かめます。
 - `test/voice/whip_session_test.dart`: ダミーのピア接続とリレーで、コーデックの指定 (H.264 / AV1 / Opus)、ICE の候補集めの待機、接続状態の対応付け、映像トラックと音声トラックが届いたときのリレー作成、対応外コーデックのエラーを確かめます。音声だけ届いた状態では共有可能にならず、映像が届いてから可能になることも確かめます。
-- `test/voice/broadcast_settings_test.dart`: パススルー用の配信オプション (H.264 と AV1 で `videoCodec` が切り替わること、サイマルキャストのオフ、バックアップコーデックのオフ、15000 kbps、`maxFramerate` なし) を確かめます。
+- `test/voice/broadcast_settings_test.dart`: パススルー用の配信オプション (H.264 と AV1 で `videoCodec` が切り替わること、サイマルキャストのオフ、バックアップコーデックのオフ、設定のスライダー上限 (20000 kbps)、`maxFramerate` なし) を確かめます。
 - `test/voice/voice_screen_share_controller_test.dart`: WHIP での共有の開始と停止、映像と `screenShareAudio` の publish、停止しても WHIP セッションが残って再共有できること、リレーが終わったときに共有が止まること、音声だけ失敗した場合に映像を続けることを確かめます。
 - `test/voice/voice_screen_share_ui_test.dart`: WHIP のタブを出す条件 (開発者設定ではなく対応環境かで決まること)、タブを開くとサーバーが起動して閉じると停止しセッションも閉じること、状態の表示 (解像度、fps、コーデック、音声)、音声のみのときに開始できないこと、最初のキーフレームの後に開始ボタンが押せるようになること、設定画面のエラー表示を確かめます。
 - 手動のエンドツーエンドの確認項目:
@@ -201,3 +201,15 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 - 2 つ目のセッションの扱い (設計は 409 で拒否。PoC もこのままでよいか)。
 - 共有を止めたときのコアダンプ: 原因は特定済みで、フォークのパッチ 01 で修正し、Sardry へ取り込み済み。`whip-relay-poc` の先端は `5fd5d2b` (修正 `2e8f2ac`、ネイティブテスト `cafb427`、`libwebrtc_version.ini` を `m150.7871.09-p7` へ更新) で、いずれもリモートへ push 済み。同じ変更がリモートに入ったので、リポジトリルートに置いてあった受け渡し用パッチファイルは削除した。`pubspec.yaml` / `pubspec.lock` のピンを `5fd5d2b` へ更新し、`flutter pub get` と `flutter build linux --debug` は成功。デバッグバンドルの `libwebrtc.so` は公開済み `m150.7871.09-p7` アーティファクト (sha256 `7b0e7f2e...`) とバイト単位で同一で、アプリはクラッシュ修正入りのビルドになった。残るは実機での再発確認 (OBS 配信 -> 共有停止 -> 通話切断、および OBS 側の配信終了)。
 - リレーとピア接続の破棄が LiveKit の unpublish と競合する件。今回のクラッシュの主因ではないが、破棄の並行性は切り離して確かめる。
+
+## 11. main とのコンフリクト解消で入れた変更 (2026-12-20)
+
+main が画面共有まわりを大きく分割したため、WHIP 側をその構造に合わせて載せ直しました。
+
+- main では、画面共有オプションのビルダーを `screen_share_options.dart` に、ピッカーを `screen_share_picker_controller.dart` / `screen_share_picker_state.dart` / `screen_share_picker_sections.dart` に、通話コントロールを `voice_channel_controls.dart` と `voice_stream_feedback.dart` に分割しています。WHIP 側の追加もそれらに合わせて移しました。
+- WHIP タブを選択中かのフラグ (`whipTab`) は `screen_share_picker_state.dart` の freezed 状態に入れ、開閉は `screen_share_picker_controller.dart` が WHIP ランタイムへ伝えます。ピッカーコントローラは autoDispose なので、コントローラが破棄されるとき (ダイアログを閉じたとき) にここで WHIP タブも閉じます。
+- 設定画面の WHIP 節は、ポート入力欄の `TextEditingController` を持つため、独立した ConsumerStatefulWidget (`_WhipSettingsSection`) にしました。
+- WHIP の共有開始のフィードバック (`startWhipScreenShareWithFeedback`) と、共有中のセッション終了を伝える SnackBar は `voice_stream_feedback.dart` と `voice_channel_controls.dart` に入れました。
+- main が画面共有のスライダー上限を 20000 kbps に上げたので、`kWhipPassthroughMaxBitrate` も 20000 kbps になりました。テストの期待値は定数参照にしています。
+- flutter-webrtc の override は `kozakura913/flutter-webrtc` の `7127e775b291d4bc3b51b17aba7aa15c052c44a9` を維持しました。main が向けた `sardry-dev/flutter-webrtc` の `74d6b1403361d36a34da5f9d2e88a08baa351e00` は、このフォークの `whip-relay-poc` の基点と同じコミットで、`7127e77` はその子孫です (main 側の修正も含みます)。
+- Dart パッケージ名が `matrix_voice` から `sardry` になったため、WHIP 用のテストの import も追従しました。

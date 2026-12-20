@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 
-import 'package:matrix_voice/features/voice/whip/whip_webrtc_init.dart';
+import 'package:sardry/features/voice/whip/whip_webrtc_init.dart';
 
 // WHIP パススルー配信の field trial を固定するテスト。
 // 文字列は libwebrtc の m150 で確認した Group/params/ 形式

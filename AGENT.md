@@ -52,6 +52,25 @@ Linux のビルドが CMake のキャッシュ（`Permission denied: /usr/local/
 - MatrixRTC 層は matrix SDK の VoIP モジュール（`com.famedly.call.member`）を**使わない**。
   Element Call と互換のある `org.matrix.msc3401.call.member` を使う。
 - テストしやすいように、ロジック（ツリー変換、メッセージのグループ化、VAD、メンバーシップ解析）は純粋関数またはクラスに切り出す。
+- スマートフォン（Android / iOS）以外では `connectivity_plus` の OS 実装（Linux の NetworkManager など）を使わない。デスクトップでは Wi-Fi / モバイルの区別が不要なため、`lib/platform/desktop_connectivity.dart` の固定実装（常に `other` を返し、変更ストリームは空）へ差し替える。
+
+## クラス・ファイルの肥大化防止（God class 防止）
+
+- 1 ファイル内の各クラスは単一責務に保つ（複数の小さなモデル・状態型を 1 ファイルに置くこと自体は禁止しない）。
+- 目安として 1 ファイル 500 行、1 クラス 400 行を超えたら責務が複数ないか確認し、切り出せるロジック・Widget・状態を別ファイル / 別クラスへ分割する。新設する手書きの Dart ファイルは原則 500 行以内、やむを得ない場合も 1,000 行を超えないようにする。既存の巨大ファイルは触るついでに分割する。`*.freezed.dart` と `lib/l10n/generated/` の Dart ファイルは行数制限の対象外（ただしコミット対象で、format / analyze の対象からは外さない）。
+- UI: 新規・分割時は、複数の private Widget を 1 ファイルに詰め込まない。まとまった Widget は別ファイルに出し、外部参照が必要なら public クラスにする。既存の import パスを維持したい場合は barrel（`export`）を使ってよい。
+- コントローラ / サービス: 状態・ライフサイクル・設定・参加者管理など責務が増えたら、既存の `VoiceCameraController` 等のように小さな協調クラスへコールバック注入で委譲する。既存の `VoiceController` は段階的な分割の途中であり、新規の責務は協調クラスへ委譲してこれ以上肥大化させない。
+- 複雑なパース・変換・選択処理はモデルと分け、テストしやすい単位で切り出す（単純な `toJson` / `fromJson` はモデル内にあってよい）。`lib/features/voice/rtc/` は Widgets / Material に依存しない純 Dart を基本とする（例外: `matrix_key_provider.dart` はメディア E2EE の都合で `livekit_client` / `flutter_webrtc` に依存する）。
+
+## freezed / コード生成
+
+- 新規・移行する不変データモデルや状態スナップショットは freezed を使い、`copyWith` / `==` / `hashCode` / `toString` を手書きしない（例外: クランプ・正規化・独自等価性・デバッグ用の短い `toString` など特殊な意味論がある場合は `@Freezed(copyWith: false)` や独自メソッド・`==` を残す）。
+- freezed の生成 `copyWith` を使う nullable フィールドのクリアは `clearXxx` フラグを追加せず、`copyWith(field: null)` で明示する。クランプ等で独自 `copyWith` を維持するクラスは例外。
+- 画面ローカルの排他的 UI 状態（`AsyncValue` で表さない loading / ready / failed など）は freezed の `sealed` union で表現し、`Notifier` + `NotifierProvider`（必要に応じて `.autoDispose` / `.family`）で管理する。非同期状態は `AsyncNotifier` / `AsyncValue` を使ってよい。
+- freezed の値等価で従来の通知挙動（常に再構築していた `setState` 等）が変わる場合は、`updateShouldNotify` をオーバーライドする（例: `!identical(previous, next)`）。
+- freezed クラスは `part '<file>.freezed.dart';` を追加し、変更時は `dart run build_runner build --delete-conflicting-outputs` を実行する。生成された `*.freezed.dart` はコミットし、手編集しない（`lib/l10n/generated/` と同じ扱い）。生成後は `dart format` → `flutter analyze` → `flutter test` を通す（FVM では `fvm dart` / `fvm flutter`）。
+- `autoDispose` でない、または `keepAlive` するなどログアウト後も状態が残り得るセッション依存 Provider を追加した場合は、`lib/app/session_reset.dart` の `resetSessionProviders` にも追加し、`test/app/session_reset_test.dart` を更新する（`navProvider` は `resetForLogout`、`navLocationStore` は `clear` を使う）。
+- 既存の `voice_models.dart` / `navigation.dart` / `audio_settings.dart` は参考例（独自 `toString` や `@Freezed(copyWith: false)` の例外を含む）。
 
 ## 多言語化（l10n）
 
@@ -65,7 +84,7 @@ UI に表示する文言はハードコードせず、`flutter_localizations` + 
 - 文言を追加・変更したら `flutter gen-l10n` を実行し、`lib/l10n/generated/` と `lib/l10n/untranslated.json` の差分もコミットする。
 - デバッグログ（`log(...).info/warning/fine`）、コメント、開発者向けの診断用 `StateError` は翻訳しない。
 - Matrix SDK のシステムイベント文言（`MatrixDefaultLocalizations`）は置き換えない。
-- `lib/features/voice/rtc/` は Flutter 非依存を保つため、ユーザー向け文言を直接持たせない。例外にエラーコードを持たせ、`formatVoiceError` など UI 側で `AppLocalizations` に変換する。
+- `lib/features/voice/rtc/` は Widgets / Material に依存しない純 Dart を基本とするため、ユーザー向け文言を直接持たせない（例外: `matrix_key_provider.dart`）。例外にエラーコードを持たせ、`formatVoiceError` など UI 側で `AppLocalizations` に変換する。
 - 言語を追加するときは `lib/l10n/app_xx.arb` を追加して `flutter gen-l10n` する。設定画面の言語一覧は `AppLocalizations.supportedLocales` から自動で増える。
 - Widget テストで l10n が必要な場合は、`MaterialApp` に `localizationsDelegates` / `supportedLocales` / `locale` を渡し、文言は `lookupAppLocalizations(const Locale('ja'))` で取得する。
 

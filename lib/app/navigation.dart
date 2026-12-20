@@ -7,11 +7,13 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:meta/meta.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/logging.dart';
 import 'theme.dart';
+
+part 'navigation.freezed.dart';
 
 /// ボイス通話チャットサイドペインの幅を許容範囲（280〜520px）かつ
 /// 利用可能な最大幅にクランプする。
@@ -40,8 +42,8 @@ enum MainView {
 /// 次回起動時に復元する「前回開いていた場所」。
 ///
 /// [NavState] のうち表示に必要な最小限だけを持つ（スレッドや右パネルは復元しない）。
-@immutable
-class NavLocation {
+@freezed
+class NavLocation with _$NavLocation {
   const NavLocation({this.spaceId, this.roomId, this.mainView = MainView.chat});
 
   /// 選択中のスペース。null はホーム（DM とスペース外のルーム）。
@@ -77,24 +79,10 @@ class NavLocation {
     }
     return MainView.chat;
   }
-
-  @override
-  bool operator ==(Object other) =>
-      other is NavLocation &&
-      other.spaceId == spaceId &&
-      other.roomId == roomId &&
-      other.mainView == mainView;
-
-  @override
-  int get hashCode => Object.hash(spaceId, roomId, mainView);
-
-  @override
-  String toString() =>
-      'NavLocation(spaceId: $spaceId, roomId: $roomId, mainView: $mainView)';
 }
 
-@immutable
-class NavState {
+@Freezed(makeCollectionsUnmodifiable: false)
+class NavState with _$NavState {
   const NavState({
     this.spaceId,
     this.roomId,
@@ -149,33 +137,6 @@ class NavState {
       lastViewBySpace: {key: location.mainView},
     );
   }
-
-  NavState copyWith({
-    String? spaceId,
-    bool clearSpace = false,
-    String? roomId,
-    bool clearRoom = false,
-    MainView? mainView,
-    String? threadRootId,
-    bool clearThread = false,
-    RightPanel? rightPanel,
-    bool? showRightPanel,
-    bool? showVoiceChatPane,
-    double? voiceChatPaneWidth,
-    Map<String, String>? lastRoomBySpace,
-    Map<String, MainView>? lastViewBySpace,
-  }) => NavState(
-    spaceId: clearSpace ? null : (spaceId ?? this.spaceId),
-    roomId: clearRoom ? null : (roomId ?? this.roomId),
-    mainView: mainView ?? this.mainView,
-    threadRootId: clearThread ? null : (threadRootId ?? this.threadRootId),
-    rightPanel: rightPanel ?? this.rightPanel,
-    showRightPanel: showRightPanel ?? this.showRightPanel,
-    showVoiceChatPane: showVoiceChatPane ?? this.showVoiceChatPane,
-    voiceChatPaneWidth: voiceChatPaneWidth ?? this.voiceChatPaneWidth,
-    lastRoomBySpace: lastRoomBySpace ?? this.lastRoomBySpace,
-    lastViewBySpace: lastViewBySpace ?? this.lastViewBySpace,
-  );
 }
 
 /// [NavLocation] を shared_preferences に保存する。
@@ -319,10 +280,9 @@ class NavController extends Notifier<NavState> {
     final key = space ?? NavState.homeKey;
     state = state.copyWith(
       spaceId: space,
-      clearSpace: space == null,
       roomId: roomId,
       mainView: view,
-      clearThread: true,
+      threadRootId: null,
       rightPanel: RightPanel.members,
       lastRoomBySpace: {...state.lastRoomBySpace, key: roomId},
       lastViewBySpace: {...state.lastViewBySpace, key: view},
@@ -331,9 +291,10 @@ class NavController extends Notifier<NavState> {
 
   void setMainView(MainView view) {
     final key = state.spaceId ?? NavState.homeKey;
+    final clearThread = view == MainView.voice && !state.showVoiceChatPane;
     state = state.copyWith(
       mainView: view,
-      clearThread: view == MainView.voice && !state.showVoiceChatPane,
+      threadRootId: clearThread ? null : state.threadRootId,
       rightPanel: view == MainView.voice && !state.showVoiceChatPane
           ? RightPanel.members
           : state.rightPanel,
@@ -354,11 +315,23 @@ class NavController extends Notifier<NavState> {
         : state.showVoiceChatPane,
   );
 
-  void closeThread() =>
-      state = state.copyWith(clearThread: true, rightPanel: RightPanel.members);
+  void closeThread() => state = state.copyWith(
+    threadRootId: null,
+    rightPanel: RightPanel.members,
+  );
 
-  void setRightPanel(RightPanel panel) =>
-      state = state.copyWith(rightPanel: panel, showRightPanel: true);
+  void setRightPanel(RightPanel panel) {
+    // スレッドのルートが無い状態でスレッドパネルを開こうとしても意味がないため、
+    // メンバー一覧として扱う。
+    final next = panel == RightPanel.thread && state.threadRootId == null
+        ? RightPanel.members
+        : panel;
+    state = state.copyWith(
+      rightPanel: next,
+      showRightPanel: true,
+      threadRootId: next == RightPanel.members ? null : state.threadRootId,
+    );
+  }
 
   void toggleRightPanel() =>
       state = state.copyWith(showRightPanel: !state.showRightPanel);
@@ -367,14 +340,14 @@ class NavController extends Notifier<NavState> {
     final nextShow = !state.showVoiceChatPane;
     state = state.copyWith(
       showVoiceChatPane: nextShow,
-      clearThread: !nextShow,
+      threadRootId: !nextShow ? null : state.threadRootId,
       rightPanel: !nextShow ? RightPanel.members : state.rightPanel,
     );
   }
 
   void setVoiceChatPane(bool show) => state = state.copyWith(
     showVoiceChatPane: show,
-    clearThread: !show,
+    threadRootId: !show ? null : state.threadRootId,
     rightPanel: !show ? RightPanel.members : state.rightPanel,
   );
 
@@ -384,8 +357,8 @@ class NavController extends Notifier<NavState> {
 
   /// ルームから退出した・ルームが消えたときに選択を外す。
   void clearRoom() => state = state.copyWith(
-    clearRoom: true,
-    clearThread: true,
+    roomId: null,
+    threadRootId: null,
     rightPanel: RightPanel.members,
   );
 }

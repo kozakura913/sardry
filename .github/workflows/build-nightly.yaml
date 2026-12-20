@@ -1,0 +1,543 @@
+name: build-nightly
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-test:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux の依存パッケージを導入
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+            libsecret-1-dev libjsoncpp-dev libayatana-appindicator3-dev libnotify-dev \
+            libpulse-dev libkeybinder-3.0-dev libsqlite3-dev liblzma-dev xvfb
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter pub get
+      - name: 整形を確認
+        run: git ls-files -z -- '*.dart' | xargs -0 -r dart format --output=none --set-exit-if-changed
+      - run: flutter analyze
+      - run: flutter test
+      - name: 統合テスト（xvfb）
+        run: xvfb-run -a flutter test integration_test -d linux
+
+  # バージョンとビルド番号は 1 回だけ決めて、全ビルドと nightly.json で共有する。
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      build_date: ${{ steps.version.outputs.build_date }}
+      build_number: ${{ steps.version.outputs.build_number }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # ビルド番号（main のコミット数）を数えるため、履歴をすべて取る。
+          fetch-depth: 0
+      - name: バージョンとビルド番号を決める
+        id: version
+        shell: bash
+        run: |
+          build_date="$(TZ=Asia/Tokyo date +%Y.%m.%d)"
+          build_number="$(git rev-list --count HEAD)"
+          echo "build_date=$build_date" >> "$GITHUB_OUTPUT"
+          echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
+          echo "version=$build_date+$build_number" >> "$GITHUB_OUTPUT"
+
+  build-linux:
+    needs: [analyze-test, prepare]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            bundle: build/linux/x64/release/bundle
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            bundle: build/linux/arm64/release/bundle
+    runs-on: ${{ matrix.runner }}
+    container: debian:bookworm
+    env:
+      SARDRY_CHANNEL: nightly
+      MV_BUILD_DATE: ${{ needs.prepare.outputs.build_date }}
+      MV_BUILD_VERSION_NAME: ${{ needs.prepare.outputs.version }}
+      MV_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+    steps:
+      - name: ビルドに必要なパッケージを導入
+        shell: bash
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y git curl ca-certificates jq xz-utils unzip build-essential dpkg-dev \
+            clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev \
+            libjsoncpp-dev libayatana-appindicator3-dev libnotify-dev libpulse-dev \
+            libkeybinder-3.0-dev libsqlite3-dev liblzma-dev
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        if: matrix.arch == 'x64'
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - name: Flutter のバージョンを読む
+        id: flutter-version
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          version="$(sed -n 's/.*"flutter"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .fvmrc)"
+          if [ -z "$version" ]; then
+            echo "::error::.fvmrc から Flutter のバージョンを読めませんでした。"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: arm64 向け Flutter SDK をキャッシュ
+        if: matrix.arch == 'arm64'
+        uses: actions/cache@v4
+        with:
+          path: /opt/flutter-sdk
+          key: flutter-sdk-${{ runner.arch }}-${{ steps.flutter-version.outputs.version }}
+      - name: arm64 向け Flutter SDK を準備
+        if: matrix.arch == 'arm64'
+        shell: bash
+        env:
+          FLUTTER_VERSION: ${{ steps.flutter-version.outputs.version }}
+        run: |
+          mkdir -p "$HOME"
+          if [ ! -x /opt/flutter-sdk/bin/flutter ]; then
+            rm -rf /opt/flutter-sdk
+            git clone --depth 1 --branch "$FLUTTER_VERSION" \
+              https://github.com/flutter/flutter.git /opt/flutter-sdk
+          fi
+          git config --global --add safe.directory /opt/flutter-sdk
+          export PATH="/opt/flutter-sdk/bin:$PATH"
+          export FLUTTER_SUPPRESS_ANALYTICS=true
+          /opt/flutter-sdk/bin/flutter --version
+          /opt/flutter-sdk/bin/flutter precache --linux
+          echo "/opt/flutter-sdk/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_ROOT=/opt/flutter-sdk" >> "$GITHUB_ENV"
+      - name: Flutter SDK を git の safe.directory に登録
+        shell: bash
+        run: |
+          mkdir -p "$HOME"
+          if [ -z "${FLUTTER_ROOT:-}" ]; then
+            echo "::error::FLUTTER_ROOT が設定されていません。"
+            exit 1
+          fi
+          git config --global --add safe.directory "$FLUTTER_ROOT"
+      - name: Linux のアプリをビルド
+        shell: bash
+        run: |
+          flutter build linux --release \
+            --build-name="${{ env.MV_BUILD_DATE }}" \
+            --build-number="${{ env.MV_BUILD_NUMBER }}" \
+            --dart-define=MV_BUILD_CHANNEL=nightly \
+            "--dart-define=MV_APP_NAME=Sardry Nightly" \
+            "--dart-define=MV_BUILD_VERSION_NAME=${MV_BUILD_VERSION_NAME}" \
+            "--dart-define=MV_BUILD_NUMBER=${MV_BUILD_NUMBER}" \
+            "--dart-define=MV_BUILD_SHA=${{ github.sha }}" \
+            "--dart-define=MV_BUILD_REPO=${{ github.repository }}"
+      - name: tar.gz を作成
+        shell: bash
+        run: |
+          tar -C "${{ matrix.bundle }}" -czf \
+            "sardry-v${MV_BUILD_VERSION_NAME}-linux-${{ matrix.arch }}.tar.gz" .
+      - name: .deb を作成
+        shell: bash
+        run: |
+          linux/packaging/build-deb.sh \
+            --channel "$SARDRY_CHANNEL" \
+            --version "$MV_BUILD_VERSION_NAME" \
+            --bundle "${{ matrix.bundle }}" \
+            --output .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sardry-nightly-linux-${{ matrix.arch }}
+          path: |
+            sardry-v${{ env.MV_BUILD_VERSION_NAME }}-linux-${{ matrix.arch }}.tar.gz
+            sardry-nightly_*.deb
+
+  build-android:
+    needs: [analyze-test, prepare]
+    runs-on: ubuntu-24.04
+    env:
+      SARDRY_CHANNEL: nightly
+      MV_BUILD_DATE: ${{ needs.prepare.outputs.build_date }}
+      MV_BUILD_VERSION_NAME: ${{ needs.prepare.outputs.version }}
+      MV_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          # Maven Central のレート制限（429）を避けるため、Gradle の依存をキャッシュする
+          cache: gradle
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - name: Android SDK の API 37 を導入
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
+      - name: Android リリース鍵を復号
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::$GITHUB_EVENT_NAME のビルドには ANDROID_KEYSTORE_BASE64 が必要です。"
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" \
+            | tr -d ' \t\r\n' \
+            | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          chmod 600 "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+      - name: APK をビルド
+        run: flutter build apk --release --flavor nightly --split-per-abi --target-platform android-arm64,android-x64 --build-name=${{ env.MV_BUILD_DATE }} --build-number=${{ env.MV_BUILD_NUMBER }} --dart-define=MV_BUILD_CHANNEL=nightly "--dart-define=MV_APP_NAME=Sardry Nightly" --dart-define=MV_BUILD_VERSION_NAME=${{ env.MV_BUILD_VERSION_NAME }} --dart-define=MV_BUILD_NUMBER=${{ env.MV_BUILD_NUMBER }} --dart-define=MV_BUILD_SHA=${{ github.sha }} --dart-define=MV_BUILD_REPO=${{ github.repository }}
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: APK ファイル名にバージョンを含める
+        shell: bash
+        run: |
+          version="${{ env.MV_BUILD_VERSION_NAME }}"
+          shopt -s nullglob
+          for apk in build/app/outputs/flutter-apk/*.apk; do
+            base="$(basename "$apk")"
+            abi=""
+            case "$base" in
+              *-arm64-v8a-*) abi="-arm64-v8a" ;;
+              *-x86_64-*) abi="-x86_64" ;;
+            esac
+            mv "$apk" "build/app/outputs/flutter-apk/sardry-v${version}${abi}.apk"
+          done
+          ls -l build/app/outputs/flutter-apk/*.apk
+      - name: APK の署名を検証
+        env:
+          ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
+        run: |
+          set -o pipefail
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner \
+            | grep -v -- '-rc' | sort -V | tail -n1 || true)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner が見つかりませんでした（ANDROID_HOME=$ANDROID_HOME）"
+            exit 1
+          fi
+          for apk in build/app/outputs/flutter-apk/*.apk; do
+            echo "=== $apk ==="
+            "$APKSIGNER" verify --print-certs "$apk"
+          done
+          if [ -n "$ANDROID_CERT_SHA256" ]; then
+            expected="$(printf '%s' "$ANDROID_CERT_SHA256" \
+              | tr -d '[:space:]:' \
+              | tr '[:upper:]' '[:lower:]' \
+              | sed 's/^sha256//')"
+            if ! printf '%s' "$expected" | grep -Eq '^[0-9a-f]{64}$'; then
+              echo "::error::ANDROID_CERT_SHA256 は 64 桁の SHA-256（16 進）で指定してください。"
+              exit 1
+            fi
+            for apk in build/app/outputs/flutter-apk/*.apk; do
+              actual="$("$APKSIGNER" verify --print-certs "$apk" \
+                | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' \
+                | tr -d '[:space:]:' \
+                | tr '[:upper:]' '[:lower:]')"
+              if [ "$actual" != "$expected" ]; then
+                echo "::error::$(basename "$apk") の署名証明書 SHA-256 が想定と異なります（expected=$expected actual=$actual）"
+                exit 1
+              fi
+            done
+          fi
+      - name: リリース鍵を削除
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sardry-nightly-android
+          path: build/app/outputs/flutter-apk/*.apk
+
+  build-windows:
+    needs: [analyze-test, prepare]
+    runs-on: windows-latest
+    env:
+      SARDRY_CHANNEL: nightly
+      MV_BUILD_DATE: ${{ needs.prepare.outputs.build_date }}
+      MV_BUILD_VERSION_NAME: ${{ needs.prepare.outputs.version }}
+      MV_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter build windows --release --build-name=${{ env.MV_BUILD_DATE }} --build-number=${{ env.MV_BUILD_NUMBER }} --dart-define=MV_BUILD_CHANNEL=nightly "--dart-define=MV_APP_NAME=Sardry Nightly" --dart-define=MV_BUILD_VERSION_NAME=${{ env.MV_BUILD_VERSION_NAME }} --dart-define=MV_BUILD_NUMBER=${{ env.MV_BUILD_NUMBER }} --dart-define=MV_BUILD_SHA=${{ github.sha }} --dart-define=MV_BUILD_REPO=${{ github.repository }}
+      - name: zip を作成
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "sardry-v${env:MV_BUILD_VERSION_NAME}-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sardry-nightly-windows-x64
+          path: sardry-v${{ env.MV_BUILD_VERSION_NAME }}-windows-x64.zip
+
+  # main に push されたら、ビルドした成果物で Releases の `nightly`（プレリリース）を差し替える。
+  # アプリのアップデーターは `nightly` の nightly.json を見て新しいビルドを知らせる。
+  publish-nightly:
+    needs: [prepare, build-linux, build-android, build-windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+    env:
+      NUMBER: ${{ needs.prepare.outputs.build_number }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    # 続けて push されたら、待っている古い方は取りやめる。
+    concurrency:
+      group: nightly
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: いまの nightly より新しいか確かめる
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          previous="$(gh api "repos/$REPO/git/ref/tags/nightly" --jq .object.sha 2>/dev/null || true)"
+          # まだ nightly が無いとき（404）などは空にする。
+          [[ "$previous" =~ ^[0-9a-f]{40}$ ]] || previous=""
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          # 古いコミットのビルドが後から終わっても、新しい nightly を上書きしない。
+          if [ -n "$previous" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$previous"; then
+            echo "nightly は既に $previous（このコミット以降）なので差し替えません。"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.decide.outputs.publish == 'true'
+        with:
+          path: dist
+          merge-multiple: true
+      - name: nightly.json とリリースノートを作る
+        if: steps.decide.outputs.publish == 'true'
+        env:
+          PREVIOUS: ${{ steps.decide.outputs.previous }}
+        run: |
+          jq -n \
+            --arg version "$VERSION" \
+            --argjson build "$NUMBER" \
+            --arg commit "$GITHUB_SHA" \
+            --arg title "$(git log -1 --format=%s)" \
+            --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: $version, build: $build, commit: $commit, title: $title, created_at: $created_at}' \
+            > dist/nightly.json
+          {
+            echo "main の最新のコミットから自動で作るテスト版です（$VERSION、ビルド $NUMBER、\`${GITHUB_SHA::7}\`）。"
+            echo
+            if [ -n "$PREVIOUS" ] && git merge-base --is-ancestor "$PREVIOUS" HEAD; then
+              echo "## 前回の Nightly からの変更"
+              echo
+              git log --no-merges --format='- %s (%h)' "$PREVIOUS..HEAD" | head -n 50
+            fi
+          } > notes.md
+          ls -l dist
+      - name: Releases の nightly を差し替える
+        if: steps.decide.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
+          gh release create nightly dist/* \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Nightly（$VERSION）" \
+            --notes-file notes.md
+
+  # Nightly のリリース公開後、arm64-v8a の APK だけを F-Droid の自前リポジトリとして
+  # GitHub Pages に公開する。APK は Releases ではなく build-android の artifact を使う。
+  publish-fdroid:
+    needs: [prepare, build-android, publish-nightly]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.publish-nightly.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # nightly タグと比較するため、履歴をすべて取る。
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: sardry-nightly-android
+          path: ${{ runner.temp }}/fdroid/repo
+      - name: F-Droid 配布用に arm64-v8a の APK だけを残す
+        shell: bash
+        run: |
+          repo_dir="$RUNNER_TEMP/fdroid/repo"
+          shopt -s nullglob
+          arm64_apks=("$repo_dir"/*-arm64-v8a.apk)
+          if [ "${#arm64_apks[@]}" -ne 1 ]; then
+            echo "::error::arm64-v8a の APK が 1 つだけ見つかるはずでしたが ${#arm64_apks[@]} 個でした。"
+            ls -la "$repo_dir" || true
+            exit 1
+          fi
+          arm64_apk="${arm64_apks[0]}"
+          for apk in "$repo_dir"/*.apk; do
+            if [ "$apk" != "$arm64_apk" ]; then
+              echo "F-Droid 配布対象外の APK を削除: $(basename "$apk")"
+              rm -f "$apk"
+            fi
+          done
+          remaining=("$repo_dir"/*.apk)
+          if [ "${#remaining[@]}" -ne 1 ] || [ "${remaining[0]}" != "$arm64_apk" ]; then
+            echo "::error::repo ディレクトリに arm64-v8a 以外の APK が残っています。"
+            ls -la "$repo_dir" || true
+            exit 1
+          fi
+          echo "F-Droid で配布する APK: $(basename "$arm64_apk")"
+          ls -l "$repo_dir"
+      - name: fdroidserver を導入
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            apksigner default-jdk-headless git python3-venv
+          python3 -m venv "$RUNNER_TEMP/fdroid-venv"
+          "$RUNNER_TEMP/fdroid-venv/bin/pip" install --no-cache-dir \
+            fdroidserver==2.4.6 androguard==4.1.4
+      - name: F-Droid リポジトリ署名鍵を復号
+        shell: bash
+        env:
+          FDROID_KEYSTORE_BASE64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
+          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+          FDROID_KEY_ALIAS: ${{ secrets.FDROID_KEY_ALIAS }}
+          FDROID_KEY_PASSWORD: ${{ secrets.FDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in FDROID_KEYSTORE_BASE64 FDROID_KEYSTORE_PASSWORD FDROID_KEY_ALIAS FDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name が未設定です。docs/fdroid-repo.md を参照して F-Droid リポジトリ署名用の Secrets を登録してください。"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/fdroid/metadata"
+          umask 077
+          printf '%s' "$FDROID_KEYSTORE_BASE64" \
+            | tr -d ' \t\r\n' \
+            | base64 --decode > "$RUNNER_TEMP/fdroid/keystore.p12"
+          chmod 600 "$RUNNER_TEMP/fdroid/keystore.p12"
+      - name: F-Droid の config.yml を作る
+        env:
+          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+          FDROID_KEY_ALIAS: ${{ secrets.FDROID_KEY_ALIAS }}
+          FDROID_KEY_PASSWORD: ${{ secrets.FDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          jq -n \
+            --arg keystorepass "$FDROID_KEYSTORE_PASSWORD" \
+            --arg repo_keyalias "$FDROID_KEY_ALIAS" \
+            --arg keypass "$FDROID_KEY_PASSWORD" \
+            '{
+              repo_url: "https://sardry-dev.github.io/sardry/repo",
+              repo_name: "Sardry Nightly",
+              repo_description: "Sardryのナイトリービルド。",
+              keystore: "keystore.p12",
+              keystorepass: $keystorepass,
+              repo_keyalias: $repo_keyalias,
+              keypass: $keypass,
+              keydname: "CN=Sardry F-Droid, OU=fdroid, O=sardry-dev",
+              archive_older: 0,
+              make_current_version_link: false
+            }' > "$RUNNER_TEMP/fdroid/config.yml"
+          chmod 600 "$RUNNER_TEMP/fdroid/config.yml"
+      - name: F-Droid メタデータをコピー
+        run: |
+          mkdir -p "$RUNNER_TEMP/fdroid/metadata"
+          cp fdroid/metadata/*.yml "$RUNNER_TEMP/fdroid/metadata/"
+          ls -l "$RUNNER_TEMP/fdroid/metadata"
+      - name: F-Droid リポジトリを更新
+        run: |
+          cd "$RUNNER_TEMP/fdroid"
+          "$RUNNER_TEMP/fdroid-venv/bin/fdroid" update --verbose
+      - name: 生成した F-Droid リポジトリを検証
+        run: |
+          repo_dir="$RUNNER_TEMP/fdroid/repo"
+          for name in index-v1.jar index-v2.json entry.jar; do
+            if [ ! -f "$repo_dir/$name" ]; then
+              echo "::error::F-Droid リポジトリに $name がありません。"
+              exit 1
+            fi
+          done
+          if ! jq -e '.packages["com.tomadoi.app.sardry.nightly"].versions | type == "object" and length > 0' "$repo_dir/index-v2.json" > /dev/null; then
+            echo "::error::index-v2.json に com.tomadoi.app.sardry.nightly のバージョンがありません。"
+            exit 1
+          fi
+          echo "F-Droid リポジトリの生成物を確認しました。"
+      - name: より新しい nightly が公開されていないか確かめる
+        id: freshness
+        shell: bash
+        run: |
+          tag_refs="$(git ls-remote --tags origin refs/tags/nightly)"
+          if [ -z "$tag_refs" ]; then
+            echo "nightly タグがまだありません。Pages にデプロイします。"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --force --no-tags origin +refs/tags/nightly:refs/tags/nightly
+          current="$(git rev-parse -q --verify 'refs/tags/nightly^{commit}')"
+          if [ "$current" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$current"; then
+            echo "nightly は $current（このコミット以降）なので Pages をデプロイしません。"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Pages 用に F-Droid リポジトリを配置
+        if: steps.freshness.outputs.deploy == 'true'
+        run: |
+          # fdroidserver は repo_url が /repo で終わることを要求するため、
+          # Pages では site/repo/ に置く（config.yml や鍵は公開しない）。
+          mkdir -p "$RUNNER_TEMP/fdroid-pages"
+          mv "$RUNNER_TEMP/fdroid/repo" "$RUNNER_TEMP/fdroid-pages/repo"
+      - uses: actions/configure-pages@v5
+        if: steps.freshness.outputs.deploy == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.freshness.outputs.deploy == 'true'
+        with:
+          path: ${{ runner.temp }}/fdroid-pages
+      - id: deployment
+        if: steps.freshness.outputs.deploy == 'true'
+        uses: actions/deploy-pages@v4
+      - name: 一時ファイルを削除
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/fdroid" "$RUNNER_TEMP/fdroid-pages" "$RUNNER_TEMP/fdroid-venv"

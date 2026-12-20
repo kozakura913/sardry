@@ -9,8 +9,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
-import 'package:matrix_voice/features/voice/whip/whip_models.dart';
-import 'package:matrix_voice/features/voice/whip/whip_server.dart';
+import 'package:sardry/features/voice/whip/whip_models.dart';
+import 'package:sardry/features/voice/whip/whip_server.dart';
 
 class _FakeSession implements WhipServerSession {
   _FakeSession(this.answerSdp);

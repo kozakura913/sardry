@@ -1,4 +1,4 @@
-// LiveKit のトラック購読制御と視聴・拡大状態の管理。
+// LiveKit のトラック購読制御と視聴状態の管理。
 
 import 'dart:async';
 
@@ -29,7 +29,7 @@ bool shouldSubscribeStreamAudio({
   required bool muted,
 }) => !deafened && !muted && watchedStreamIds.contains(streamId);
 
-/// LiveKit のトラック購読と視聴中・拡大表示中の配信状態を管理する。
+/// LiveKit のトラック購読と視聴中の配信状態を管理する。
 ///
 /// `VoiceController` の通話状態・ルーム・設定はコールバック経由で毎回参照し、
 /// キャッシュしない。
@@ -54,15 +54,14 @@ class VoiceTrackSubscriptionController {
 
   /// 視聴中の映像トラック（リモート配信とローカルカメラ・ローカル画面共有）。
   final Set<String> _watchedStreamIds = {};
-  String? _focusedStreamId;
+
+  /// 通話中に認識済みの配信 ID の集合（ベースライン）。null は参加完了前で未確立。
+  ///
+  /// 参加前から存在していた配信や、ユーザーが手動で視聴をやめた配信を
+  /// 自動視聴の対象から除外するために使う。
+  Set<String>? _seenStreamIds;
 
   Set<String> get watchedStreamIds => _watchedStreamIds;
-
-  String? get focusedStreamId => _focusedStreamId;
-
-  void setFocusedId(String? streamId) {
-    _focusedStreamId = streamId;
-  }
 
   void forgetPendingSid(String sid) {
     _pendingSubscribeSids.remove(sid);
@@ -179,17 +178,48 @@ class VoiceTrackSubscriptionController {
 
   void removeLocalWatch(String streamId) {
     _watchedStreamIds.remove(streamId);
-    if (_focusedStreamId == streamId) _focusedStreamId = null;
   }
 
-  void clearWatchedAndFocus() {
+  void clearWatched() {
     _watchedStreamIds.clear();
-    _focusedStreamId = null;
+    _seenStreamIds = null;
+  }
+
+  /// 通話参加完了時などに、既に存在する配信をベースラインとして静かに登録する。
+  ///
+  /// ここで登録された配信は自動視聴の対象にしない。
+  void seedStreamBaseline(Iterable<String> streamIds) {
+    _seenStreamIds = streamIds.toSet();
+  }
+
+  /// 現在アクティブな配信をベースラインへ記録し、[autoWatch] が true なら
+  /// 今回新しく開始された配信だけを自動で視聴対象へ追加する。
+  ///
+  /// ベースライン未確立（参加完了前）の間は何もしない。
+  /// 既に認識済みの配信（参加前から配信中・手動で視聴をやめた配信を含む）や
+  /// [silentStreamIds] に含まれる配信（接続中・再接続中のサブスクライブ SFU 由来）は
+  /// 自動視聴せずベースラインへ静かに登録する。
+  void recordActiveStreams(
+    Set<String> activeStreamIds, {
+    required bool autoWatch,
+    Set<String> silentStreamIds = const {},
+  }) {
+    final seen = _seenStreamIds;
+    if (seen == null) return;
+    if (autoWatch) {
+      for (final id in activeStreamIds) {
+        if (!seen.contains(id) && !silentStreamIds.contains(id)) {
+          _watchedStreamIds.add(id);
+        }
+      }
+    }
+    seen.addAll(activeStreamIds);
   }
 
   /// メンバーシップ遅延到着でハッシュ化 ID が解決されたときに、
-  /// 視聴中・拡大表示中の配信 ID を正規キーへ移行する。
+  /// 視聴中・認識済みの配信 ID を正規キーへ移行する。
   void migrateWatchedIds(Map<String, String> identityMap) {
+    if (identityMap.isEmpty) return;
     if (_watchedStreamIds.isNotEmpty) {
       final migrated = {
         for (final id in _watchedStreamIds) migrateStreamId(id, identityMap),
@@ -198,24 +228,20 @@ class VoiceTrackSubscriptionController {
         ..clear()
         ..addAll(migrated);
     }
-    if (_focusedStreamId != null) {
-      _focusedStreamId = migrateStreamId(_focusedStreamId!, identityMap);
+    final seen = _seenStreamIds;
+    if (seen != null && seen.isNotEmpty) {
+      _seenStreamIds = {
+        for (final id in seen) migrateStreamId(id, identityMap),
+      };
     }
   }
 
-  /// 視聴中・拡大表示中の状態を現在存在する配信だけに絞る。
-  /// 何か変わったら true を返す。
+  /// 視聴中・認識済みの状態を現在存在する配信だけに絞る。
+  /// 視聴中の状態に何か変わったら true を返す。
   bool pruneToActive(Set<String> activeStreamIds) {
-    var changed = false;
+    _seenStreamIds?.removeWhere((id) => !activeStreamIds.contains(id));
     final before = _watchedStreamIds.length;
     _watchedStreamIds.removeWhere((id) => !activeStreamIds.contains(id));
-    if (_watchedStreamIds.length != before) changed = true;
-    if (_focusedStreamId != null &&
-        (!activeStreamIds.contains(_focusedStreamId) ||
-            !_watchedStreamIds.contains(_focusedStreamId))) {
-      _focusedStreamId = null;
-      changed = true;
-    }
-    return changed;
+    return _watchedStreamIds.length != before;
   }
 }

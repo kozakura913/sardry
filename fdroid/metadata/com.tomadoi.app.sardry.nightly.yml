@@ -1,0 +1,15 @@
+Categories:
+  - Internet
+License: AGPL-3.0-or-later
+AutoName: Sardry Nightly
+SourceCode: https://github.com/sardry-dev/sardry
+IssueTracker: https://github.com/sardry-dev/sardry/issues
+RepoType: git
+Repo: https://github.com/sardry-dev/sardry
+
+Summary: Matrix クライアント Sardry のナイトリービルド
+Description: |
+  Sardry は Matrix プロトコルに対応したチャットクライアントです。
+  このリポジトリでは、Sardry のナイトリービルド（開発版）のうち arm64-v8a 向け APK を配布しています。
+
+  ナイトリービルドは main ブランチの最新コミットから自動でビルドされるテスト版で、予告なく機能が変わったり不安定になったりすることがあります。通常のリリース版とはアプリ ID が異なるため、同じ端末に並行してインストールできます。

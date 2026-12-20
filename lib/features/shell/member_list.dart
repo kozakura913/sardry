@@ -37,8 +37,11 @@ class RightColumn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final nav = ref.watch(navProvider);
-    final threadOpen = nav.rightPanel == RightPanel.thread;
+    final threadRootId = nav.threadRootId;
+    final threadOpen =
+        nav.rightPanel == RightPanel.thread && threadRootId != null;
     return SizedBox(
       width: threadOpen ? 380 : MvSize.memberList,
       child: Column(
@@ -49,19 +52,46 @@ class RightColumn extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: _Tabs(selected: nav.rightPanel),
+                  SizedBox(
+                    height: 56,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        children: [
+                          if (threadOpen) ...[
+                            MvRoundButton(
+                              icon: Icons.close,
+                              tooltip: l10n.commonClose,
+                              size: 32,
+                              iconSize: 16,
+                              onPressed: () =>
+                                  ref.read(navProvider.notifier).closeThread(),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                              threadOpen
+                                  ? l10n.chatThreads
+                                  : l10n.shellMembersTab,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: MvText.header,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
+                  const Divider(),
                   Expanded(
                     child: threadOpen
-                        ? (nav.threadRootId == null
-                              ? _ThreadHint(roomId: roomId)
-                              : ThreadPanel(
-                                  key: ValueKey(nav.threadRootId),
-                                  roomId: roomId,
-                                  rootId: nav.threadRootId!,
-                                ))
+                        ? ThreadPanel(
+                            key: ValueKey(threadRootId),
+                            roomId: roomId,
+                            rootId: threadRootId,
+                            showHeader: false,
+                          )
                         : MemberList(roomId: roomId),
                   ),
                 ],
@@ -76,71 +106,6 @@ class RightColumn extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _Tabs extends ConsumerWidget {
-  const _Tabs({required this.selected});
-  final RightPanel selected;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    Widget tab(String label, RightPanel p) {
-      final on = selected == p;
-      return Expanded(
-        child: Material(
-          color: on ? MvColors.accentSurface : Colors.transparent,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color: on ? MvColors.accentBright : Colors.transparent,
-              width: 1.3,
-            ),
-          ),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: () => ref.read(navProvider.notifier).setRightPanel(p),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Center(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: on ? MvColors.accentText : MvColors.textMuted,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: const BoxDecoration(
-        color: MvColors.background,
-        borderRadius: MvRadius.brPill,
-      ),
-      child: Row(
-        children: [
-          tab(context.l10n.shellMembersTab, RightPanel.members),
-          tab(context.l10n.shellThreadsTab, RightPanel.thread),
-        ],
-      ),
-    );
-  }
-}
-
-class _ThreadHint extends StatelessWidget {
-  const _ThreadHint({required this.roomId});
-  final String roomId;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(20),
-    child: Text(context.l10n.shellThreadHint, style: MvText.dim),
-  );
 }
 
 class MemberList extends ConsumerWidget {
@@ -294,9 +259,15 @@ class RoomInfoWidget extends ConsumerWidget {
       child: Row(
         children: [
           Text(k, style: MvText.dim),
-          const Spacer(),
-          Flexible(
-            child: Text(v, overflow: TextOverflow.ellipsis, style: MvText.code),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              v,
+              maxLines: 1,
+              textAlign: TextAlign.right,
+              overflow: TextOverflow.ellipsis,
+              style: MvText.code,
+            ),
           ),
         ],
       ),

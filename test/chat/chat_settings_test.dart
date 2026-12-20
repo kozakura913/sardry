@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/chat/chat_settings.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/features/chat/chat_settings.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

@@ -2,14 +2,30 @@
 
 import 'dart:convert';
 
-import 'package:meta/meta.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/logging.dart';
 import 'voice_models.dart';
 
-@immutable
-class AudioSettings {
+part 'audio_settings.freezed.dart';
+
+/// 効果音の音量の最小値（0% = 無音）。
+const double kMinSoundEffectVolume = 0.0;
+
+/// 効果音の音量の既定値（100% = 等倍）。
+const double kDefaultSoundEffectVolume = 1.0;
+
+/// 効果音の音量の最大値（100% = 等倍）。
+const double kMaxSoundEffectVolume = 1.0;
+
+/// 効果音の音量を許容範囲（0.0〜1.0）に丸める。NaN は既定値にする。
+double clampSoundEffectVolume(double volume) => volume.isNaN
+    ? kDefaultSoundEffectVolume
+    : volume.clamp(kMinSoundEffectVolume, kMaxSoundEffectVolume).toDouble();
+
+@Freezed(copyWith: false)
+class AudioSettings with _$AudioSettings {
   const AudioSettings({
     this.inputDeviceId,
     this.outputDeviceId,
@@ -22,6 +38,7 @@ class AudioSettings {
     this.echoCancellation = true,
     this.autoGainControl = true,
     this.joinMuteMode = VoiceJoinMuteMode.speakerMuted,
+    this.soundEffectVolume = kDefaultSoundEffectVolume,
   });
 
   /// null はシステムの既定デバイス。
@@ -50,6 +67,9 @@ class AudioSettings {
   /// 部屋に入るときの初期ミュート状態。
   final VoiceJoinMuteMode joinMuteMode;
 
+  /// 効果音（参加・退出・配信開始・終了）の再生音量（0.0〜1.0、1.0 = 100%）。
+  final double soundEffectVolume;
+
   /// 部屋に入るときにマイクをミュートにするか。
   bool get joinWithMicMuted => joinMuteMode != VoiceJoinMuteMode.none;
 
@@ -75,6 +95,7 @@ class AudioSettings {
     bool? echoCancellation,
     bool? autoGainControl,
     VoiceJoinMuteMode? joinMuteMode,
+    double? soundEffectVolume,
   }) => AudioSettings(
     inputDeviceId: clearInputDevice
         ? null
@@ -94,6 +115,9 @@ class AudioSettings {
     echoCancellation: echoCancellation ?? this.echoCancellation,
     autoGainControl: autoGainControl ?? this.autoGainControl,
     joinMuteMode: joinMuteMode ?? this.joinMuteMode,
+    soundEffectVolume: soundEffectVolume != null
+        ? clampSoundEffectVolume(soundEffectVolume)
+        : this.soundEffectVolume,
   );
 
   Map<String, Object?> toJson() => {
@@ -109,6 +133,7 @@ class AudioSettings {
     'echoCancellation': echoCancellation,
     'autoGainControl': autoGainControl,
     'joinMuteMode': joinMuteMode.name,
+    'soundEffectVolume': soundEffectVolume,
   };
 
   /// 保存済み JSON から復元する。型が合わないフィールドは例外にせず既定値を使う。
@@ -156,6 +181,9 @@ class AudioSettings {
       joinMuteMode: VoiceJoinMuteMode.values.firstWhere(
         (m) => m.name == json['joinMuteMode'],
         orElse: () => d.joinMuteMode,
+      ),
+      soundEffectVolume: clampSoundEffectVolume(
+        field<num>('soundEffectVolume')?.toDouble() ?? d.soundEffectVolume,
       ),
     );
   }

@@ -3,11 +3,57 @@
 import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/core/app_config.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/core/app_config.dart';
+import 'package:sardry/core/build_channel.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('ja'));
+
+  test('アプリ名とパッケージ ID は Sardry', () {
+    expect(AppConfig.appName, 'Sardry Debug');
+    expect(AppConfig.clientName, 'Sardry Debug');
+    expect(AppConfig.packageId, 'com.tomadoi.app.sardry');
+  });
+
+  test('チャンネルごとの表示名・ID・通知 GUID が分かれている', () {
+    expect(AppConfig.appNameForChannel(BuildChannel.release), 'Sardry');
+    expect(AppConfig.appNameForChannel(BuildChannel.nightly), 'Sardry Nightly');
+    expect(AppConfig.appNameForChannel(BuildChannel.debug), 'Sardry Debug');
+
+    expect(
+      AppConfig.packageIdForChannel(BuildChannel.release),
+      'com.tomadoi.app.sardry',
+    );
+    expect(
+      AppConfig.packageIdForChannel(BuildChannel.nightly),
+      'com.tomadoi.app.sardry.nightly',
+    );
+    expect(
+      AppConfig.packageIdForChannel(BuildChannel.debug),
+      'com.tomadoi.app.sardry.debug',
+    );
+
+    final releaseGuid = AppConfig.windowsNotificationGuidForChannel(
+      BuildChannel.release,
+    );
+    expect(
+      AppConfig.windowsNotificationGuidForChannel(BuildChannel.dev),
+      releaseGuid,
+    );
+    expect(
+      AppConfig.windowsNotificationGuidForChannel(BuildChannel.nightly),
+      isNot(releaseGuid),
+    );
+    expect(
+      AppConfig.windowsNotificationGuidForChannel(BuildChannel.debug),
+      isNot(releaseGuid),
+    );
+    expect(
+      AppConfig.windowsNotificationGuidForChannel(BuildChannel.debug),
+      isNot(AppConfig.windowsNotificationGuidForChannel(BuildChannel.nightly)),
+    );
+  });
 
   test('トレイの文言が従来どおり', () {
     expect(

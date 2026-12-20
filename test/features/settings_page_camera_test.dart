@@ -4,13 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/core/client_manager.dart';
-import 'package:matrix_voice/features/settings/settings_page.dart';
-import 'package:matrix_voice/features/voice/broadcast_settings.dart';
-import 'package:matrix_voice/features/voice/ui/camera_settings_page.dart';
-import 'package:matrix_voice/features/voice/voice_providers.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/settings/settings_page.dart';
+import 'package:sardry/features/voice/audio_settings.dart';
+import 'package:sardry/features/voice/broadcast_settings.dart';
+import 'package:sardry/features/voice/ui/camera_settings_page.dart';
+import 'package:sardry/features/voice/voice_providers.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockClient extends Mock implements Client {}
@@ -19,6 +20,12 @@ class _MockClient extends Mock implements Client {}
 class _FixedBroadcastSettingsNotifier extends BroadcastSettingsNotifier {
   @override
   Future<BroadcastSettings> build() async => const BroadcastSettings();
+}
+
+/// 保存済み設定を読まずに既定値を返す（一般節は音声設定を watch するだけ）。
+class _FixedAudioSettingsNotifier extends AudioSettingsNotifier {
+  @override
+  Future<AudioSettings> build() async => const AudioSettings();
 }
 
 void main() {
@@ -51,6 +58,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         clientProvider.overrideWithValue(client),
+        audioSettingsProvider.overrideWith(_FixedAudioSettingsNotifier.new),
         broadcastSettingsProvider.overrideWith(
           _FixedBroadcastSettingsNotifier.new,
         ),

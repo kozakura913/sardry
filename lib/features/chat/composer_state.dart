@@ -2,11 +2,13 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:matrix/matrix.dart';
-import 'package:meta/meta.dart';
 
-@immutable
-class ComposerTarget {
+part 'composer_state.freezed.dart';
+
+@freezed
+class ComposerTarget with _$ComposerTarget {
   const ComposerTarget({this.replyTo, this.editing});
   final Event? replyTo;
   final Event? editing;
@@ -28,6 +30,12 @@ class ComposerTargetNotifier extends Notifier<ComposerTarget> {
     _keepAlive = null;
     return const ComposerTarget();
   }
+
+  @override
+  bool updateShouldNotify(ComposerTarget previous, ComposerTarget next) =>
+      // 同じ Event を再度返信/編集した場合も、以前は新しいインスタンスだったため
+      // 必ず通知されていた（入力欄へのフォーカス復帰が ref.listen に依存している）。
+      !identical(previous, next);
 
   void reply(Event e) => _set(ComposerTarget(replyTo: e));
   void edit(Event e) => _set(ComposerTarget(editing: e));

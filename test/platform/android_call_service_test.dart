@@ -4,10 +4,10 @@ import 'dart:async';
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations_ja.dart';
-import 'package:matrix_voice/platform/android_call_service.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
+import 'package:sardry/l10n/generated/app_localizations_ja.dart';
+import 'package:sardry/platform/android_call_service.dart';
 
 class _FakeEnLocalizations extends AppLocalizationsJa {
   _FakeEnLocalizations() : super('en');

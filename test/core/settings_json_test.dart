@@ -2,11 +2,12 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/chat/chat_settings.dart';
-import 'package:matrix_voice/features/voice/audio_settings.dart';
-import 'package:matrix_voice/features/voice/broadcast_settings.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/platform/notification_settings.dart';
+import 'package:sardry/features/chat/chat_settings.dart';
+import 'package:sardry/features/settings/general_settings.dart';
+import 'package:sardry/features/voice/audio_settings.dart';
+import 'package:sardry/features/voice/broadcast_settings.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/platform/notification_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -36,7 +37,8 @@ void main() {
         "inputGainDb": "6",
         "echoCancellation": "yes",
         "autoGainControl": false,
-        "joinMuteMode": 3
+        "joinMuteMode": 3,
+        "soundEffectVolume": "loud"
       }''');
       const d = AudioSettings();
       expect(s.inputDeviceId, isNull);
@@ -50,6 +52,51 @@ void main() {
       expect(s.echoCancellation, d.echoCancellation);
       expect(s.autoGainControl, isFalse);
       expect(s.joinMuteMode, d.joinMuteMode);
+      expect(s.soundEffectVolume, d.soundEffectVolume);
+    });
+
+    test('soundEffectVolume は JSON 往復でき、欠落・不正値・範囲外を安全に扱う', () async {
+      const d = AudioSettings();
+      expect(d.soundEffectVolume, 1.0);
+      expect(kDefaultSoundEffectVolume, 1.0);
+
+      final quiet = d.copyWith(soundEffectVolume: 0.35);
+      expect(quiet.soundEffectVolume, 0.35);
+      expect(quiet.toJson()['soundEffectVolume'], 0.35);
+      expect(AudioSettings.fromJson(quiet.toJson()).soundEffectVolume, 0.35);
+
+      // 旧バージョン JSON（キー欠落）は既定値 1.0。
+      final legacy = await loadWith('{"inputMode": "vad"}');
+      expect(legacy.soundEffectVolume, 1.0);
+
+      // 型不正・null は既定値 1.0。
+      expect(
+        (await loadWith('{"soundEffectVolume": "loud"}')).soundEffectVolume,
+        1.0,
+      );
+      expect(
+        (await loadWith('{"soundEffectVolume": null}')).soundEffectVolume,
+        1.0,
+      );
+
+      // 範囲外はクランプする。
+      expect(
+        (await loadWith('{"soundEffectVolume": 1.5}')).soundEffectVolume,
+        1.0,
+      );
+      expect(
+        (await loadWith('{"soundEffectVolume": -0.5}')).soundEffectVolume,
+        0.0,
+      );
+      expect(
+        AudioSettings.fromJson(const {'soundEffectVolume': double.nan})
+            .soundEffectVolume,
+        1.0,
+      );
+
+      // copyWith も範囲内へクランプする。
+      expect(d.copyWith(soundEffectVolume: 2.0).soundEffectVolume, 1.0);
+      expect(d.copyWith(soundEffectVolume: -1.0).soundEffectVolume, 0.0);
     });
 
     test('旧キー noiseSuppression の型も不正なら既定のノイズ抑制モードになる', () async {
@@ -146,6 +193,68 @@ void main() {
           reason: raw,
         );
       }
+    });
+  });
+
+  group('GeneralSettingsNotifier.build', () {
+    test('Map 以外の JSON や型が不正な imageAutoLoadMode は既定値になる', () async {
+      for (final raw in [
+        '{broken',
+        '[]',
+        '"text"',
+        'null',
+        '{"imageAutoLoadMode": 1}',
+        '{"imageAutoLoadMode": "unknown"}',
+        '{"imageAutoLoadMode": ["wifiOnly"]}',
+      ]) {
+        SharedPreferences.setMockInitialValues({'general_settings.v1': raw});
+        final c = ProviderContainer();
+        addTearDown(c.dispose);
+        expect(
+          (await c.read(generalSettingsProvider.future)).imageAutoLoadMode,
+          ImageAutoLoadMode.always,
+          reason: raw,
+        );
+      }
+    });
+
+    test('autoWatchVideoStreams は JSON 往復でき、欠落・型不正は既定値 false になる', () async {
+      const d = GeneralSettings();
+      expect(d.autoWatchVideoStreams, isFalse);
+
+      final enabled = d.copyWith(autoWatchVideoStreams: true);
+      expect(enabled.toJson()['autoWatchVideoStreams'], isTrue);
+      expect(
+        GeneralSettings.fromJson(enabled.toJson()).autoWatchVideoStreams,
+        isTrue,
+      );
+
+      for (final raw in [
+        '{}',
+        '{"imageAutoLoadMode": "wifiOnly"}',
+        '{"autoWatchVideoStreams": "true"}',
+        '{"autoWatchVideoStreams": 1}',
+        '{"autoWatchVideoStreams": null}',
+      ]) {
+        SharedPreferences.setMockInitialValues({'general_settings.v1': raw});
+        final c = ProviderContainer();
+        addTearDown(c.dispose);
+        expect(
+          (await c.read(generalSettingsProvider.future)).autoWatchVideoStreams,
+          isFalse,
+          reason: raw,
+        );
+      }
+
+      SharedPreferences.setMockInitialValues({
+        'general_settings.v1':
+            '{"imageAutoLoadMode": "never", "autoWatchVideoStreams": true}',
+      });
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      final loaded = await c.read(generalSettingsProvider.future);
+      expect(loaded.imageAutoLoadMode, ImageAutoLoadMode.never);
+      expect(loaded.autoWatchVideoStreams, isTrue);
     });
   });
 }

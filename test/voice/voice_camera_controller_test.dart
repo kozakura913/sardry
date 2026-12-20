@@ -7,11 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/features/voice/broadcast_settings.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
-import 'package:matrix_voice/features/voice/voice_error_format.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/voice/broadcast_settings.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
+import 'package:sardry/features/voice/voice_error_format.dart';
+import 'package:sardry/features/voice/voice_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -30,6 +30,43 @@ class _MockUser extends Mock implements User {}
 
 class _FakeMediaStreamTrack extends Fake implements rtc.MediaStreamTrack {}
 
+class _MockRtpSender extends Mock implements rtc.RTCRtpSender {}
+
+class _FakeCameraNetworkMonitor implements CameraNetworkMonitor {
+  _FakeCameraNetworkMonitor({
+    CameraNetworkType initial = CameraNetworkType.wifi,
+    this.throwOnCurrent = false,
+  }) : _current = initial;
+
+  CameraNetworkType _current;
+  bool throwOnCurrent;
+  Future<CameraNetworkType> Function()? onCurrentNetwork;
+  final _controller = StreamController<CameraNetworkType>.broadcast();
+
+  bool get hasListener => _controller.hasListener;
+
+  @override
+  Future<CameraNetworkType> currentNetwork() async {
+    if (onCurrentNetwork != null) return onCurrentNetwork!();
+    if (throwOnCurrent) throw StateError('network check failed');
+    return _current;
+  }
+
+  @override
+  Stream<CameraNetworkType> get onNetworkChanged => _controller.stream;
+
+  void emit(CameraNetworkType next) {
+    _current = next;
+    _controller.add(next);
+  }
+
+  void emitError(Object error) {
+    _controller.addError(error);
+  }
+
+  Future<void> close() => _controller.close();
+}
+
 void main() {
   late Client client;
   late _MockLkRoom room;
@@ -43,6 +80,7 @@ void main() {
     registerFallbackValue(const lk.CameraCaptureOptions());
     registerFallbackValue(const lk.VideoPublishOptions());
     registerFallbackValue(_FakeMediaStreamTrack());
+    registerFallbackValue(rtc.RTCRtpParameters());
     registerFallbackValue(const UserId('@me:example.org'));
   });
 
@@ -116,11 +154,13 @@ void main() {
   VoiceController createController({
     BroadcastSettings broadcastSettings = const BroadcastSettings(),
     Future<lk.LocalVideoTrack> Function(lk.CameraCaptureOptions?)? factory,
+    CameraNetworkMonitor? networkMonitor,
   }) {
     return VoiceController(
       client,
       broadcastSettings: broadcastSettings,
       cameraTrackFactory: factory,
+      cameraNetworkMonitor: networkMonitor,
     );
   }
 
@@ -130,45 +170,66 @@ void main() {
   }) async => track;
 
   group('VoiceController カメラ開始・停止', () {
-    test('初期向きの CameraCaptureOptions で生成し、simulcast 付きで publish する', () async {
-      final track = cameraTrack();
-      lk.CameraCaptureOptions? capturedOptions;
-      final vc = VoiceController(
-        client,
-        broadcastSettings: const BroadcastSettings(
-          defaultCameraFacing: VoiceCameraFacing.front,
-        ),
-        cameraTrackFactory: (options) async {
-          capturedOptions = options;
-          return track;
-        },
-      );
-      addTearDown(vc.dispose);
-      vc.debugAttachLkRoomForCameraTest(room);
-      when(
-        () => participant.publishVideoTrack(
-          any(),
-          publishOptions: any(named: 'publishOptions'),
-        ),
-      ).thenAnswer((_) async => publication);
+    test(
+      '初期向きと設定画質の CameraCaptureOptions で生成し、simulcast なしで publish する',
+      () async {
+        final track = cameraTrack();
+        lk.CameraCaptureOptions? capturedOptions;
+        final vc = VoiceController(
+          client,
+          broadcastSettings: const BroadcastSettings(
+            defaultCameraFacing: VoiceCameraFacing.front,
+          ),
+          cameraTrackFactory: (options) async {
+            capturedOptions = options;
+            return track;
+          },
+        );
+        addTearDown(vc.dispose);
+        vc.debugAttachLkRoomForCameraTest(room);
+        when(
+          () => participant.publishVideoTrack(
+            any(),
+            publishOptions: any(named: 'publishOptions'),
+          ),
+        ).thenAnswer((_) async => publication);
 
-      await vc.setCameraEnabled(true);
+        await vc.setCameraEnabled(true);
 
-      expect(capturedOptions, isNotNull);
-      expect(capturedOptions!.cameraPosition, lk.CameraPosition.front);
-      expect(capturedOptions!.params, lk.VideoParametersPresets.h720_169);
+        expect(capturedOptions, isNotNull);
+        expect(capturedOptions!.cameraPosition, lk.CameraPosition.front);
+        expect(
+          capturedOptions!.params.dimensions,
+          const lk.VideoDimensions(1280, 720),
+        );
+        expect(capturedOptions!.params.encoding?.maxFramerate, 30);
+        expect(
+          capturedOptions!.params.encoding?.maxBitrate,
+          kDefaultCameraWifiBitrateKbps * 1000,
+        );
 
-      final capturedTrack = verify(
-        () => participant.publishVideoTrack(
-          captureAny(),
-          publishOptions: captureAny(named: 'publishOptions'),
-        ),
-      ).captured;
-      expect(capturedTrack[0], same(track));
-      expect((capturedTrack[1] as lk.VideoPublishOptions).simulcast, isTrue);
-      expect(vc.state.cameraEnabled, isTrue);
-      expect(vc.state.cameraBusy, isFalse);
-    });
+        final capturedTrack = verify(
+          () => participant.publishVideoTrack(
+            captureAny(),
+            publishOptions: captureAny(named: 'publishOptions'),
+          ),
+        ).captured;
+        expect(capturedTrack[0], same(track));
+        final pubOpts = capturedTrack[1] as lk.VideoPublishOptions;
+        expect(pubOpts.simulcast, isFalse);
+        expect(
+          pubOpts.degradationPreference,
+          lk.DegradationPreference.balanced,
+        );
+        expect(
+          pubOpts.videoEncoding?.maxBitrate,
+          kDefaultCameraWifiBitrateKbps * 1000,
+        );
+        expect(pubOpts.videoEncoding?.maxFramerate, kCameraFps);
+        expect(vc.state.cameraEnabled, isTrue);
+        expect(vc.state.cameraBusy, isFalse);
+      },
+    );
 
     test(
       '停止で removePublishedTrack と stop/dispose を行い、cameraEnabled が false になる',
@@ -742,6 +803,393 @@ void main() {
 
       verify(() => track.stop()).called(1);
       verify(() => track.dispose()).called(1);
+    });
+  });
+
+  group('VoiceController カメラ回線別画質と配信中エンコーディング反映', () {
+    test('モバイル回線で開始するとモバイル回線用の画質でキャプチャ・publish する', () async {
+      final track = cameraTrack();
+      final monitor = _FakeCameraNetworkMonitor(
+        initial: CameraNetworkType.mobile,
+      );
+      addTearDown(monitor.close);
+      lk.CameraCaptureOptions? capturedOptions;
+      final vc = createController(
+        broadcastSettings: const BroadcastSettings().withCameraQuality(
+          CameraNetworkType.mobile,
+          const CameraQualityProfile(
+            resolution: CameraResolution.p480,
+            bitrateKbps: 900,
+          ),
+        ),
+        factory: (options) async {
+          capturedOptions = options;
+          return track;
+        },
+        networkMonitor: monitor,
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async => publication);
+
+      await vc.setCameraEnabled(true);
+
+      expect(
+        capturedOptions!.params.dimensions,
+        const lk.VideoDimensions(854, 480),
+      );
+      expect(capturedOptions!.params.encoding?.maxFramerate, kCameraFps);
+      final captured = verify(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: captureAny(named: 'publishOptions'),
+        ),
+      ).captured;
+      final pubOpts = captured.single as lk.VideoPublishOptions;
+      expect(pubOpts.simulcast, isFalse);
+      expect(pubOpts.videoEncoding?.maxBitrate, 900000);
+      expect(pubOpts.videoEncoding?.maxFramerate, kCameraFps);
+      expect(monitor.hasListener, isTrue);
+
+      await vc.setCameraEnabled(false);
+      expect(monitor.hasListener, isFalse);
+    });
+
+    test('配信中に Wi-Fi ↔ モバイル回線へ切り替わるとビットレートを即時反映する', () async {
+      final track = cameraTrack();
+      final sender = _MockRtpSender();
+      final encoding = rtc.RTCRtpEncoding(
+        maxBitrate: 3000000,
+        maxFramerate: 30,
+      );
+      final params = rtc.RTCRtpParameters(encodings: [encoding]);
+      when(() => track.sender).thenReturn(sender);
+      when(() => sender.parameters).thenReturn(params);
+      when(() => sender.setParameters(any())).thenAnswer((_) async => true);
+
+      final monitor = _FakeCameraNetworkMonitor(
+        initial: CameraNetworkType.wifi,
+      );
+      addTearDown(monitor.close);
+      final vc = createController(
+        broadcastSettings: const BroadcastSettings().withCameraQuality(
+          CameraNetworkType.mobile,
+          const CameraQualityProfile(
+            resolution: CameraResolution.p720,
+            bitrateKbps: 1100,
+          ),
+        ),
+        factory: (options) => defaultFactory(options, track: track),
+        networkMonitor: monitor,
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async => publication);
+
+      await vc.setCameraEnabled(true);
+      monitor.emit(CameraNetworkType.mobile);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(encoding.maxBitrate, 1100000);
+      verify(() => sender.setParameters(params)).called(1);
+
+      // Wi-Fi に戻すと Wi-Fi 設定へ復帰する。
+      monitor.emit(CameraNetworkType.wifi);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(encoding.maxBitrate, kDefaultCameraWifiBitrateKbps * 1000);
+      verify(() => sender.setParameters(params)).called(1);
+    });
+
+    test('配信中の設定変更は使用中回線の変更のみ setParameters を呼び、失敗時はロールバックする', () async {
+      final track = cameraTrack();
+      final sender = _MockRtpSender();
+      final encoding = rtc.RTCRtpEncoding(
+        maxBitrate: 3000000,
+        maxFramerate: 30,
+      );
+      final params = rtc.RTCRtpParameters(encodings: [encoding]);
+      when(() => track.sender).thenReturn(sender);
+      when(() => sender.parameters).thenReturn(params);
+      when(() => sender.setParameters(any())).thenAnswer((_) async => true);
+
+      final monitor = _FakeCameraNetworkMonitor(
+        initial: CameraNetworkType.wifi,
+      );
+      addTearDown(monitor.close);
+      final vc = createController(
+        factory: (options) => defaultFactory(options, track: track),
+        networkMonitor: monitor,
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async => publication);
+
+      await vc.setCameraEnabled(true);
+
+      // 未使用のモバイル回線設定を変えても Wi-Fi 配信中の sender は変わらない。
+      await vc.updateBroadcastSettings(
+        const BroadcastSettings().withCameraQuality(
+          CameraNetworkType.mobile,
+          const CameraQualityProfile(bitrateKbps: 800),
+        ),
+      );
+      verifyNever(() => sender.setParameters(any()));
+
+      // 使用中の Wi-Fi 設定を変えると即時反映される。
+      await vc.updateBroadcastSettings(
+        const BroadcastSettings().withCameraQuality(
+          CameraNetworkType.wifi,
+          const CameraQualityProfile(bitrateKbps: 4500),
+        ),
+      );
+      expect(encoding.maxBitrate, 4500000);
+      verify(() => sender.setParameters(params)).called(1);
+
+      // setParameters が false を返したら直前の値へロールバックする。
+      when(() => sender.setParameters(any())).thenAnswer((_) async => false);
+      await vc.updateBroadcastSettings(
+        const BroadcastSettings().withCameraQuality(
+          CameraNetworkType.wifi,
+          const CameraQualityProfile(bitrateKbps: 8000),
+        ),
+      );
+      expect(encoding.maxBitrate, 4500000);
+
+      // setParameters が例外を投げた場合も直前の値へロールバックする。
+      when(() => sender.setParameters(any()))
+          .thenThrow(StateError('setParameters failed'));
+      await vc.updateBroadcastSettings(
+        const BroadcastSettings().withCameraQuality(
+          CameraNetworkType.wifi,
+          const CameraQualityProfile(bitrateKbps: 7000),
+        ),
+      );
+      expect(encoding.maxBitrate, 4500000);
+    });
+
+    test('currentNetwork 例外時は Wi-Fi にフォールバックし、leave で回線監視を解除する', () async {
+      final track = cameraTrack();
+      final monitor = _FakeCameraNetworkMonitor(throwOnCurrent: true);
+      addTearDown(monitor.close);
+      final vc = createController(
+        factory: (options) => defaultFactory(options, track: track),
+        networkMonitor: monitor,
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async => publication);
+
+      await vc.setCameraEnabled(true);
+      final captured = verify(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: captureAny(named: 'publishOptions'),
+        ),
+      ).captured;
+      final pubOpts = captured.single as lk.VideoPublishOptions;
+      expect(
+        pubOpts.videoEncoding?.maxBitrate,
+        kDefaultCameraWifiBitrateKbps * 1000,
+      );
+      expect(monitor.hasListener, isTrue);
+
+      // エラーイベントが来てもクラッシュせず監視を継続し、leave で確実に解除する。
+      monitor.emitError(StateError('stream error'));
+      await Future<void>.delayed(Duration.zero);
+      expect(monitor.hasListener, isTrue);
+
+      await vc.leave();
+      expect(monitor.hasListener, isFalse);
+    });
+
+    test('回線切替と設定変更が重なっても setParameters が直列化され最新値が残る', () async {
+      final track = cameraTrack();
+      final sender = _MockRtpSender();
+      final encoding = rtc.RTCRtpEncoding(
+        maxBitrate: 3000000,
+        maxFramerate: 30,
+      );
+      final params = rtc.RTCRtpParameters(encodings: [encoding]);
+      when(() => track.sender).thenReturn(sender);
+      when(() => sender.parameters).thenReturn(params);
+
+      final firstGate = Completer<bool>();
+      var callCount = 0;
+      when(() => sender.setParameters(any())).thenAnswer((_) {
+        callCount++;
+        if (callCount == 1) return firstGate.future;
+        return Future.value(true);
+      });
+
+      final monitor = _FakeCameraNetworkMonitor(
+        initial: CameraNetworkType.wifi,
+      );
+      addTearDown(monitor.close);
+      final vc = createController(
+        factory: (options) => defaultFactory(options, track: track),
+        networkMonitor: monitor,
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async => publication);
+
+      await vc.setCameraEnabled(true);
+
+      // 1 回目（モバイル切替）の setParameters 完了前に、さらに設定を変更する。
+      monitor.emit(CameraNetworkType.mobile);
+      await Future<void>.delayed(Duration.zero);
+      expect(callCount, 1);
+
+      final updating = vc.updateBroadcastSettings(
+        const BroadcastSettings().withCameraQuality(
+          CameraNetworkType.mobile,
+          const CameraQualityProfile(bitrateKbps: 900),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      // 1 回目が完了するまでは 2 回目が並列実行されない。
+      expect(callCount, 1);
+
+      firstGate.complete(true);
+      await updating;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(callCount, 2);
+      expect(encoding.maxBitrate, 900000);
+    });
+
+    test('開始直後の回線再確認は、待機中に届いた新しい回線イベントを上書きしない', () async {
+      final track = cameraTrack();
+      final sender = _MockRtpSender();
+      final encoding = rtc.RTCRtpEncoding(
+        maxBitrate: 3000000,
+        maxFramerate: 30,
+      );
+      final params = rtc.RTCRtpParameters(encodings: [encoding]);
+      when(() => track.sender).thenReturn(sender);
+      when(() => sender.parameters).thenReturn(params);
+      when(() => sender.setParameters(any())).thenAnswer((_) async => true);
+
+      final reconcileGate = Completer<CameraNetworkType>();
+      var currentCalls = 0;
+      final monitor = _FakeCameraNetworkMonitor(
+        initial: CameraNetworkType.wifi,
+      );
+      monitor.onCurrentNetwork = () {
+        currentCalls++;
+        // 1 回目（キャプチャ前）・2 回目（publish 前）は Wi-Fi、
+        // 3 回目（開始直後の再確認）だけ待機させて競合を作る。
+        if (currentCalls <= 2) return Future.value(CameraNetworkType.wifi);
+        return reconcileGate.future;
+      };
+      addTearDown(monitor.close);
+
+      final vc = createController(
+        broadcastSettings: const BroadcastSettings().withCameraQuality(
+          CameraNetworkType.mobile,
+          const CameraQualityProfile(bitrateKbps: 1100),
+        ),
+        factory: (options) => defaultFactory(options, track: track),
+        networkMonitor: monitor,
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async => publication);
+
+      await vc.setCameraEnabled(true);
+      expect(currentCalls, 3);
+
+      // 再確認の待機中にモバイル回線へ切り替わる。
+      monitor.emit(CameraNetworkType.mobile);
+      await Future<void>.delayed(Duration.zero);
+      expect(encoding.maxBitrate, 1100000);
+
+      // 古い Wi-Fi 結果が遅れて返っても、新しいモバイル設定を上書きしない。
+      reconcileGate.complete(CameraNetworkType.wifi);
+      await Future<void>.delayed(Duration.zero);
+      expect(encoding.maxBitrate, 1100000);
+      verify(() => sender.setParameters(params)).called(1);
+    });
+
+    test('encodings が空のときに起きた回線切替・設定変更も、確立後のリトライで反映される', () async {
+      final track = cameraTrack();
+      final sender = _MockRtpSender();
+      final emptyParams = rtc.RTCRtpParameters(encodings: []);
+      final encoding = rtc.RTCRtpEncoding(
+        maxBitrate: 3000000,
+        maxFramerate: 30,
+      );
+      final readyParams = rtc.RTCRtpParameters(encodings: [encoding]);
+      var ready = false;
+      when(() => track.sender).thenReturn(sender);
+      when(() => sender.parameters)
+          .thenAnswer((_) => ready ? readyParams : emptyParams);
+      when(() => sender.setParameters(any())).thenAnswer((_) async => true);
+
+      final monitor = _FakeCameraNetworkMonitor(
+        initial: CameraNetworkType.wifi,
+      );
+      addTearDown(monitor.close);
+      final vc = createController(
+        broadcastSettings: const BroadcastSettings().withCameraQuality(
+          CameraNetworkType.mobile,
+          const CameraQualityProfile(bitrateKbps: 900),
+        ),
+        factory: (options) => defaultFactory(options, track: track),
+        networkMonitor: monitor,
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async => publication);
+
+      await vc.setCameraEnabled(true);
+
+      // encodings 未確立の状態でモバイル回線へ切り替わる。
+      monitor.emit(CameraNetworkType.mobile);
+      await Future<void>.delayed(Duration.zero);
+      verifyNever(() => sender.setParameters(any()));
+
+      // その後ネゴシエーションが完了して encodings が確立すると自動再適用される。
+      ready = true;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(encoding.maxBitrate, 900000);
+      verify(() => sender.setParameters(readyParams)).called(1);
     });
   });
 }

@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
+import 'verification_methods.dart';
 
 /// 自分の他のデバイスに検証を要求する。
 Future<bool> startSelfVerification(BuildContext context, Client client) async {
@@ -169,6 +170,26 @@ class _VerificationDialogState extends State<VerificationDialog> {
           ],
         );
       case KeyVerificationState.askChoice:
+        if (!v.startedVerification &&
+            isSasOnlyVerification(v.possibleMethods)) {
+          // QR 非対応で SAS のみ選択可能な場合、承諾側から start を送ると
+          // 開始側と同時に start を送る glare になり、SAS 入力の順序が
+          // 食い違うことがある。承諾側は開始側からの start 到着を待つ。
+          return (
+            l10n.e2eeVerifyWaitingTitle,
+            Row(
+              children: [
+                const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(l10n.e2eeVerifyWaitingStartBody)),
+              ],
+            ),
+            [cancel()],
+          );
+        }
         return (
           l10n.e2eeVerifyChooseMethodTitle,
           Text(l10n.e2eeVerifyEmojiChoiceBody),
@@ -177,7 +198,16 @@ class _VerificationDialogState extends State<VerificationDialog> {
             FilledButton(
               onPressed: _busy
                   ? null
-                  : () => _act(() => v.continueVerification(EventTypes.Sas)),
+                  : () => _act(() {
+                      // matrix Dart SDK 20.0.0 の makeSas() は SAS 入力の
+                      // ユーザー/デバイス情報の連結順を startedVerification で
+                      // 決めるが、仕様上は start を送った側が先であるべき。
+                      // 承諾側から continueVerification で start を送る場合に
+                      // SDK がこのフラグを立てないため、公開フィールドを直接
+                      // 更新して開始側として扱わせる回避策。
+                      v.startedVerification = true;
+                      return v.continueVerification(EventTypes.Sas);
+                    }),
               child: Text(l10n.e2eeVerifyEmojiAction),
             ),
           ],

@@ -47,6 +47,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsTitle => '設定';
 
   @override
+  String get settingsSectionGeneral => '一般';
+
+  @override
   String get settingsSectionAccount => 'アカウント';
 
   @override
@@ -137,6 +140,45 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsSecurityVerifyStartFailed => '検証を開始できませんでした';
+
+  @override
+  String get settingsGeneralImageLoadTitle => '画像の読み込み';
+
+  @override
+  String get settingsGeneralImageLoadDescription => 'チャット内の画像を自動で読み込む条件を設定します。';
+
+  @override
+  String get imageAutoLoadAlwaysLabel => '常に自動で読み込む';
+
+  @override
+  String get imageAutoLoadAlwaysDescription => 'Wi-Fi・モバイル回線を問わず画像を自動で読み込みます';
+
+  @override
+  String get imageAutoLoadWifiOnlyLabel => 'Wi-Fi 接続時のみ自動で読み込む';
+
+  @override
+  String get imageAutoLoadWifiOnlyDescription =>
+      'モバイル回線では画像を自動で読み込まず、ボタンから表示します';
+
+  @override
+  String get imageAutoLoadWifiOnlyMobileOnly =>
+      'モバイル端末（Android / iOS）でのみ選択できます';
+
+  @override
+  String get imageAutoLoadNeverLabel => '自動で読み込まない';
+
+  @override
+  String get imageAutoLoadNeverDescription => 'すべての回線で画像を自動で読み込まず、ボタンから表示します';
+
+  @override
+  String get settingsGeneralVoiceTitle => 'ボイスチャット';
+
+  @override
+  String get settingsGeneralAutoWatchVideoStreams => '映像配信が開始されたら自動で再生する';
+
+  @override
+  String get settingsGeneralAutoWatchVideoStreamsSub =>
+      '通話中に他の参加者が画面共有やカメラ配信を開始したときに、手動操作なしで視聴を開始します';
 
   @override
   String get settingsChatSendKeyTitle => 'メッセージ送信キー';
@@ -427,12 +469,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get shellMembersTab => 'メンバー';
 
   @override
-  String get shellThreadsTab => 'スレッド';
-
-  @override
-  String get shellThreadHint => 'メッセージの「スレッドを作成」または「n件の返信」を選ぶと、ここにスレッドが表示されます。';
-
-  @override
   String shellSelf(String name) {
     return '$name (自分)';
   }
@@ -711,6 +747,20 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get chatAttachmentLoadFailed => '画像を読み込めませんでした';
+
+  @override
+  String get chatAttachmentRetry => '再試行';
+
+  @override
+  String get chatImageLoadButton => '表示する';
+
+  @override
+  String chatImageLoadButtonWithSize(String size) {
+    return '表示する ($size)';
+  }
+
+  @override
   String get chatEncrypted => '暗号化';
 
   @override
@@ -747,6 +797,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get chatEmoji => '絵文字';
+
+  @override
+  String get chatEmojiNoRecents => '最近使った絵文字はありません';
 
   @override
   String get chatSend => '送信';
@@ -985,6 +1038,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get e2eeVerifyWaitingBody => 'もう一方のデバイスで検証を受け入れてください。';
 
   @override
+  String get e2eeVerifyWaitingStartBody => 'もう一方のデバイスが検証を開始するのを待っています。';
+
+  @override
   String get e2eeUiaCanceled => 'キャンセルしました';
 
   @override
@@ -1082,6 +1138,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceCameraSwitchConfirmAction => '切り替える';
 
   @override
+  String get voiceCameraStartConfirmTitle => 'カメラを配信しますか？';
+
+  @override
+  String get voiceCameraStartConfirmBody => '通話中の参加者にカメラの映像が配信されます。';
+
+  @override
+  String get voiceCameraStartConfirmAction => '配信する';
+
+  @override
+  String get voiceCameraNotConnected => '通話に接続していないためカメラを配信できません';
+
+  @override
   String get voiceCameraDisabledTooltip => '設定でカメラが無効になっています';
 
   @override
@@ -1134,9 +1202,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceZoomHint => 'ドラッグで移動 ・ ダブルタップでリセット';
-
-  @override
-  String get voiceCloseFocusedStream => '配信の拡大表示を閉じる';
 
   @override
   String get voiceChatTooltip => 'この通話ルームのチャット';
@@ -1330,6 +1395,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceMicGain => 'マイク入力ゲイン';
 
   @override
+  String get voiceSoundEffectVolume => '効果音の音量';
+
+  @override
   String get voiceResetGain => '0.0 dB にリセット';
 
   @override
@@ -1340,7 +1408,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceCameraSettingsTitle => 'カメラ設定';
 
   @override
-  String get voiceCameraSettingsDescription => 'カメラ配信に使用するカメラと初期の向きを設定します。';
+  String get voiceCameraSettingsDescription => 'カメラ配信に使用するカメラと画質を設定します。';
 
   @override
   String get voiceCameraBackTitle => 'リアカメラ';
@@ -1365,6 +1433,49 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceCameraAllDisabledHint => 'すべてのカメラが無効のため配信できません';
+
+  @override
+  String get voiceCameraQualitySectionTitle => '配信画質';
+
+  @override
+  String get voiceCameraNetworkWifi => 'Wi-Fi（有線を含む）';
+
+  @override
+  String get voiceCameraNetworkMobile => 'モバイル回線';
+
+  @override
+  String get voiceCameraResolutionTitle => '解像度';
+
+  @override
+  String get voiceCameraResolution480 => '480p';
+
+  @override
+  String get voiceCameraResolution720 => '720p';
+
+  @override
+  String get voiceCameraResolution1080 => '1080p';
+
+  @override
+  String get voiceCameraBitrateTitle => 'ビットレート';
+
+  @override
+  String voiceCameraBitrateValue(int value) {
+    return '$value kbps';
+  }
+
+  @override
+  String get voiceCameraWifiHint => 'Wi-Fi（有線を含む）接続時の配信に適用されます';
+
+  @override
+  String get voiceCameraMobileHint => 'モバイル回線（4G / 5G 等）での配信に適用されます';
+
+  @override
+  String get voiceCameraQualityApplyNote =>
+      '接続中の回線（Wi-Fi / モバイル）に応じて自動切替され、ビットレートは配信中も即時反映されます。解像度の変更は次回カメラ開始時から有効になります。';
+
+  @override
+  String get voiceCameraQualityApplyNoteWifiOnly =>
+      'ビットレートは配信中も即時反映されます。解像度の変更は次回カメラ開始時から有効になります。';
 
   @override
   String get voiceCameraBackgroundNote => 'バックグラウンド遷移時はカメラを自動停止し、音声通話のみ継続します。';
@@ -1485,6 +1596,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceScreenShareResolution1440 => '1440p';
 
   @override
+  String get voiceScreenShareResolution480 => '480p';
+
+  @override
+  String get voiceScreenShareResolution2160 => '2160p（4K）';
+
+  @override
   String get voiceScreenShareFpsTitle => 'フレームレート';
 
   @override
@@ -1514,7 +1631,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceScreenShareApplyNote =>
-      '解像度・システム音声・カーソルとフレームレートの引き上げは次回の共有開始時、ビットレートとフレームレートの引き下げは配信中にも反映されます';
+      '解像度・システム音声・カーソル・コーデックとフレームレートの引き上げは次回の共有開始時、ビットレートとフレームレートの引き下げは配信中にも反映されます';
+
+  @override
+  String get voiceScreenShareCodecTitle => 'コーデック';
+
+  @override
+  String get voiceScreenShareCodecNote =>
+      'どれも CPU でエンコードします。VP9 は同じビットレートでも VP8 よりきれいになりやすい代わりに、CPU の負荷が上がります。サーバーが対応していないコーデックは自動で別のコーデックに切り替わります';
 
   @override
   String get voiceWhipTab => 'OBS (WHIP)';
@@ -1768,7 +1892,7 @@ class AppLocalizationsJa extends AppLocalizations {
       'GitHub Releases の Nightly ビルドを確かめて、新しければ知らせます';
 
   @override
-  String get settingsUpdateStatusDevBuild => '手元でビルドしたアプリなので、新しいビルドは確かめません。';
+  String get settingsUpdateStatusDevBuild => 'Nightly ビルドではないため、新しいビルドは確かめません。';
 
   @override
   String get settingsUpdateStatusDisabled => '新しいビルドを確かめない設定になっています。';

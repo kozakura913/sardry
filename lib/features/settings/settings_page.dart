@@ -1,84 +1,33 @@
-import 'dart:async';
-
-// 設定画面（アカウント・暗号化・チャット・言語・音声・カメラ・画面共有・通知・ログアウト）。
+// 設定画面（一般・アカウント・暗号化・チャット・言語・音声・カメラ・画面共有・通知・ログアウト）。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix/matrix.dart';
 
-import '../../app/app.dart';
 import '../../app/l10n.dart';
-import '../../app/session_reset.dart';
 import '../../app/theme.dart';
-import '../../app/ui_action.dart';
-import '../../app/widgets/mv_avatar.dart';
 import '../../app/widgets/mv_card.dart';
-import '../../core/app_config.dart';
-import '../../core/client_manager.dart';
-import '../../core/logging.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../platform/desktop_shell.dart';
-import '../../platform/notification_settings.dart';
-import '../chat/chat_settings.dart';
-import '../e2ee/bootstrap_wizard.dart';
-import '../e2ee/key_backup.dart';
-import '../e2ee/verification_dialog.dart';
-import '../update/update_banner.dart';
-import '../update/update_checker.dart';
-import '../update/update_providers.dart';
 import '../voice/ui/camera_settings_page.dart';
 import '../voice/ui/screen_share_settings_page.dart';
 import '../voice/ui/voice_settings_page.dart';
 import '../voice/voice_providers.dart';
+import 'settings_about_section.dart';
+import 'settings_account_section.dart';
+import 'settings_chat_section.dart';
+import 'settings_general_section.dart';
+import 'settings_notification_section.dart';
 
-Future<void> openSettings(BuildContext context) =>
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+export 'settings_account_section.dart' show confirmLogout;
 
-Future<void> confirmLogout(BuildContext context, Client client) async {
-  final l10n = context.l10n;
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(l10n.settingsLogoutConfirmTitle),
-      content: Text(l10n.settingsLogoutConfirmBody),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: MvColors.danger,
-            foregroundColor: Colors.white,
-          ),
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(l10n.settingsLogoutAction),
-        ),
-      ],
-    ),
-  );
-  if (ok != true) return;
-  if (!context.mounted) return;
-  final container = ProviderScope.containerOf(context, listen: false);
-  try {
-    await performLogout(
-      container: container,
-      client: client,
-      resetProviders: false,
+Future<void> openSettings(BuildContext context, {SettingsSection? section}) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(initialSection: section),
+      ),
     );
-    if (!client.isLogged()) {
-      rootNavigatorKey.currentState?.popUntil((r) => r.isFirst);
-    }
-  } catch (e, s) {
-    log('auth').warning('ログアウトに失敗しました', e, s);
-    rootMessengerKey.currentState?.showSnackBar(
-      SnackBar(content: Text(l10n.settingsLogoutFailed('$e'))),
-    );
-  }
-}
 
-enum _Section {
+enum SettingsSection {
+  general,
   account,
   security,
   chat,
@@ -91,14 +40,31 @@ enum _Section {
 }
 
 class SettingsPage extends ConsumerStatefulWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.initialSection});
+  final SettingsSection? initialSection;
 
   @override
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
-  _Section _section = _Section.account;
+  SettingsSection _section = SettingsSection.general;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialSection;
+    if (initial != null) _section = initial;
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final initial = widget.initialSection;
+    if (initial != null && initial != oldWidget.initialSection) {
+      _section = initial;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,17 +74,38 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     // 非対応プラットフォームでは節ごと隠す。
     final showCamera = ref.watch(voiceCameraUiSupportedProvider);
     final showScreenShare = ref.watch(voiceScreenShareUiSupportedProvider);
-    bool isSupported(_Section s) => switch (s) {
-      _Section.camera => showCamera,
-      _Section.screenShare => showScreenShare,
+    bool isSupported(SettingsSection s) => switch (s) {
+      SettingsSection.camera => showCamera,
+      SettingsSection.screenShare => showScreenShare,
       _ => true,
     };
     final sections = [
-      for (final s in _Section.values)
+      for (final s in SettingsSection.values)
         if (isSupported(s)) s,
     ];
+    final initialSection = widget.initialSection;
+    // 非対応プラットフォームのセクションが指定された場合は直接表示せず、
+    // 狭い画面ではメニュー一覧、広い画面では一般節へフォールバックする。
+    if (!wide && initialSection != null && isSupported(initialSection)) {
+      // 狭い画面でセクション指定がある場合は、設定メニュー一覧を挟まず
+      // 詳細ページを直接表示する（戻るボタンで呼び出し元へ戻る）。
+      return Scaffold(
+        backgroundColor: MvColors.base,
+        appBar: AppBar(
+          title: Text(_titleOf(l10n, initialSection)),
+          backgroundColor: MvColors.base,
+        ),
+        // AppBar が status bar 分を処理するので上は詰めない。
+        // 各セクションの ListView は明示 padding を使うため、
+        // ナビゲーションバーの下に隠れないようここで一括して回避する。
+        body: SafeArea(top: false, child: _content(initialSection)),
+      );
+    }
+    final selected = sections.contains(_section)
+        ? _section
+        : SettingsSection.general;
     final nav = _Nav(
-      selected: _section,
+      selected: selected,
       sections: sections,
       onSelect: (s) {
         setState(() => _section = s);
@@ -161,7 +148,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     const SizedBox(width: MvSize.gap),
                     Expanded(
-                      child: MvCard(shadow: false, child: _content(_section)),
+                      child: MvCard(shadow: false, child: _content(selected)),
                     ),
                   ],
                 ),
@@ -171,29 +158,33 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
-  Widget _content(_Section s) => switch (s) {
-    _Section.account => const _AccountSection(),
-    _Section.security => const _SecuritySection(),
-    _Section.chat => const _ChatSection(),
-    _Section.language => const _LanguageSection(),
-    _Section.voice => const VoiceSettingsPage(embedded: true),
-    _Section.camera => const CameraSettingsPage(embedded: true),
-    _Section.screenShare => const ScreenShareSettingsPage(embedded: true),
-    _Section.notifications => const _NotificationSection(),
-    _Section.about => const _AboutSection(),
+  Widget _content(SettingsSection s) => switch (s) {
+    SettingsSection.general => const SettingsGeneralSection(),
+    SettingsSection.account => const SettingsAccountSection(),
+    SettingsSection.security => const SettingsSecuritySection(),
+    SettingsSection.chat => const SettingsChatSection(),
+    SettingsSection.language => const SettingsLanguageSection(),
+    SettingsSection.voice => const VoiceSettingsPage(embedded: true),
+    SettingsSection.camera => const CameraSettingsPage(embedded: true),
+    SettingsSection.screenShare => const ScreenShareSettingsPage(
+      embedded: true,
+    ),
+    SettingsSection.notifications => const SettingsNotificationSection(),
+    SettingsSection.about => const SettingsAboutSection(),
   };
 }
 
-String _titleOf(AppLocalizations l10n, _Section s) => switch (s) {
-  _Section.account => l10n.settingsSectionAccount,
-  _Section.security => l10n.settingsSectionSecurity,
-  _Section.chat => l10n.settingsSectionChat,
-  _Section.language => l10n.settingsSectionLanguage,
-  _Section.voice => l10n.settingsSectionVoice,
-  _Section.camera => l10n.settingsSectionCamera,
-  _Section.screenShare => l10n.settingsSectionScreenShare,
-  _Section.notifications => l10n.settingsSectionNotifications,
-  _Section.about => l10n.settingsSectionAbout,
+String _titleOf(AppLocalizations l10n, SettingsSection s) => switch (s) {
+  SettingsSection.general => l10n.settingsSectionGeneral,
+  SettingsSection.account => l10n.settingsSectionAccount,
+  SettingsSection.security => l10n.settingsSectionSecurity,
+  SettingsSection.chat => l10n.settingsSectionChat,
+  SettingsSection.language => l10n.settingsSectionLanguage,
+  SettingsSection.voice => l10n.settingsSectionVoice,
+  SettingsSection.camera => l10n.settingsSectionCamera,
+  SettingsSection.screenShare => l10n.settingsSectionScreenShare,
+  SettingsSection.notifications => l10n.settingsSectionNotifications,
+  SettingsSection.about => l10n.settingsSectionAbout,
 };
 
 class _Nav extends StatelessWidget {
@@ -202,25 +193,26 @@ class _Nav extends StatelessWidget {
     required this.sections,
     required this.onSelect,
   });
-  final _Section selected;
+  final SettingsSection selected;
 
   /// 表示するセクション（非対応プラットフォームの節は含まれない）。
-  final List<_Section> sections;
-  final ValueChanged<_Section> onSelect;
+  final List<SettingsSection> sections;
+  final ValueChanged<SettingsSection> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     const icons = {
-      _Section.account: Icons.person_outline,
-      _Section.security: Icons.lock_outline,
-      _Section.chat: Icons.chat_bubble_outline,
-      _Section.language: Icons.language,
-      _Section.voice: Icons.mic_none,
-      _Section.camera: Icons.videocam_outlined,
-      _Section.screenShare: Icons.screen_share_outlined,
-      _Section.notifications: Icons.notifications_none,
-      _Section.about: Icons.info_outline,
+      SettingsSection.general: Icons.tune,
+      SettingsSection.account: Icons.person_outline,
+      SettingsSection.security: Icons.lock_outline,
+      SettingsSection.chat: Icons.chat_bubble_outline,
+      SettingsSection.language: Icons.language,
+      SettingsSection.voice: Icons.mic_none,
+      SettingsSection.camera: Icons.videocam_outlined,
+      SettingsSection.screenShare: Icons.screen_share_outlined,
+      SettingsSection.notifications: Icons.notifications_none,
+      SettingsSection.about: Icons.info_outline,
     };
     return Material(
       type: MaterialType.transparency,
@@ -242,613 +234,6 @@ class _Nav extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// ラジオ選択のカード（送信キー・表示言語の選択で共用）。
-class _ChoiceCard extends StatelessWidget {
-  const _ChoiceCard({
-    required this.selected,
-    required this.title,
-    required this.onTap,
-    this.subtitle,
-    this.tapKey,
-  });
-
-  final bool selected;
-  final String title;
-  final String? subtitle;
-  final VoidCallback onTap;
-
-  /// タップ対象（InkWell）に付けるテスト用キー。
-  final Key? tapKey;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Semantics(
-      checked: selected,
-      inMutuallyExclusiveGroup: true,
-      child: Material(
-        color: selected
-            ? MvColors.accentSurface.withValues(alpha: 0.45)
-            : MvColors.cardRaised,
-        shape: RoundedRectangleBorder(
-          borderRadius: MvRadius.brLg,
-          side: BorderSide(color: selected ? MvColors.accent : MvColors.border),
-        ),
-        child: InkWell(
-          key: tapKey,
-          borderRadius: MvRadius.brLg,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            child: Row(
-              children: [
-                Icon(
-                  selected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  size: 20,
-                  color: selected ? MvColors.accentBright : MvColors.textMuted,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(subtitle!, style: MvText.handle),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _AccountSection extends ConsumerStatefulWidget {
-  const _AccountSection();
-
-  @override
-  ConsumerState<_AccountSection> createState() => _AccountSectionState();
-}
-
-class _AccountSectionState extends ConsumerState<_AccountSection> {
-  final _name = TextEditingController();
-  bool _loaded = false;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final client = ref.watch(clientProvider);
-    return FutureBuilder<Profile>(
-      future: client.fetchOwnProfile(),
-      builder: (context, snap) {
-        if (snap.hasData && !_loaded) {
-          _loaded = true;
-          _name.text = snap.data!.displayName ?? '';
-        }
-        return ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            Row(
-              children: [
-                MvAvatar(
-                  name: snap.data?.displayName ?? client.userID ?? '?',
-                  seed: client.userID ?? '',
-                  mxc: snap.data?.avatarUrl,
-                  size: 64,
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        snap.data?.displayName ?? '',
-                        style: MvText.header.copyWith(fontSize: 18),
-                      ),
-                      Text(
-                        client.userID ?? '',
-                        style: MvText.handle.copyWith(fontSize: 12),
-                      ),
-                      Text(
-                        l10n.settingsAccountDevice(
-                          client.deviceName ?? '',
-                          client.deviceID ?? '',
-                        ),
-                        style: MvText.dim,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text(l10n.settingsAccountDisplayName, style: MvText.section),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(child: TextField(controller: _name)),
-                const SizedBox(width: 10),
-                FilledButton(
-                  onPressed: () => unawaited(
-                    runUiAction(
-                      context,
-                      () async {
-                        await client.setProfileField(
-                          UserId(client.userID!),
-                          'displayname',
-                          {'displayname': _name.text.trim()},
-                        );
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                l10n.settingsAccountDisplayNameChanged,
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      errorMessage: l10n.settingsAccountDisplayNameChangeFailed,
-                    ),
-                  ),
-                  child: Text(l10n.commonSave),
-                ),
-              ],
-            ),
-            const SizedBox(height: 32),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: MvColors.danger,
-                side: const BorderSide(color: MvColors.danger),
-              ),
-              onPressed: () => confirmLogout(context, client),
-              icon: const Icon(Icons.logout),
-              label: Text(l10n.settingsLogoutAction),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _SecuritySection extends ConsumerWidget {
-  const _SecuritySection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final client = ref.watch(clientProvider);
-    final infoAsync = ref.watch(cryptoSetupInfoProvider);
-    final info = infoAsync.value;
-    final s = info?.status;
-    final label = switch (s) {
-      CryptoSetupStatus.ready when info!.hasKeyBackup => (
-        l10n.settingsSecurityReadyWithBackup,
-        MvColors.accentBright,
-        Icons.verified_user,
-      ),
-      CryptoSetupStatus.ready => (
-        l10n.settingsSecurityReadyNoBackup,
-        MvColors.accentBright,
-        Icons.verified_user,
-      ),
-      CryptoSetupStatus.needsRestore => (
-        l10n.settingsSecurityUnverified,
-        MvColors.warning,
-        Icons.gpp_maybe_outlined,
-      ),
-      CryptoSetupStatus.notInitialized => (
-        l10n.settingsSecurityNotInitialized,
-        MvColors.warning,
-        Icons.gpp_maybe_outlined,
-      ),
-      CryptoSetupStatus.unavailable => (
-        l10n.settingsSecurityUnavailable,
-        MvColors.danger,
-        Icons.error_outline,
-      ),
-      null => (
-        l10n.settingsSecurityChecking,
-        MvColors.textMuted,
-        Icons.hourglass_empty,
-      ),
-    };
-    final devices =
-        client.userDeviceKeys[client.userID]?.deviceKeys.values.toList() ?? [];
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Row(
-          children: [
-            Icon(label.$3, color: label.$2),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label.$1,
-                style: TextStyle(color: label.$2, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            if (info != null &&
-                s != CryptoSetupStatus.ready &&
-                s != CryptoSetupStatus.unavailable)
-              FilledButton(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => Dialog(
-                    backgroundColor: Colors.transparent,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 480),
-                      child: BootstrapWizard(info: info, asPage: false),
-                    ),
-                  ),
-                ),
-                child: Text(l10n.settingsSecuritySetup),
-              ),
-            if (s == CryptoSetupStatus.ready)
-              OutlinedButton(
-                onPressed: () async {
-                  try {
-                    final ok = await startSelfVerification(context, client);
-                    if (ok) ref.invalidate(cryptoSetupInfoProvider);
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text('$e')));
-                    }
-                  }
-                },
-                child: Text(l10n.settingsSecurityVerifyOtherDevice),
-              ),
-          ],
-        ),
-        const SizedBox(height: 28),
-        Text(l10n.settingsSecurityOwnDevices, style: MvText.section),
-        const SizedBox(height: 8),
-        for (final d in devices)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              d.verified ? Icons.verified_user : Icons.devices_other,
-              color: d.verified ? MvColors.accentBright : MvColors.textMuted,
-            ),
-            title: Text(
-              d.deviceDisplayName ?? d.deviceId ?? '',
-              style: const TextStyle(fontSize: 13.5),
-            ),
-            subtitle: Text(
-              '${d.deviceId}${d.deviceId == client.deviceID ? l10n.settingsSecurityThisDevice : ''}',
-              style: MvText.handle,
-            ),
-            trailing: d.verified || d.deviceId == client.deviceID
-                ? null
-                : TextButton(
-                    onPressed: () => unawaited(
-                      runUiAction(context, () async {
-                        final v = await d.startVerification();
-                        if (context.mounted) {
-                          final ok = await showVerificationDialog(context, v);
-                          if (ok) ref.invalidate(cryptoSetupInfoProvider);
-                        }
-                      }, errorMessage: l10n.settingsSecurityVerifyStartFailed),
-                    ),
-                    child: Text(l10n.settingsSecurityVerify),
-                  ),
-          ),
-      ],
-    );
-  }
-}
-
-class _ChatSection extends ConsumerWidget {
-  const _ChatSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final s = ref.watch(chatSettingsProvider).value ?? const ChatSettings();
-    final n = ref.read(chatSettingsProvider.notifier);
-
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Text(l10n.settingsChatSendKeyTitle, style: MvText.section),
-        const SizedBox(height: 10),
-        for (final mode in SendKeyMode.values)
-          _ChoiceCard(
-            selected: s.sendKeyMode == mode,
-            title: mode.label(l10n),
-            subtitle: mode.description(l10n),
-            tapKey: Key('settings.sendKey.${mode.name}'),
-            onTap: () =>
-                unawaited(n.change((cur) => cur.copyWith(sendKeyMode: mode))),
-          ),
-        const SizedBox(height: 8),
-        Text(l10n.settingsChatImeNote, style: MvText.dim),
-      ],
-    );
-  }
-}
-
-class _LanguageSection extends ConsumerWidget {
-  const _LanguageSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final selectedLocale = ref.watch(localeSettingsProvider).value?.locale;
-    final n = ref.read(localeSettingsProvider.notifier);
-
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Text(l10n.settingsLanguageTitle, style: MvText.section),
-        const SizedBox(height: 6),
-        Text(l10n.settingsLanguageDescription, style: MvText.dim),
-        const SizedBox(height: 10),
-        _ChoiceCard(
-          selected: selectedLocale == null,
-          title: l10n.settingsLanguageSystem,
-          subtitle: l10n.settingsLanguageSystemSub,
-          tapKey: const Key('settings.language.system'),
-          onTap: () => unawaited(n.setLocale(null)),
-        ),
-        for (final locale in AppLocalizations.supportedLocales)
-          _ChoiceCard(
-            selected: selectedLocale == locale,
-            title: localeNativeName(locale),
-            tapKey: Key('settings.language.${locale.toLanguageTag()}'),
-            onTap: () => unawaited(n.setLocale(locale.toLanguageTag())),
-          ),
-      ],
-    );
-  }
-}
-
-class _AboutSection extends StatelessWidget {
-  const _AboutSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        const Text(
-          AppConfig.appName,
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        Text(l10n.settingsAboutDescription, style: MvText.dim),
-        const SizedBox(height: 16),
-        const _UpdateCard(),
-        const SizedBox(height: 16),
-        Text(l10n.settingsAboutLicense, style: const TextStyle(fontSize: 13)),
-        const SizedBox(height: 4),
-        Text(l10n.settingsAboutCredits, style: MvText.dim),
-        const SizedBox(height: 16),
-        OutlinedButton(
-          onPressed: () => showLicensePage(
-            context: context,
-            applicationName: AppConfig.appName,
-          ),
-          child: Text(l10n.settingsAboutOpenSourceLicenses),
-        ),
-      ],
-    );
-  }
-}
-
-/// このアプリのビルドと、新しいビルドの確認。
-class _UpdateCard extends ConsumerWidget {
-  const _UpdateCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final info = ref.watch(buildInfoProvider);
-    final settings =
-        ref.watch(updateSettingsProvider).value ?? const UpdateSettings();
-    final status = ref.watch(updateCheckProvider);
-    final latest = status.latest;
-    final newer = latest != null && isNewerBuild(info, latest) ? latest : null;
-
-    String statusText() {
-      if (!info.isCiBuild) return l10n.settingsUpdateStatusDevBuild;
-      if (!settings.enabled) return l10n.settingsUpdateStatusDisabled;
-      if (status.checking) return l10n.settingsUpdateStatusChecking;
-      if (status.error case final err?) {
-        return l10n.settingsUpdateStatusFailed(formatUpdateError(err, l10n));
-      }
-      if (status.checkedAt == null) return l10n.settingsUpdateStatusUnchecked;
-      if (newer != null) {
-        return l10n.settingsUpdateStatusAvailable(
-          newer.buildNumber,
-          newer.shortSha,
-        );
-      }
-      return l10n.settingsUpdateStatusUpToDate;
-    }
-
-    return MvCard(
-      shadow: false,
-      color: MvColors.cardRaised,
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      info.label(l10n),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(l10n.settingsUpdateDescription, style: MvText.handle),
-                  ],
-                ),
-              ),
-              Switch(
-                value: settings.enabled,
-                onChanged: info.isCiBuild
-                    ? (v) => unawaited(
-                        ref
-                            .read(updateSettingsProvider.notifier)
-                            .change((s) => s.copyWith(enabled: v)),
-                      )
-                    : null,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(statusText(), style: MvText.dim),
-          if (info.isCiBuild && settings.enabled) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: status.checking
-                      ? null
-                      : () => unawaited(
-                          ref.read(updateCheckProvider.notifier).check(),
-                        ),
-                  child: Text(l10n.settingsUpdateCheckNow),
-                ),
-                if (newer != null)
-                  FilledButton(
-                    onPressed: () => unawaited(openBuildPage(newer)),
-                    child: Text(l10n.updateOpenDownloadPage),
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _NotificationSection extends ConsumerWidget {
-  const _NotificationSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final s =
-        ref.watch(notificationSettingsProvider).value ??
-        const NotificationSettings();
-    final n = ref.read(notificationSettingsProvider.notifier);
-    Widget toggle(
-      String title,
-      String sub,
-      bool value,
-      NotificationSettings Function(bool) f, {
-      bool enabled = true,
-    }) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: MvCard(
-        shadow: false,
-        color: MvColors.cardRaised,
-        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: enabled ? null : MvColors.textMuted,
-                    ),
-                  ),
-                  Text(sub, style: MvText.handle),
-                ],
-              ),
-            ),
-            Switch(
-              value: value,
-              onChanged: enabled
-                  ? (v) => unawaited(n.change((_) => f(v)))
-                  : null,
-            ),
-          ],
-        ),
-      ),
-    );
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        toggle(
-          l10n.settingsNotificationsShow,
-          l10n.settingsNotificationsShowSub,
-          s.enabled,
-          (v) => s.copyWith(enabled: v),
-        ),
-        toggle(
-          l10n.settingsNotificationsMentionsOnly,
-          l10n.settingsNotificationsMentionsOnlySub,
-          s.mentionsAndDmsOnly,
-          (v) => s.copyWith(mentionsAndDmsOnly: v),
-          enabled: s.enabled,
-        ),
-        toggle(
-          l10n.settingsNotificationsSound,
-          l10n.settingsNotificationsSoundSub,
-          s.playSound,
-          (v) => s.copyWith(playSound: v),
-          enabled: s.enabled,
-        ),
-        if (isDesktop)
-          toggle(
-            l10n.settingsNotificationsCloseToTray,
-            l10n.settingsNotificationsCloseToTraySub,
-            s.closeToTray,
-            (v) => s.copyWith(closeToTray: v),
-          ),
-        const SizedBox(height: 8),
-        Text(l10n.settingsNotificationsFocusedNote, style: MvText.dim),
-      ],
     );
   }
 }

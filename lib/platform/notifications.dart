@@ -66,10 +66,10 @@ class NotificationService {
                 defaultActionName: _l10n().notificationLinuxOpenAction,
                 defaultIcon: AssetsLinuxIcon('assets/icons/app_icon.png'),
               ),
-              windows: const WindowsInitializationSettings(
+              windows: WindowsInitializationSettings(
                 appName: AppConfig.appName,
-                appUserModelId: AppConfig.packageId,
-                guid: 'b5d0a7e4-3c1f-4f7e-9a51-6d2a0c8e7f13',
+                appUserModelId: AppConfig.channelPackageId,
+                guid: AppConfig.windowsNotificationGuid,
               ),
             ),
             onDidReceiveNotificationResponse: (r) {

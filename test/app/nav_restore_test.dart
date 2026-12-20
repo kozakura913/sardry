@@ -5,10 +5,10 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/app/nav_restore.dart';
-import 'package:matrix_voice/app/navigation.dart';
-import 'package:matrix_voice/core/app_config.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/app/nav_restore.dart';
+import 'package:sardry/app/navigation.dart';
+import 'package:sardry/core/app_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';

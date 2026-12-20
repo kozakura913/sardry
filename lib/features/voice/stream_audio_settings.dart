@@ -2,17 +2,19 @@
 
 import 'dart:convert';
 
-import 'package:meta/meta.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/logging.dart';
 import 'voice_models.dart';
 
+part 'stream_audio_settings.freezed.dart';
+
 /// 配信 1 本分の音声設定。
 ///
 /// 音量は参加者マイクと同じ 0.0〜2.0（1.0 = 100%）。
-@immutable
-class StreamAudioSettings {
+@freezed
+class StreamAudioSettings with _$StreamAudioSettings {
   const StreamAudioSettings({
     this.volume = kDefaultParticipantVolume,
     this.muted = false,
@@ -58,18 +60,6 @@ class StreamAudioSettings {
     }
     return StreamAudioSettings(volume: volume, muted: muted);
   }
-
-  @override
-  bool operator ==(Object other) =>
-      other is StreamAudioSettings &&
-      other.volume == volume &&
-      other.muted == muted;
-
-  @override
-  int get hashCode => Object.hash(volume, muted);
-
-  @override
-  String toString() => 'StreamAudioSettings(volume: $volume, muted: $muted)';
 }
 
 /// 配信音声の設定を shared_preferences に保存する。

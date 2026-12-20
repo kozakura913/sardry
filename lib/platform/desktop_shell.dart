@@ -20,7 +20,7 @@ import '../l10n/generated/app_localizations.dart';
 final _log = log('desktop');
 
 /// ネイティブ側（Linux / Windows）に終了開始を伝えるチャネル。
-const _lifecycleChannel = MethodChannel('dev.ast.matrixvoice/lifecycle');
+const _lifecycleChannel = MethodChannel('com.tomadoi.app.sardry/lifecycle');
 
 bool get isDesktop => !kIsWeb && (Platform.isLinux || Platform.isWindows);
 

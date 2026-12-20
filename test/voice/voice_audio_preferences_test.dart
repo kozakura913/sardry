@@ -3,9 +3,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/voice/controller/voice_audio_preferences.dart';
-import 'package:matrix_voice/features/voice/participant_audio_settings.dart';
-import 'package:matrix_voice/features/voice/stream_audio_settings.dart';
+import 'package:sardry/features/voice/controller/voice_audio_preferences.dart';
+import 'package:sardry/features/voice/participant_audio_settings.dart';
+import 'package:sardry/features/voice/stream_audio_settings.dart';
 
 class _FakeStreamAudioSettingsStore extends StreamAudioSettingsStore {
   _FakeStreamAudioSettingsStore([

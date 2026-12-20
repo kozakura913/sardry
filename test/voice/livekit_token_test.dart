@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:matrix_voice/features/voice/rtc/livekit_token.dart';
+import 'package:sardry/features/voice/rtc/livekit_token.dart';
 
 String fakeJwt({
   String sub = '@alice:matrix.org:ABCDEF',

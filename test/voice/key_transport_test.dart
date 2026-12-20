@@ -6,8 +6,8 @@ import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/voice/rtc/call_membership.dart';
-import 'package:matrix_voice/features/voice/rtc/key_transport.dart';
+import 'package:sardry/features/voice/rtc/call_membership.dart';
+import 'package:sardry/features/voice/rtc/key_transport.dart';
 
 class Sent {
   Sent(this.type, this.targets, this.content);

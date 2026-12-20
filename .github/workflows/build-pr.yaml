@@ -1,0 +1,300 @@
+name: build-pr
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-test:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux の依存パッケージを導入
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+            libsecret-1-dev libjsoncpp-dev libayatana-appindicator3-dev libnotify-dev \
+            libpulse-dev libkeybinder-3.0-dev libsqlite3-dev liblzma-dev xvfb
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter pub get
+      - name: 整形を確認
+        run: git ls-files -z -- '*.dart' | xargs -0 -r dart format --output=none --set-exit-if-changed
+      - run: flutter analyze
+      - run: flutter test
+      - name: 統合テスト（xvfb）
+        run: xvfb-run -a flutter test integration_test -d linux
+
+  build-linux:
+    needs: analyze-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            bundle: build/linux/x64/release/bundle
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            bundle: build/linux/arm64/release/bundle
+    runs-on: ${{ matrix.runner }}
+    container: debian:bookworm
+    env:
+      SARDRY_CHANNEL: debug
+    steps:
+      - name: ビルドに必要なパッケージを導入
+        shell: bash
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y git curl ca-certificates jq xz-utils unzip build-essential dpkg-dev \
+            clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev \
+            libjsoncpp-dev libayatana-appindicator3-dev libnotify-dev libpulse-dev \
+            libkeybinder-3.0-dev libsqlite3-dev liblzma-dev
+      - uses: actions/checkout@v4
+      - name: pubspec のバージョンを読む
+        shell: bash
+        run: |
+          version="$(awk '/^version:/{print $2; exit}' pubspec.yaml)"
+          echo "MV_BUILD_VERSION_NAME=$version" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        if: matrix.arch == 'x64'
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - name: Flutter のバージョンを読む
+        id: flutter-version
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          version="$(sed -n 's/.*"flutter"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .fvmrc)"
+          if [ -z "$version" ]; then
+            echo "::error::.fvmrc から Flutter のバージョンを読めませんでした。"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: arm64 向け Flutter SDK をキャッシュ
+        if: matrix.arch == 'arm64'
+        uses: actions/cache@v4
+        with:
+          path: /opt/flutter-sdk
+          key: flutter-sdk-${{ runner.arch }}-${{ steps.flutter-version.outputs.version }}
+      - name: arm64 向け Flutter SDK を準備
+        if: matrix.arch == 'arm64'
+        shell: bash
+        env:
+          FLUTTER_VERSION: ${{ steps.flutter-version.outputs.version }}
+        run: |
+          mkdir -p "$HOME"
+          if [ ! -x /opt/flutter-sdk/bin/flutter ]; then
+            rm -rf /opt/flutter-sdk
+            git clone --depth 1 --branch "$FLUTTER_VERSION" \
+              https://github.com/flutter/flutter.git /opt/flutter-sdk
+          fi
+          git config --global --add safe.directory /opt/flutter-sdk
+          export PATH="/opt/flutter-sdk/bin:$PATH"
+          export FLUTTER_SUPPRESS_ANALYTICS=true
+          /opt/flutter-sdk/bin/flutter --version
+          /opt/flutter-sdk/bin/flutter precache --linux
+          echo "/opt/flutter-sdk/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_ROOT=/opt/flutter-sdk" >> "$GITHUB_ENV"
+      - name: Flutter SDK を git の safe.directory に登録
+        shell: bash
+        run: |
+          mkdir -p "$HOME"
+          if [ -z "${FLUTTER_ROOT:-}" ]; then
+            echo "::error::FLUTTER_ROOT が設定されていません。"
+            exit 1
+          fi
+          git config --global --add safe.directory "$FLUTTER_ROOT"
+      - name: Linux のアプリをビルド
+        shell: bash
+        run: |
+          flutter build linux --release \
+            --dart-define=MV_BUILD_CHANNEL=debug \
+            "--dart-define=MV_APP_NAME=Sardry Debug" \
+            "--dart-define=MV_BUILD_VERSION_NAME=${MV_BUILD_VERSION_NAME}" \
+            "--dart-define=MV_BUILD_SHA=${{ github.sha }}" \
+            "--dart-define=MV_BUILD_REPO=${{ github.repository }}"
+      - name: tar.gz を作成
+        shell: bash
+        run: |
+          tar -C "${{ matrix.bundle }}" -czf \
+            "sardry-v${MV_BUILD_VERSION_NAME}-linux-${{ matrix.arch }}.tar.gz" .
+      - name: .deb を作成
+        shell: bash
+        run: |
+          linux/packaging/build-deb.sh \
+            --channel "$SARDRY_CHANNEL" \
+            --version "$MV_BUILD_VERSION_NAME" \
+            --bundle "${{ matrix.bundle }}" \
+            --output .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sardry-pr-linux-${{ matrix.arch }}
+          path: |
+            sardry-v${{ env.MV_BUILD_VERSION_NAME }}-linux-${{ matrix.arch }}.tar.gz
+            sardry-debug_*.deb
+
+  verify-deb:
+    needs: build-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - debian: bookworm
+            arch: x64
+            runner: ubuntu-24.04
+          - debian: bookworm
+            arch: arm64
+            runner: ubuntu-24.04-arm
+          - debian: trixie
+            arch: x64
+            runner: ubuntu-24.04
+          - debian: trixie
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: debian:${{ matrix.debian }}
+    steps:
+      - name: 検証用パッケージを導入
+        shell: bash
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates desktop-file-utils
+      - uses: actions/download-artifact@v4
+        with:
+          name: sardry-pr-linux-${{ matrix.arch }}
+          path: pkg
+      - name: .deb をインストール
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ./pkg/sardry-debug_*.deb
+      - name: インストール結果を検証
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -L /usr/bin/sardry-debug
+          test "$(readlink /usr/bin/sardry-debug)" = "../lib/sardry-debug/sardry"
+          test -x /usr/lib/sardry-debug/sardry
+          test -f /usr/share/icons/hicolor/256x256/apps/com.tomadoi.app.sardry.debug.png
+          test -f /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
+          test -f /usr/share/doc/sardry-debug/copyright
+          grep -q '/usr/share/common-licenses/AGPL-3' /usr/share/doc/sardry-debug/copyright
+          grep -qx 'Name=Sardry Debug' /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
+          grep -qx 'Exec=/usr/bin/sardry-debug' /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
+          grep -qx 'Icon=com.tomadoi.app.sardry.debug' /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
+          grep -qx 'StartupWMClass=com.tomadoi.app.sardry.debug' /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
+          desktop-file-validate /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
+
+          check_ldd() {
+            local file="$1"
+            local output
+            if ! output="$(LD_LIBRARY_PATH=/usr/lib/sardry-debug/lib ldd "$file" 2>&1)"; then
+              echo "::error::ldd に失敗しました: $file"
+              echo "$output"
+              exit 1
+            fi
+            if grep -q 'not found' <<<"$output"; then
+              echo "::error::未解決のライブラリがあります: $file"
+              echo "$output"
+              exit 1
+            fi
+          }
+
+          check_ldd /usr/lib/sardry-debug/sardry
+          shopt -s nullglob
+          libs=(/usr/lib/sardry-debug/lib/*.so*)
+          if [ "${#libs[@]}" -eq 0 ]; then
+            echo "::error::/usr/lib/sardry-debug/lib に共有ライブラリがありません。"
+            exit 1
+          fi
+          for lib in "${libs[@]}"; do
+            check_ldd "$lib"
+          done
+
+  build-android:
+    needs: analyze-test
+    runs-on: ubuntu-24.04
+    env:
+      SARDRY_CHANNEL: debug
+    steps:
+      - uses: actions/checkout@v4
+      - name: pubspec のバージョンを読む
+        shell: bash
+        run: |
+          version="$(awk '/^version:/{print $2; exit}' pubspec.yaml)"
+          echo "MV_BUILD_VERSION_NAME=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          # Maven Central のレート制限（429）を避けるため、Gradle の依存をキャッシュする
+          cache: gradle
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - name: Android SDK の API 37 を導入
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
+      - name: APK をビルド
+        run: flutter build apk --release --flavor pr --split-per-abi --target-platform android-arm64,android-x64 --dart-define=MV_BUILD_CHANNEL=debug "--dart-define=MV_APP_NAME=Sardry Debug" --dart-define=MV_BUILD_VERSION_NAME=${{ env.MV_BUILD_VERSION_NAME }} --dart-define=MV_BUILD_SHA=${{ github.sha }} --dart-define=MV_BUILD_REPO=${{ github.repository }}
+      - name: APK ファイル名にバージョンを含める
+        shell: bash
+        run: |
+          version="${{ env.MV_BUILD_VERSION_NAME }}"
+          shopt -s nullglob
+          for apk in build/app/outputs/flutter-apk/*.apk; do
+            base="$(basename "$apk")"
+            abi=""
+            case "$base" in
+              *-arm64-v8a-*) abi="-arm64-v8a" ;;
+              *-x86_64-*) abi="-x86_64" ;;
+            esac
+            mv "$apk" "build/app/outputs/flutter-apk/sardry-v${version}${abi}.apk"
+          done
+          ls -l build/app/outputs/flutter-apk/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sardry-pr-android
+          path: build/app/outputs/flutter-apk/*.apk
+
+  build-windows:
+    needs: analyze-test
+    runs-on: windows-latest
+    env:
+      SARDRY_CHANNEL: debug
+    steps:
+      - uses: actions/checkout@v4
+      - name: pubspec のバージョンを読む
+        shell: bash
+        run: |
+          version="$(awk '/^version:/{print $2; exit}' pubspec.yaml)"
+          echo "MV_BUILD_VERSION_NAME=$version" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter build windows --release --dart-define=MV_BUILD_CHANNEL=debug "--dart-define=MV_APP_NAME=Sardry Debug" --dart-define=MV_BUILD_VERSION_NAME=${{ env.MV_BUILD_VERSION_NAME }} --dart-define=MV_BUILD_SHA=${{ github.sha }} --dart-define=MV_BUILD_REPO=${{ github.repository }}
+      - name: zip を作成
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "sardry-v${env:MV_BUILD_VERSION_NAME}-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sardry-pr-windows-x64
+          path: sardry-v${{ env.MV_BUILD_VERSION_NAME }}-windows-x64.zip

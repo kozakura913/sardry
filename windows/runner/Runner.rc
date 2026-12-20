@@ -72,6 +72,14 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 #define VERSION_AS_STRING "1.0.0"
 #endif
 
+#if defined(APPLICATION_NAME_STR)
+#define SARD_APPLICATION_NAME APPLICATION_NAME_STR
+#elif defined(_DEBUG)
+#define SARD_APPLICATION_NAME "Sardry Debug"
+#else
+#define SARD_APPLICATION_NAME "Sardry"
+#endif
+
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION VERSION_AS_NUMBER
  PRODUCTVERSION VERSION_AS_NUMBER
@@ -89,13 +97,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "dev.ast" "\0"
-            VALUE "FileDescription", "Matrix Voice" "\0"
+            VALUE "CompanyName", "tomadoi.com" "\0"
+            VALUE "FileDescription", SARD_APPLICATION_NAME "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "matrix_voice" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 dev.ast. All rights reserved." "\0"
-            VALUE "OriginalFilename", "matrix_voice.exe" "\0"
-            VALUE "ProductName", "Matrix Voice" "\0"
+            VALUE "InternalName", "sardry" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 4sterisk. All rights reserved." "\0"
+            VALUE "OriginalFilename", "sardry.exe" "\0"
+            VALUE "ProductName", SARD_APPLICATION_NAME "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

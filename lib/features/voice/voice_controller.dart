@@ -70,13 +70,17 @@ import '../../l10n/generated/app_localizations.dart';
 import 'audio_backend.dart';
 import 'audio_settings.dart';
 import 'broadcast_settings.dart';
+import 'controller/voice_audio_control_controller.dart';
 import 'controller/voice_audio_preferences.dart';
 import 'controller/voice_camera_controller.dart';
 import 'controller/voice_capture.dart';
 import 'controller/voice_identity.dart' as voice_identity;
 import 'controller/voice_mic_meter_controller.dart';
 import 'controller/voice_participant_builder.dart';
+import 'controller/voice_participant_sync_controller.dart';
 import 'controller/voice_screen_share_controller.dart';
+import 'controller/voice_settings_controller.dart';
+import 'controller/voice_sound_effect_controller.dart';
 import 'controller/voice_subscriber_sfu_manager.dart';
 import 'controller/voice_track_subscriptions.dart' as voice_track_subscriptions;
 import 'controller/voice_track_utils.dart';
@@ -92,8 +96,10 @@ import 'rtc/transport_discovery.dart';
 import 'stream_audio_settings.dart';
 import 'voice_error_format.dart';
 import 'voice_models.dart';
+import 'voice_sound_effect_player.dart';
 
-export 'controller/voice_camera_controller.dart' show CameraTrackFactory;
+export 'controller/voice_camera_controller.dart'
+    show CameraNetworkMonitor, CameraTrackFactory;
 export 'controller/voice_capture.dart';
 export 'controller/voice_screen_share_controller.dart'
     show
@@ -124,6 +130,7 @@ class VoiceController {
     this.client, {
     AudioSettings settings = const AudioSettings(),
     BroadcastSettings broadcastSettings = const BroadcastSettings(),
+    bool autoWatchVideoStreams = false,
     http.Client? httpClient,
     MatrixRtcSessionManager? sessionManager,
     this.tokenEndpointOrder = const [
@@ -136,13 +143,17 @@ class VoiceController {
     RemoteAudioVolumeApplier? applyRemoteVolume,
     RemoteAudioNoiseSuppressionApplier? applyRemoteNoiseSuppression,
     CameraTrackFactory? cameraTrackFactory,
+    CameraNetworkMonitor? cameraNetworkMonitor,
     ScreenShareTracksFactory? screenShareTracksFactory,
     DesktopSourcesFetcher? desktopSourcesFetcher,
+    VoiceSoundEffectPlayer? soundEffects,
     AppLocalizations Function()? l10n,
   }) : _settings = settings,
        // 公開引数名を broadcastSettings に保つため、フィールドは非公開のまま初期化する。
        // ignore: prefer_initializing_formals
        _broadcastSettings = broadcastSettings,
+       // ignore: prefer_initializing_formals
+       _autoWatchVideoStreams = autoWatchVideoStreams,
        _l10n = l10n ?? (() => lookupAppLocalizations(const Locale('ja'))),
        _http = httpClient ?? http.Client(),
        _ownsHttp = httpClient == null,
@@ -163,6 +174,7 @@ class VoiceController {
     );
     _camera = VoiceCameraController(
       trackFactory: cameraTrackFactory ?? lk.LocalVideoTrack.createCameraTrack,
+      networkMonitor: cameraNetworkMonitor,
       room: () => _lkRoom,
       isConnected: () => _state.status == VoiceConnectionStatus.connected,
       generation: () => _generation,
@@ -171,11 +183,12 @@ class VoiceController {
       localStreamId: () => _localCameraStreamId,
       applyOwnKeyIndex: () => _applyOwnKeyIndex(),
       onStateChanged: ({required busy, enabled, facing}) {
+        final current = _state;
         _emit(
-          _state.copyWith(
+          current.copyWith(
             cameraBusy: busy,
-            cameraEnabled: enabled,
-            cameraFacing: facing,
+            cameraEnabled: enabled ?? current.cameraEnabled,
+            cameraFacing: facing ?? current.cameraFacing,
           ),
         );
       },
@@ -195,12 +208,14 @@ class VoiceController {
       applyOwnKeyIndex: () => _applyOwnKeyIndex(),
       onStateChanged:
           ({required busy, enabled, sourceName, required clearSourceName}) {
+            final current = _state;
             _emit(
-              _state.copyWith(
+              current.copyWith(
                 screenShareBusy: busy,
-                screenShareEnabled: enabled,
-                screenShareSourceName: sourceName,
-                clearScreenShareSourceName: clearSourceName,
+                screenShareEnabled: enabled ?? current.screenShareEnabled,
+                screenShareSourceName: clearSourceName
+                    ? null
+                    : (sourceName ?? current.screenShareSourceName),
               ),
             );
           },
@@ -218,7 +233,8 @@ class VoiceController {
       encryption: () => _encryption,
       outputDeviceId: () => _settings.outputDeviceId,
       findDevice: _findDevice,
-      applyRemoteAudio: _applyRemoteAudio,
+      applyRemoteAudio: (identity, track, {required source}) =>
+          _audioControl.applyRemoteAudio(identity, track, source: source),
       forgetPendingSid: (pub) => _subscriptions.forgetPendingSid(pub.sid),
       clearPendingForRoom: _subscriptions.clearPendingForRoom,
       syncParticipant: _subscriptions.syncParticipant,
@@ -239,11 +255,99 @@ class VoiceController {
       participantNoiseSuppressionStore:
           participantNoiseSuppressionStore ??
           const ParticipantNoiseSuppressionStore(),
-      applyStreamAudioToRooms: _applyStreamAudioToRooms,
+      applyStreamAudioToRooms: (streamId) =>
+          _audioControl.applyStreamAudioToRooms(streamId),
       syncTrackSubscriptions: _syncTrackSubscriptions,
       rebuildParticipants: _rebuildParticipants,
       isDeafened: () => _deafened,
-      applyNoiseSuppressionToUserRooms: _applyNoiseSuppressionToUserRooms,
+      applyNoiseSuppressionToUserRooms: (userId) =>
+          _audioControl.applyNoiseSuppressionToUserRooms(userId),
+    );
+    _audioControl = VoiceAudioControlController(
+      audioPreferences: _audioPreferences,
+      micMeter: _micMeter,
+      deafenedAttribute: deafenedAttribute,
+      settings: () => _settings,
+      state: () => _state,
+      emit: _emit,
+      allLkRooms: () => _allLkRooms,
+      lkRoom: () => _lkRoom,
+      micTrack: () => _micTrack,
+      keyForIdentity: _keyForIdentity,
+      watchedStreamIds: () => _subscriptions.watchedStreamIds,
+      generation: () => _generation,
+      applyOwnKeyIndex: _applyOwnKeyIndex,
+      syncTrackSubscriptions: _syncTrackSubscriptions,
+      rebuildParticipants: _rebuildParticipants,
+      applyRemoteVolume: _applyRemoteVolume,
+      applyRemoteNoiseSuppression: _applyRemoteNoiseSuppression,
+    );
+    _soundEffects = VoiceSoundEffectController(
+      player: soundEffects ?? const NoopVoiceSoundEffectPlayer(),
+      volume: () => _settings.soundEffectVolume,
+    );
+    _settingsController = VoiceSettingsController(
+      settings: () => _settings,
+      setSettings: (next) => _settings = next,
+      broadcastSettings: () => _broadcastSettings,
+      setBroadcastSettings: (next) => _broadcastSettings = next,
+      micMeter: _micMeter,
+      state: () => _state,
+      emit: _emit,
+      isSelfMuted: () => _audioControl.selfMuted,
+      isDeafened: () => _audioControl.deafened,
+      isGateOpen: _audioControl.gateOpen,
+      lkRoom: () => _lkRoom,
+      micTrack: () => _micTrack,
+      allLkRooms: () => _allLkRooms,
+      applyOwnKeyIndex: _applyOwnKeyIndex,
+      applyTransmit: _audioControl.applyTransmit,
+      applyNoiseSuppressionToAllRooms:
+          _audioControl.applyNoiseSuppressionToAllRooms,
+      rebuildParticipants: _rebuildParticipants,
+      activeOrStartingCameraFacing: () => _camera.activeOrStartingFacing,
+      setCameraEnabled: _camera.setEnabled,
+      cameraActive: () => _camera.isActive,
+      applyCameraEncoding: _camera.applyEncoding,
+      screenShareSharing: () => _screenShare.isSharing,
+      applyScreenShareEncoding: _screenShare.applyEncoding,
+    );
+    _participants = VoiceParticipantSyncController(
+      builder: _participantBuilder,
+      subscriptions: _subscriptions,
+      camera: _camera,
+      screenShare: _screenShare,
+      audioPreferences: _audioPreferences,
+      micMeter: _micMeter,
+      deafenedAttribute: deafenedAttribute,
+      generation: () => _generation,
+      l10n: _l10n,
+      failCall: _failCall,
+      publishDeafenedAttribute: _audioControl.publishDeafenedAttribute,
+      applyRemoteAudio: _audioControl.applyRemoteAudio,
+      room: () => _room,
+      primaryLkRoom: () => _lkRoom,
+      lkRooms: () => _allLkRooms,
+      settlingLkRooms: () => _subscriberSfuManager.settlingRooms,
+      memberships: () => _session?.memberships ?? const <RtcCallMembership>[],
+      membershipsForRoom: (room) => sessions.sessionFor(room).memberships,
+      ownUserId: () => client.userID,
+      ownDeviceId: () => client.deviceID,
+      state: () => _state,
+      emit: _emit,
+      isSelfMuted: () => _audioControl.selfMuted,
+      isDeafened: () => _audioControl.deafened,
+      vadThresholdDb: () => _settings.vadThresholdDb,
+      localCameraStreamId: () => _localCameraStreamId,
+      localScreenShareStreamId: () => _localScreenShareStreamId,
+      effectiveNoiseSuppression: effectiveParticipantNoiseSuppression,
+      migrateStreamAudioKeys: _audioControl.migrateStreamAudioKeys,
+      syncTrackSubscriptions: _syncTrackSubscriptions,
+      autoWatchVideoStreams: () => _autoWatchVideoStreams,
+      soundEffects: _soundEffects,
+      notifyRoomChanged: (roomId) {
+        if (!_roomChanged.isClosed) _roomChanged.add(roomId);
+      },
     );
     sessions.start();
     _sessionsSub = sessions.onRoomChanged.listen(_roomChanged.add);
@@ -268,7 +372,9 @@ class VoiceController {
   }
 
   /// スピーカーミュートを共有する LiveKit の参加者属性のキー（このアプリ独自）。
-  static const deafenedAttribute = 'matrix_voice.deafened';
+  /// 旧パッケージ名のクライアントとはキーが異なるため、混在時は
+  /// スピーカーミュートの状態は共有されない。
+  static const deafenedAttribute = 'sardry.deafened';
 
   final Client client;
 
@@ -295,6 +401,14 @@ class VoiceController {
 
   BroadcastSettings _broadcastSettings;
   BroadcastSettings get broadcastSettings => _broadcastSettings;
+
+  bool _autoWatchVideoStreams;
+  bool get autoWatchVideoStreams => _autoWatchVideoStreams;
+
+  /// 通話中に新しく開始された映像配信を自動で視聴するかを設定する。
+  void setAutoWatchVideoStreams(bool enabled) {
+    _autoWatchVideoStreams = enabled;
+  }
 
   late VoiceCallState _state;
   VoiceCallState get state => _state;
@@ -330,9 +444,6 @@ class VoiceController {
   LivekitTokenProvider? _tokenProvider;
   late final VoiceSubscriberSfuManager _subscriberSfuManager;
 
-  /// 視聴中の映像トラック（リモート配信とローカルカメラ・ローカル画面共有）。
-  final Map<String, lk.VideoTrack> _videoTracks = {};
-
   // ---- トラック購読・視聴/拡大状態 ----
   late final voice_track_subscriptions.VoiceTrackSubscriptionController
   _subscriptions;
@@ -343,24 +454,24 @@ class VoiceController {
   // ---- ローカルカメラ配信 ----
   late final VoiceCameraController _camera;
 
-  /// ローカルカメラ配信の配信 ID（ログイン情報が無ければ null）。
-  String? get _localCameraStreamId {
+  /// ローカル配信の配信 ID（ログイン情報が無ければ null）。
+  String? _localStreamIdFor(VoiceVideoSource source) {
     final me = client.userID;
     final device = client.deviceID;
     if (me == null || device == null) return null;
-    return '$me|$device|${VoiceVideoSource.camera.name}';
+    return '$me|$device|${source.name}';
   }
+
+  /// ローカルカメラ配信の配信 ID（ログイン情報が無ければ null）。
+  String? get _localCameraStreamId =>
+      _localStreamIdFor(VoiceVideoSource.camera);
 
   // ---- ローカル画面共有 ----
   late final VoiceScreenShareController _screenShare;
 
   /// ローカル画面共有の配信 ID（ログイン情報が無ければ null）。
-  String? get _localScreenShareStreamId {
-    final me = client.userID;
-    final device = client.deviceID;
-    if (me == null || device == null) return null;
-    return '$me|$device|${VoiceVideoSource.screenShare.name}';
-  }
+  String? get _localScreenShareStreamId =>
+      _localStreamIdFor(VoiceVideoSource.screenShare);
 
   Iterable<lk.Room> get _allLkRooms sync* {
     if (_lkRoom != null) yield _lkRoom!;
@@ -369,15 +480,21 @@ class VoiceController {
 
   // ---- ユーザー操作の状態 ----
   // _selfMuted / _deafened は join() のたびに _settings の初期設定でリセットされる。
-  bool _selfMuted = false;
-  bool _deafened = false;
-  bool _pttPressed = false;
+  late final VoiceAudioControlController _audioControl;
+  bool get _selfMuted => _audioControl.selfMuted;
+  bool get _deafened => _audioControl.deafened;
+  bool get _pttPressed => _audioControl.pttPressed;
 
   // ---- 配信音声・参加者ノイズ除去・音量の永続設定 ----
   late final VoiceAudioPreferences _audioPreferences;
 
   // ---- 入力レベル・VAD ----
   late final VoiceMicMeterController _micMeter;
+
+  // ---- 設定・参加者同期 ----
+  late final VoiceSettingsController _settingsController;
+  late final VoiceSoundEffectController _soundEffects;
+  late final VoiceParticipantSyncController _participants;
 
   bool get micTestRunning => _micMeter.micTestRunning;
 
@@ -409,8 +526,10 @@ class VoiceController {
       }
       final gen = ++_generation;
       _room = room;
-      _selfMuted = _settings.joinWithMicMuted;
-      _deafened = _settings.joinWithSpeakerMuted;
+      _audioControl.resetForJoin(
+        muted: _settings.joinWithMicMuted,
+        deafened: _settings.joinWithSpeakerMuted,
+      );
       _emit(
         VoiceCallState(
           roomId: room.id,
@@ -506,7 +625,7 @@ class VoiceController {
     final lkRoom = lk.Room(
       roomOptions: lk.RoomOptions(
         adaptiveStream: true,
-        defaultAudioCaptureOptions: _captureOptions(),
+        defaultAudioCaptureOptions: _settingsController.captureOptions(),
         defaultAudioPublishOptions: const lk.AudioPublishOptions(red: false),
         // フレームだけを暗号化する（Element Call と同じ。データチャネルは暗号化しない）。
         // ignore: deprecated_member_use
@@ -539,7 +658,11 @@ class VoiceController {
         _checkGen(gen);
         final t = pub.track;
         if (t != null) {
-          await _applyRemoteAudio(p.identity, t, source: pub.source);
+          await _audioControl.applyRemoteAudio(
+            p.identity,
+            t,
+            source: pub.source,
+          );
         }
       }
     }
@@ -550,7 +673,7 @@ class VoiceController {
       final out = await _findDevice(outputId, input: false);
       if (out != null) await lkRoom.setAudioOutputDevice(out);
     }
-    await _publishDeafenedAttribute();
+    await _audioControl.publishDeafenedAttribute();
 
     // 4. メンバーシップの監視と E2EE の準備
     final session = sessions.sessionFor(room);
@@ -575,7 +698,7 @@ class VoiceController {
         log('voice').warning('設定済みの入力デバイスが見つかりません: $inputId');
       }
     }
-    final captureOpts = _captureOptions();
+    final captureOpts = _settingsController.captureOptions();
     log('voice').info(
       'マイクキャプチャ開始: deviceId=${captureOpts.deviceId ?? "(default)"} '
       'nsMode=${_settings.noiseSuppressionMode.name} rnnoise=${captureOpts.rnnoise} '
@@ -600,7 +723,7 @@ class VoiceController {
     );
     _checkGen(gen);
     if (e2ee) await _applyOwnKeyIndex();
-    await _applyTransmit();
+    await _audioControl.applyTransmit();
     await _micMeter.update();
 
     // 6. メンバーシップ
@@ -641,15 +764,27 @@ class VoiceController {
     _checkGen(gen);
     membership.onMembershipsChanged(session.memberships);
     _encryption?.onMembershipsUpdate();
-    _subscriberSfuManager.sync(gen, session.memberships);
+    _subscriberSfuManager.sync(gen, session.memberships, initialJoin: true);
 
     _emit(
-      _state.copyWith(
-        status: VoiceConnectionStatus.connected,
-        clearError: true,
-      ),
+      _state.copyWith(status: VoiceConnectionStatus.connected, error: null),
     );
     _rebuildParticipants();
+    _subscriptions.seedStreamBaseline(
+      _state.videoStreams.map((s) => s.streamId),
+    );
+    _soundEffects.onConnected(
+      streamIds: _state.videoStreams.map((s) => s.streamId),
+      participantKeys: _state.participants.map((p) => p.key),
+      localParticipantKey: _ownParticipantKey,
+    );
+  }
+
+  /// 自分自身の参加者キー（`userId|deviceId`）。
+  String? get _ownParticipantKey {
+    final userId = client.userID;
+    final deviceId = client.deviceID;
+    return userId != null && deviceId != null ? '$userId|$deviceId' : null;
   }
 
   void _startEncryption(
@@ -764,42 +899,7 @@ class VoiceController {
     _rebuildParticipants();
     if (_audioPreferences.hasAnyRemoteAudioCustomization ||
         _settings.defaultRemoteNoiseSuppression) {
-      unawaited(_reapplyRemoteAudioStates(gen, list));
-    }
-  }
-
-  /// メンバーシップより先にハッシュ化 ID の音声トラックを受信していた場合に
-  /// 個別音量・ノイズ除去（マイク）および配信音声ミュート（画面共有）を再適用する。
-  Future<void> _reapplyRemoteAudioStates(
-    int gen,
-    List<RtcCallMembership> memberships,
-  ) async {
-    if (gen != _generation || _deafened) return;
-    final idMap = voice_identity.buildIdentityKeyMap(memberships);
-    for (final r in _allLkRooms) {
-      for (final p in r.remoteParticipants.values) {
-        if (gen != _generation || _deafened) return;
-        final participantKey = voice_identity.lookupIdentityKey(
-          p.identity,
-          idMap,
-        );
-        final userId = voice_identity.userIdFromParticipantKey(participantKey);
-        final v = _audioPreferences.participantVolume(participantKey);
-        final nsEnabled = effectiveParticipantNoiseSuppression(userId);
-        for (final pub in p.audioTrackPublications) {
-          final t = pub.track;
-          if (t == null) continue;
-          if (pub.source == lk.TrackSource.screenShareAudio) {
-            await _applyRemoteAudio(p.identity, t, source: pub.source);
-            continue;
-          }
-          await _applyRemoteMicAudioProcessing(
-            t.mediaStreamTrack,
-            volume: v,
-            noiseSuppression: nsEnabled,
-          );
-        }
-      }
+      unawaited(_audioControl.reapplyRemoteAudioStates(gen, list));
     }
   }
 
@@ -810,6 +910,7 @@ class VoiceController {
   }
 
   Future<void> _leaveInternal() async {
+    _soundEffects.onLeave(explicit: true, status: _state.status);
     _generation++;
     final roomId = _state.roomId;
     await _teardown(sendLeave: true);
@@ -845,6 +946,7 @@ class VoiceController {
   }
 
   Future<void> _teardown({required bool sendLeave}) async {
+    _soundEffects.reset();
     // 最初の await より前にカメラの進行中操作を中断し、新しい配信を防ぐ。
     final cameraTrack = _camera.beginTeardown();
     // 画面共有も同じく、最初の await より前に中断フラグとフィールドを落とす。
@@ -908,10 +1010,10 @@ class VoiceController {
     _keyProvider = null;
     _room = null;
     _localIdentity = null;
-    _videoTracks.clear();
+    _participants.clearVideoTracks();
     _subscriptions.clearPendingIds();
     // 配信音声の音量・ローカルミュートは通話をまたいで記憶するためクリアしない。
-    _subscriptions.clearWatchedAndFocus();
+    _subscriptions.clearWatched();
     _micMeter.resetGate();
     await _micMeter.update();
   }
@@ -920,71 +1022,8 @@ class VoiceController {
   // LiveKit のイベント
   // ===================================================================
 
-  void _onLivekitEvent(int gen, lk.RoomEvent event) {
-    if (gen != _generation) return;
-    switch (event) {
-      case lk.RoomReconnectingEvent():
-      case lk.RoomAttemptReconnectEvent():
-        if (_state.status == VoiceConnectionStatus.connected) {
-          _emit(_state.copyWith(status: VoiceConnectionStatus.reconnecting));
-        }
-      case lk.RoomReconnectedEvent():
-        if (_state.status == VoiceConnectionStatus.reconnecting) {
-          _emit(_state.copyWith(status: VoiceConnectionStatus.connected));
-        }
-        unawaited(_publishDeafenedAttribute());
-        _subscriptions.clearPendingForRoom(_lkRoom);
-        _subscriptions.syncAll();
-      case lk.RoomDisconnectedEvent(:final reason):
-        if (reason != lk.DisconnectReason.clientInitiated && _state.isActive) {
-          unawaited(
-            _failCall(_l10n().voiceErrorSfuDisconnected('${reason?.name}')),
-          );
-          return;
-        }
-      case lk.ParticipantConnectedEvent(:final participant):
-        _subscriptions.syncParticipant(_lkRoom, participant);
-      case lk.TrackPublishedEvent(:final participant, :final publication):
-        _subscriptions.syncPublication(_lkRoom, participant, publication);
-      case lk.TrackUnpublishedEvent(:final publication):
-      case lk.TrackUnsubscribedEvent(:final publication):
-        _subscriptions.forgetPendingSid(publication.sid);
-      case lk.TrackSubscribedEvent(
-        :final participant,
-        :final publication,
-        :final track,
-      ):
-        _subscriptions.forgetPendingSid(publication.sid);
-        if (track is lk.RemoteAudioTrack) {
-          log('voice').info(
-            'プライマリ SFU の音声トラックを購読: '
-            'identity=${participant.identity} source=${publication.source.name}',
-          );
-          unawaited(
-            _applyRemoteAudio(
-              participant.identity,
-              track,
-              source: publication.source,
-            ),
-          );
-        } else if (track is lk.RemoteVideoTrack) {
-          log('voice').info(
-            'プライマリ SFU の映像トラックを購読: '
-            'identity=${participant.identity} source=${publication.source.name}',
-          );
-        }
-        _subscriptions.syncPublication(_lkRoom, participant, publication);
-      case lk.TrackE2EEStateEvent(:final participant, :final state):
-        if (state != lk.E2EEState.kOk && state != lk.E2EEState.kNew) {
-          log('voice').warning(
-            'プライマリ SFU E2EE 状態: identity=${participant.identity} state=${state.name}',
-          );
-        }
-      default:
-        break;
-    }
-    _rebuildParticipants();
-  }
+  void _onLivekitEvent(int gen, lk.RoomEvent event) =>
+      _participants.handleLivekitEvent(gen, event);
 
   /// テスト用: 受信したリモート音声トラックへのミュート・音量・RNNoise 適用を直接実行する。
   @visibleForTesting
@@ -992,77 +1031,7 @@ class VoiceController {
     String identity,
     lk.RemoteAudioTrack track, {
     required lk.TrackSource source,
-  }) => _applyRemoteAudio(identity, track, source: source);
-
-  Future<void> _applyRemoteAudio(
-    String identity,
-    lk.RemoteAudioTrack track, {
-    required lk.TrackSource source,
-  }) async {
-    try {
-      final participantKey = _keyForIdentity(identity);
-      if (source == lk.TrackSource.screenShareAudio) {
-        final streamId = '$participantKey|${VoiceVideoSource.screenShare.name}';
-        if (_deafened ||
-            !_subscriptions.watchedStreamIds.contains(streamId) ||
-            _audioPreferences.isStreamAudioMuted(streamId)) {
-          track.mediaStreamTrack.enabled = false;
-          await track.disable();
-          await _applyRemoteVolume(0, track.mediaStreamTrack);
-        } else {
-          track.mediaStreamTrack.enabled = true;
-          await track.enable();
-          final v =
-              _audioPreferences.streamAudioVolume(streamId) ??
-              kDefaultParticipantVolume;
-          await _applyRemoteVolume(v, track.mediaStreamTrack);
-        }
-        return;
-      }
-      if (_deafened) {
-        track.mediaStreamTrack.enabled = false;
-        await track.disable();
-        await _applyRemoteVolume(0, track.mediaStreamTrack);
-      } else {
-        track.mediaStreamTrack.enabled = true;
-        await track.enable();
-        final v = _audioPreferences.participantVolume(participantKey);
-        final userId = voice_identity.userIdFromParticipantKey(participantKey);
-        final nsEnabled = effectiveParticipantNoiseSuppression(userId);
-        await _applyRemoteMicAudioProcessing(
-          track.mediaStreamTrack,
-          volume: v ?? kDefaultParticipantVolume,
-          noiseSuppression: nsEnabled,
-        );
-      }
-    } on Object {
-      // 破棄済みのトラックなど。
-    }
-  }
-
-  Future<void> _applyRemoteMicAudioProcessing(
-    rtc.MediaStreamTrack mediaTrack, {
-    required double? volume,
-    required bool noiseSuppression,
-  }) async {
-    final effectiveVolume = volume ?? kDefaultParticipantVolume;
-    try {
-      await _applyRemoteNoiseSuppression(
-        noiseSuppression,
-        mediaTrack,
-        volume: effectiveVolume,
-      );
-    } on Object {
-      // 非対応または破棄済み。
-    }
-    if (!noiseSuppression && volume != null) {
-      try {
-        await _applyRemoteVolume(volume, mediaTrack);
-      } on Object {
-        // 非対応または破棄済み。
-      }
-    }
-  }
+  }) => _audioControl.applyRemoteAudio(identity, track, source: source);
 
   /// LiveKit の参加者 ID（`<user_id>:<device_id>` または MSC4195 ハッシュ化 ID）を
   /// VoiceParticipant.key に変換する。
@@ -1095,132 +1064,14 @@ class VoiceController {
   // 参加者一覧
   // ===================================================================
 
-  void _rebuildParticipants() {
-    final room = _room;
-    if (room == null || !_state.isActive) return;
-    final prevWatched = Set<String>.of(_subscriptions.watchedStreamIds);
-    final prevFocused = _subscriptions.focusedStreamId;
-    final memberships = _session?.memberships ?? const <RtcCallMembership>[];
-    final identityMap = voice_identity.buildIdentityKeyMap(memberships);
-    // メンバーシップ遅延到着でハッシュ化 ID が解決された場合、配信ミュート・音量・視聴・選択状態を引き継ぐ。
-    if (identityMap.isNotEmpty) {
-      migrateStreamAudioKeys(identityMap);
-      _subscriptions.migrateWatchedIds(identityMap);
-    }
-    final cameraTrack = _camera.track;
-    final screenShareTrack = _screenShare.track;
-    final output = _participantBuilder.build(
-      VoiceParticipantBuildInput(
-        room: room,
-        lkRooms: _allLkRooms,
-        primaryLkRoom: _lkRoom,
-        memberships: memberships,
-        ownUserId: client.userID,
-        ownDeviceId: client.deviceID,
-        selfMuted: _selfMuted,
-        deafened: _deafened,
-        transmitting: _state.transmitting,
-        lastLevelDb: _micMeter.lastLevelDb,
-        vadThresholdDb: _settings.vadThresholdDb,
-        cameraFacing: _camera.facing,
-        localCameraTrack: cameraTrack,
-        localCameraPublicationSid: cameraTrack == null
-            ? null
-            : _camera.publicationSidFor(cameraTrack),
-        localCameraStreamId: _localCameraStreamId,
-        localScreenShareTrack: screenShareTrack,
-        localScreenSharePublicationSid: screenShareTrack == null
-            ? null
-            : _screenShare.publicationSidFor(screenShareTrack),
-        localScreenShareStreamId: _localScreenShareStreamId,
-        participantVolume: (key) => _audioPreferences.participantVolume(key),
-        effectiveNoiseSuppression: effectiveParticipantNoiseSuppression,
-        isStreamAudioMuted: (streamId) =>
-            _audioPreferences.isStreamAudioMuted(streamId),
-        streamAudioVolumeOrDefault: (streamId) =>
-            _audioPreferences.streamAudioVolume(streamId) ??
-            kDefaultParticipantVolume,
-        deafenedAttributeValue: deafenedAttribute,
-      ),
-    );
-    _videoTracks
-      ..clear()
-      ..addAll(output.videoTracks);
-    final out = output.participants;
-    final streams = output.videoStreams;
-    _subscriptions.pruneToActive(output.activeStreamIds);
-    if (!voiceSetEquals(_subscriptions.watchedStreamIds, prevWatched) ||
-        _subscriptions.focusedStreamId != prevFocused) {
-      _syncTrackSubscriptions();
-    }
-
-    final participantsUnchanged = voiceListEquals(out, _state.participants);
-    final streamsUnchanged = voiceListEquals(streams, _state.videoStreams);
-    final watchedUnchanged = voiceSetEquals(
-      _subscriptions.watchedStreamIds,
-      _state.watchedStreamIds,
-    );
-    final focusUnchanged =
-        _subscriptions.focusedStreamId == _state.focusedStreamId;
-    final cameraEnabled = _camera.isActive;
-    final cameraBusy = _camera.busy;
-    final cameraFacing = _camera.facing;
-    final screenShareEnabled = _screenShare.isSharing;
-    final screenShareBusy = _screenShare.busy;
-    final screenShareSourceName = _screenShare.sourceName;
-    // カメラと画面共有の配信状態（busy・有効・共有元名）が変わったか。
-    final broadcastUnchanged =
-        cameraEnabled == _state.cameraEnabled &&
-        cameraBusy == _state.cameraBusy &&
-        cameraFacing == _state.cameraFacing &&
-        screenShareEnabled == _state.screenShareEnabled &&
-        screenShareBusy == _state.screenShareBusy &&
-        screenShareSourceName == _state.screenShareSourceName;
-    if (participantsUnchanged &&
-        streamsUnchanged &&
-        watchedUnchanged &&
-        focusUnchanged &&
-        broadcastUnchanged) {
-      return;
-    }
-    _emit(
-      _state.copyWith(
-        participants: List.unmodifiable(out),
-        videoStreams: List.unmodifiable(streams),
-        watchedStreamIds: Set.unmodifiable(_subscriptions.watchedStreamIds),
-        focusedStreamId: _subscriptions.focusedStreamId,
-        clearFocusedStreamId: _subscriptions.focusedStreamId == null,
-        cameraEnabled: cameraEnabled,
-        cameraBusy: cameraBusy,
-        cameraFacing: cameraFacing,
-        screenShareEnabled: screenShareEnabled,
-        screenShareBusy: screenShareBusy,
-        screenShareSourceName: screenShareSourceName,
-        clearScreenShareSourceName: screenShareSourceName == null,
-      ),
-    );
-    if (!participantsUnchanged && !_roomChanged.isClosed) {
-      _roomChanged.add(room.id);
-    }
-  }
+  void _rebuildParticipants() => _participants.rebuild();
 
   /// サイドバー用: [room] の通話参加者。
   ///
   /// 自分が参加中のルームなら LiveKit の情報で補完した一覧、それ以外はルーム状態の
   /// メンバーシップから作った一覧（発話中などは分からない）を返す。
-  List<VoiceParticipant> roomParticipants(Room room) {
-    if (_state.isActive && _state.roomId == room.id) {
-      return _state.participants;
-    }
-    return _participantBuilder.buildRoomParticipants(
-      room: room,
-      memberships: sessions.sessionFor(room).memberships,
-      ownUserId: client.userID,
-      ownDeviceId: client.deviceID,
-      participantVolume: (key) => _audioPreferences.participantVolume(key),
-      effectiveNoiseSuppression: effectiveParticipantNoiseSuppression,
-    );
-  }
+  List<VoiceParticipant> roomParticipants(Room room) =>
+      _participants.roomParticipants(room);
 
   /// 通話が行われている（参加者が 1 人以上いる）ルームの ID。
   Set<String> get activeCallRoomIds => sessions.activeCalls.keys.toSet();
@@ -1229,158 +1080,35 @@ class VoiceController {
   // ミュート・スピーカーミュート・PTT・音量
   // ===================================================================
 
-  Future<void> setMuted(bool muted) async {
-    _selfMuted = muted;
-    if (!muted && _deafened) {
-      // Discord と同じく、スピーカーミュート中にマイクを戻したら両方解除する。
-      await setDeafened(false);
-      return;
-    }
-    _emit(_state.copyWith(selfMuted: muted));
-    await _applyTransmit();
-    await _micMeter.update();
-    _rebuildParticipants();
-  }
+  Future<void> setMuted(bool muted) => _audioControl.setMuted(muted);
 
-  Future<void> setDeafened(bool deafened) async {
-    _deafened = deafened;
-    _emit(_state.copyWith(selfMuted: _selfMuted, selfDeafened: deafened));
-    for (final r in _allLkRooms) {
-      for (final p in r.remoteParticipants.values) {
-        for (final pub in p.audioTrackPublications) {
-          final t = pub.track;
-          if (t != null) {
-            await _applyRemoteAudio(p.identity, t, source: pub.source);
-          }
-        }
-      }
-    }
-    _syncTrackSubscriptions();
-    await _publishDeafenedAttribute();
-    await _applyTransmit();
-    await _micMeter.update();
-    _rebuildParticipants();
-  }
-
-  Future<void> _publishDeafenedAttribute() async {
-    final local = _lkRoom?.localParticipant;
-    if (local == null) return;
-    try {
-      await local.setAttributes({
-        deafenedAttribute: _deafened ? 'true' : 'false',
-      });
-    } on Object {
-      // JWT に属性更新の権限が無い場合は共有できないだけ。
-    }
-  }
+  Future<void> setDeafened(bool deafened) =>
+      _audioControl.setDeafened(deafened);
 
   /// PTT キーの押下状態。入力モードが PTT のときだけ送信に影響する。
-  void setPttPressed(bool pressed) {
-    if (_pttPressed == pressed) return;
-    _pttPressed = pressed;
-    _emit(_state.copyWith(pttPressed: pressed));
-    unawaited(_applyTransmit());
-  }
+  void setPttPressed(bool pressed) => _audioControl.setPttPressed(pressed);
 
   /// 参加者ごとの再生音量（0.0〜2.0、1.0 = 100%）。マイク音声のみを対象とする。
   Future<void> setParticipantVolume(
     String userId,
     String deviceId,
     double volume,
-  ) async {
-    final v = clampParticipantVolume(volume);
-    final key = '$userId|$deviceId';
-    _audioPreferences.setParticipantVolume(key, v);
-    if (!_deafened) {
-      for (final r in _allLkRooms) {
-        for (final p in r.remoteParticipants.values) {
-          if (_keyForIdentity(p.identity) != key) continue;
-          for (final pub in p.audioTrackPublications) {
-            if (pub.source == lk.TrackSource.screenShareAudio) continue;
-            final t = pub.track;
-            if (t == null) continue;
-            try {
-              await _applyRemoteVolume(v, t.mediaStreamTrack);
-            } on Object {
-              // 非対応のプラットフォーム。
-            }
-          }
-        }
-      }
-    }
-    _rebuildParticipants();
-  }
+  ) => _audioControl.setParticipantVolume(userId, deviceId, volume);
 
   /// 指定ユーザーに対する実効ノイズ除去設定（個別設定 > 全ユーザー既定値）。
   bool effectiveParticipantNoiseSuppression(String userId) =>
-      _audioPreferences.participantNsOverride(userId) ??
-      _settings.defaultRemoteNoiseSuppression;
+      _audioControl.effectiveParticipantNoiseSuppression(userId);
 
   /// ユーザー単位のノイズ除去（RNNoise）を切り替える。マイク音声のみを対象とする。
   Future<void> setParticipantNoiseSuppression(
     String userId,
     String deviceId,
     bool enabled,
-  ) async {
-    _audioPreferences.updateParticipantNsOverride(
-      userId,
-      enabled,
-      defaultValue: _settings.defaultRemoteNoiseSuppression,
-    );
-    if (!_deafened) {
-      await _applyNoiseSuppressionToUserRooms(userId);
-    }
-    _rebuildParticipants();
-  }
+  ) => _audioControl.setParticipantNoiseSuppression(userId, deviceId, enabled);
 
   /// 保存済みのユーザー別ノイズ除去オーバーライドを復元する。
   Future<void> restoreParticipantNoiseSuppressionPreferences() =>
-      _audioPreferences.restoreParticipantNoiseSuppressionPreferences();
-
-  Future<void> _applyNoiseSuppressionToUserRooms(String userId) async {
-    final nsEnabled = effectiveParticipantNoiseSuppression(userId);
-    for (final r in _allLkRooms) {
-      for (final p in r.remoteParticipants.values) {
-        final participantKey = _keyForIdentity(p.identity);
-        if (voice_identity.userIdFromParticipantKey(participantKey) != userId) {
-          continue;
-        }
-        final v = _audioPreferences.participantVolume(participantKey);
-        for (final pub in p.audioTrackPublications) {
-          if (pub.source == lk.TrackSource.screenShareAudio) continue;
-          final t = pub.track;
-          if (t == null) continue;
-          await _applyRemoteMicAudioProcessing(
-            t.mediaStreamTrack,
-            volume: v,
-            noiseSuppression: nsEnabled,
-          );
-        }
-      }
-    }
-  }
-
-  Future<void> _applyNoiseSuppressionToAllRooms() async {
-    if (_deafened) return;
-    for (final r in _allLkRooms) {
-      for (final p in r.remoteParticipants.values) {
-        final participantKey = _keyForIdentity(p.identity);
-        final userId = voice_identity.userIdFromParticipantKey(participantKey);
-        final v = _audioPreferences.participantVolume(participantKey);
-        final nsEnabled = effectiveParticipantNoiseSuppression(userId);
-        for (final pub in p.audioTrackPublications) {
-          if (pub.source == lk.TrackSource.screenShareAudio) continue;
-          final t = pub.track;
-          if (t == null) continue;
-          await _applyRemoteMicAudioProcessing(
-            t.mediaStreamTrack,
-            volume: v,
-            noiseSuppression: nsEnabled,
-          );
-        }
-      }
-    }
-  }
+      _audioControl.restoreParticipantNoiseSuppressionPreferences();
 
   /// 参加者マイク音声トラックを購読すべきかを返す。
   @visibleForTesting
@@ -1416,165 +1144,43 @@ class VoiceController {
   /// スピーカーミュート中は音声トラックを購読せず、配信映像・配信音声は視聴中のものだけ購読する。
   void _syncTrackSubscriptions() => _subscriptions.syncAll();
 
-  /// 指定した配信の視聴（購読）を開始する（拡大表示には切り替えない）。
-  void watchStream(String streamId) {
-    if (!_state.videoStreams.any((s) => s.streamId == streamId)) return;
-    if (_subscriptions.watchedStreamIds.contains(streamId)) return;
-    _subscriptions.addLocalWatch(streamId);
-    _emit(
-      _state.copyWith(
-        watchedStreamIds: Set.unmodifiable(_subscriptions.watchedStreamIds),
-      ),
-    );
-    _subscriptions.syncAll();
-  }
+  /// 指定した配信の視聴（購読）を開始する。
+  void watchStream(String streamId) => _participants.watchStream(streamId);
 
-  /// 指定した配信の視聴（購読）を終了する。拡大表示中だった場合は解除する。
-  void unwatchStream(String streamId) {
-    final removed = _subscriptions.watchedStreamIds.contains(streamId);
-    final clearedFocus = _subscriptions.focusedStreamId == streamId;
-    if (!removed && !clearedFocus) return;
-    _subscriptions.removeLocalWatch(streamId);
-    _emit(
-      _state.copyWith(
-        watchedStreamIds: Set.unmodifiable(_subscriptions.watchedStreamIds),
-        clearFocusedStreamId: clearedFocus,
-      ),
-    );
-    _subscriptions.syncAll();
-  }
-
-  /// メインステージに拡大表示する配信を選択する（null で小画面モードへ戻す）。
-  ///
-  /// 未視聴の配信を指定した場合は自動的に視聴（購読）も開始する。
-  /// null を指定した場合は拡大表示のみ解除し、視聴（購読）は継続する。
-  void setFocusedStream(String? streamId) {
-    if (streamId != null &&
-        !_state.videoStreams.any((s) => s.streamId == streamId)) {
-      return;
-    }
-    final addedWatch =
-        streamId != null && !_subscriptions.watchedStreamIds.contains(streamId);
-    if (_subscriptions.focusedStreamId == streamId && !addedWatch) return;
-    if (addedWatch) _subscriptions.addLocalWatch(streamId);
-    _subscriptions.setFocusedId(streamId);
-    _emit(
-      _state.copyWith(
-        watchedStreamIds: addedWatch
-            ? Set.unmodifiable(_subscriptions.watchedStreamIds)
-            : null,
-        focusedStreamId: streamId,
-        clearFocusedStreamId: streamId == null,
-      ),
-    );
-    if (addedWatch) _subscriptions.syncAll();
-  }
+  /// 指定した配信の視聴（購読）を終了する。
+  void unwatchStream(String streamId) => _participants.unwatchStream(streamId);
 
   /// 配信 ID に対応する映像トラックを返す（UI の VideoTrackRenderer 用）。
-  lk.VideoTrack? videoTrackFor(String streamId) => _videoTracks[streamId];
+  lk.VideoTrack? videoTrackFor(String streamId) =>
+      _participants.videoTrackFor(streamId);
 
   /// 保存済みの配信音声設定（音量・ローカルミュート）を復元する。
   ///
   /// 既に購読中の画面共有音声があれば再適用し、参加者一覧にも反映する。
   /// 復元の完了前にユーザーが操作した設定は上書きしない。
   Future<void> restoreStreamAudioPreferences() =>
-      _audioPreferences.restoreStreamAudioPreferences();
+      _audioControl.restoreStreamAudioPreferences();
 
   /// メンバーシップ遅延到着でハッシュ化 ID が解決されたときに、
   /// 配信音声のミュート・音量・操作履歴を正規キーへ移行する。
   @visibleForTesting
-  void migrateStreamAudioKeys(Map<String, String> identityMap) {
-    final migrated = _audioPreferences.migrateStreamAudioKeys(identityMap);
-    if (migrated.isNotEmpty) {
-      for (final streamId in migrated) {
-        unawaited(_applyStreamAudioToRooms(streamId));
-      }
-      _syncTrackSubscriptions();
-    }
-  }
+  void migrateStreamAudioKeys(Map<String, String> identityMap) =>
+      _audioControl.migrateStreamAudioKeys(identityMap);
 
   /// 配信（画面共有）の独立音声トラックのみをローカルミュート／解除する。
   ///
   /// 配信者のマイク音声（`TrackSource.microphone`）には影響しない。
-  Future<void> setStreamAudioMuted(String streamId, bool muted) async {
-    _audioPreferences.setStreamAudioMuted(streamId, muted);
-    await _applyStreamAudioToRooms(streamId);
-    _syncTrackSubscriptions();
-    _rebuildParticipants();
-  }
+  Future<void> setStreamAudioMuted(String streamId, bool muted) =>
+      _audioControl.setStreamAudioMuted(streamId, muted);
 
   /// 配信（画面共有）の独立音声トラックの再生音量（0.0〜2.0、1.0 = 100%）を設定する。
   ///
   /// 配信者のマイク音声（`TrackSource.microphone`）には影響しない。
-  Future<void> setStreamAudioVolume(String streamId, double volume) async {
-    _audioPreferences.setStreamAudioVolume(
-      streamId,
-      clampParticipantVolume(volume),
-    );
-    await _applyStreamAudioToRooms(streamId);
-    _rebuildParticipants();
-  }
-
-  Future<void> _applyStreamAudioToRooms(String streamId) async {
-    final suffix = '|${VoiceVideoSource.screenShare.name}';
-    if (!streamId.endsWith(suffix)) return;
-    final participantKey = streamId.substring(
-      0,
-      streamId.length - suffix.length,
-    );
-    for (final r in _allLkRooms) {
-      for (final p in r.remoteParticipants.values) {
-        if (_keyForIdentity(p.identity) != participantKey) continue;
-        for (final pub in p.audioTrackPublications) {
-          if (pub.source != lk.TrackSource.screenShareAudio) continue;
-          final t = pub.track;
-          if (t != null) {
-            await _applyRemoteAudio(p.identity, t, source: pub.source);
-          }
-        }
-      }
-    }
-  }
-
-  bool _gateOpen() => _settings.inputMode == VoiceInputMode.vad
-      ? _micMeter.vadGateOpen
-      : _pttPressed;
+  Future<void> setStreamAudioVolume(String streamId, double volume) =>
+      _audioControl.setStreamAudioVolume(streamId, volume);
 
   /// ミュート・VAD・PTT を送信トラックに反映する。
-  Future<void> _applyTransmit() async {
-    final effectiveMuted = _selfMuted || _deafened;
-    final gateOpen = _gateOpen();
-    final track = _micTrack;
-    if (track != null) {
-      try {
-        if (effectiveMuted) {
-          if (!track.muted) await track.mute();
-        } else {
-          if (track.muted) {
-            await track.unmute();
-            if (_state.e2ee) await _applyOwnKeyIndex();
-          }
-          track.mediaStreamTrack.enabled = gateOpen;
-        }
-      } on Object catch (e) {
-        // トラックが破棄された直後など。
-        log('voice').fine('送信トラックの更新をスキップ: $e');
-      }
-    }
-    final transmitting =
-        track != null &&
-        _state.status != VoiceConnectionStatus.disconnected &&
-        !effectiveMuted &&
-        gateOpen;
-    if (transmitting != _state.transmitting) {
-      log('voice').fine(
-        '送信状態変更: transmitting=$transmitting mode=${_settings.inputMode.name} '
-        'gateOpen=$gateOpen muted=$effectiveMuted',
-      );
-      _emit(_state.copyWith(transmitting: transmitting));
-      _rebuildParticipants();
-    }
-  }
+  Future<void> _applyTransmit() => _audioControl.applyTransmit();
 
   // ===================================================================
   // ローカルカメラ配信
@@ -1603,6 +1209,40 @@ class VoiceController {
   @visibleForTesting
   void debugSetConnectionStatusForCameraTest(VoiceConnectionStatus status) =>
       _emit(_state.copyWith(status: status));
+
+  /// テスト用: 参加者一覧・映像配信一覧を再構築する。
+  @visibleForTesting
+  void debugRebuildParticipantsForTest() => _rebuildParticipants();
+
+  /// テスト用: LiveKit イベントを直接処理する（再接続イベント等の検証用）。
+  @visibleForTesting
+  void debugHandleLivekitEventForTest(lk.RoomEvent event) =>
+      _onLivekitEvent(_generation, event);
+
+  /// テスト用: メンバーシップ解決の検証用にセッションを差し込む。
+  @visibleForTesting
+  void debugSetSessionForTest(MatrixRtcSession session) => _session = session;
+
+  /// テスト用: 接続成功相当として効果音の通話中状態と自動視聴ベースラインを有効にする。
+  @visibleForTesting
+  void debugActivateSoundEffectsForTest() {
+    _subscriptions.seedStreamBaseline(
+      _state.videoStreams.map((s) => s.streamId),
+    );
+    _soundEffects.onConnected(
+      streamIds: _state.videoStreams.map((s) => s.streamId),
+      participantKeys: _state.participants.map((p) => p.key),
+      localParticipantKey: _ownParticipantKey,
+    );
+  }
+
+  /// テスト用: 現在の配信一覧を自動視聴のベースライン（参加前からの配信）として登録する。
+  @visibleForTesting
+  void debugSeedStreamBaselineForTest() {
+    _subscriptions.seedStreamBaseline(
+      _state.videoStreams.map((s) => s.streamId),
+    );
+  }
 
   /// カメラ配信を開始（true）／停止（false）する。
   ///
@@ -1708,194 +1348,38 @@ class VoiceController {
   // 設定
   // ===================================================================
 
-  MvAudioCaptureOptions _captureOptions() =>
-      buildAudioCaptureOptions(_settings);
-
-  bool _updatingSettings = false;
-  AudioSettings? _pendingSettings;
-
   /// 設定を反映する（保存は呼び出し側で AudioSettingsStore を使う）。
   ///
   /// 連続呼び出し（スライダーのドラッグ等）による `restartTrack` やメーター再起動の
   /// 並行競合を防ぐため、実行中は最新の設定を保留して直列に適用する。
-  Future<void> updateSettings(AudioSettings next) async {
-    _pendingSettings = next;
-    if (_updatingSettings) return;
-    _updatingSettings = true;
-    try {
-      while (_pendingSettings != null) {
-        final target = _pendingSettings!;
-        _pendingSettings = null;
-        await _applySettings(target);
-      }
-    } finally {
-      _updatingSettings = false;
-    }
-  }
-
-  Future<void> _applySettings(AudioSettings next) async {
-    final prev = _settings;
-    final prevOpts = buildAudioCaptureOptions(prev);
-    final nextOpts = buildAudioCaptureOptions(next);
-    _settings = next;
-    _micMeter.vadThresholdDb = next.vadThresholdDb;
-    final gainChanged = prev.inputGainDb != next.inputGainDb;
-    final capturerModeSwitched =
-        rnnoiseDisablesAec &&
-        (prevOpts.usesCustomCapturer != nextOpts.usesCustomCapturer);
-    final captureChanged =
-        prev.inputDeviceId != next.inputDeviceId ||
-        prev.noiseSuppressionMode != next.noiseSuppressionMode ||
-        prev.echoCancellation != next.echoCancellation ||
-        prev.autoGainControl != next.autoGainControl ||
-        capturerModeSwitched;
-    if (captureChanged) {
-      final lkRoom = _lkRoom;
-      final inputId = next.inputDeviceId;
-      if (lkRoom != null && inputId != null) {
-        final dev = await _findDevice(inputId, input: true);
-        if (dev != null) await lkRoom.setAudioInputDevice(dev);
-      }
-      final track = _micTrack;
-      if (track != null && !track.muted) {
-        try {
-          await track.restartTrack(nextOpts);
-          if (identical(_micTrack, track)) {
-            // 新トラックは enabled=true で開始されるため、ゲート状態を即時反映して音漏れを防ぐ。
-            track.mediaStreamTrack.enabled =
-                !(_selfMuted || _deafened) && _gateOpen();
-            if (_state.e2ee) await _applyOwnKeyIndex();
-          }
-        } on Object catch (e) {
-          // 失敗したら次のミュート解除で新しい設定が使われる。
-          log('voice').warning('マイクトラックの再起動に失敗しました', e);
-        }
-      } else if (track != null) {
-        track.currentOptions = nextOpts;
-      }
-      await _micMeter.restart();
-    } else if (gainChanged &&
-        (nextOpts.usesCustomCapturer ||
-            (rnnoiseSupported && !rnnoiseDisablesAec))) {
-      // ミュート解除時の restartTrack で旧ゲインへ巻き戻らないよう currentOptions も同期する。
-      _micTrack?.currentOptions = nextOpts;
-      // カスタムキャプチャまたは Android の Capture Post-Processing 稼働中なら
-      // トラック再起動なしでリアルタイムにゲインを反映。
-      await rtc.Helper.setMicInputGain(nextOpts.inputGainDb);
-    }
-    if (prev.outputDeviceId != next.outputDeviceId) {
-      final outId = next.outputDeviceId;
-      final dev = outId == null ? null : await _findDevice(outId, input: false);
-      if (dev != null) {
-        final rooms = _allLkRooms.toList();
-        if (rooms.isNotEmpty) {
-          for (final r in rooms) {
-            await r.setAudioOutputDevice(dev);
-          }
-        } else {
-          await lk.Hardware.instance.selectAudioOutput(dev);
-        }
-      }
-    }
-    if (prev.inputMode != next.inputMode) {
-      _micMeter.resetGate();
-      _emit(_state.copyWith(inputMode: next.inputMode));
-    }
-    if (prev.defaultRemoteNoiseSuppression !=
-        next.defaultRemoteNoiseSuppression) {
-      await _applyNoiseSuppressionToAllRooms();
-      _rebuildParticipants();
-    }
-    await _applyTransmit();
-    await _micMeter.update();
-  }
-
-  bool _updatingBroadcastSettings = false;
-  BroadcastSettings? _pendingBroadcastSettings;
+  Future<void> updateSettings(AudioSettings next) =>
+      _settingsController.updateSettings(next);
 
   /// 配信設定を反映する（保存は呼び出し側で BroadcastSettingsStore を使う）。
   ///
   /// 連続呼び出しを直列化し、実行中は最新の設定を保留する。
-  Future<void> updateBroadcastSettings(BroadcastSettings next) async {
-    _pendingBroadcastSettings = next;
-    if (_updatingBroadcastSettings) return;
-    _updatingBroadcastSettings = true;
-    try {
-      while (_pendingBroadcastSettings != null) {
-        final target = _pendingBroadcastSettings!;
-        _pendingBroadcastSettings = null;
-        await _applyBroadcastSettings(target);
-      }
-    } finally {
-      _updatingBroadcastSettings = false;
-    }
-  }
+  Future<void> updateBroadcastSettings(BroadcastSettings next) =>
+      _settingsController.updateBroadcastSettings(next);
 
-  Future<void> _applyBroadcastSettings(BroadcastSettings next) async {
-    final prev = _broadcastSettings;
-    _broadcastSettings = next;
-    // 配信中・開始処理中のカメラが無効化されたら、勝手に別の向きへ切り替えず停止する。
-    final activeCameraFacing = _camera.activeOrStartingFacing;
-    if (activeCameraFacing != null &&
-        !next.isCameraFacingEnabled(activeCameraFacing)) {
-      // 配信設定の反映（および呼び出し元）をカメラ停止待ちで遅らせない。
-      // 停止要求は同期的に立ち、実際の解放はカメラ操作の直列キューで進む。
-      unawaited(
-        setCameraEnabled(false).catchError((Object e, StackTrace s) {
-          log('voice').warning('カメラの自動停止に失敗しました', e, s);
-        }),
-      );
-    }
-    // 画面共有中にフレームレート・ビットレートが変わったら、次回の開始を待たずに
-    // 送信エンコーディングへ即時反映する。ただしネイティブのキャプチャ FPS は
-    // 開始時に固定されるため、フレームレートは開始時の値以下への引き下げのみ効く。
-    // 解像度・システム音声の有無・カーソル表示・FPS の引き上げは次回開始時に反映される。
-    if (_screenShare.isSharing &&
-        (prev.screenShareFps != next.screenShareFps ||
-            prev.screenShareBitrateKbps != next.screenShareBitrateKbps)) {
-      await _screenShare.applyEncoding(next);
-    }
-  }
-
-  Future<lk.MediaDevice?> _findDevice(String id, {required bool input}) async {
-    if (!audioBackendAvailable) return null;
-    final list = input
-        ? await lk.Hardware.instance.audioInputs()
-        : await lk.Hardware.instance.audioOutputs();
-    for (final d in list) {
-      if (d.deviceId == id) return d;
-    }
-    return null;
-  }
+  Future<lk.MediaDevice?> _findDevice(String id, {required bool input}) =>
+      _settingsController.findDevice(id, input: input);
 
   /// 入出力デバイスの一覧。
-  Future<List<VoiceAudioDevice>> listAudioDevices() async {
-    if (!audioBackendAvailable) return const [];
-    final all = await lk.Hardware.instance.enumerateDevices();
-    return [
-      for (final d in all)
-        if (d.kind == 'audioinput' || d.kind == 'audiooutput')
-          VoiceAudioDevice(
-            id: d.deviceId,
-            label: d.label,
-            isInput: d.kind == 'audioinput',
-          ),
-    ];
-  }
+  Future<List<VoiceAudioDevice>> listAudioDevices() =>
+      _settingsController.listAudioDevices();
 
   /// デバイスの抜き差し。
-  Stream<void> get audioDevicesChanged => audioBackendAvailable
-      ? lk.Hardware.instance.onDeviceChange.stream.map((_) {})
-      : const Stream<void>.empty();
+  Stream<void> get audioDevicesChanged =>
+      _settingsController.audioDevicesChanged;
 
   // ===================================================================
   // 入力レベル（マイクテスト・VAD）
   // ===================================================================
 
   /// 設定画面のマイクテストを始める（通話していなくても使える）。
-  Future<void> startMicTest() => _micMeter.startMicTest();
+  Future<void> startMicTest() => _settingsController.startMicTest();
 
-  Future<void> stopMicTest() => _micMeter.stopMicTest();
+  Future<void> stopMicTest() => _settingsController.stopMicTest();
 
   Future<void> dispose() async {
     _generation++;
@@ -1908,6 +1392,7 @@ class VoiceController {
     // _teardown の update() はマイクテスト中のまま実行し、そのあとでメーターを
     // 止める（元実装と同じ順序）。
     await _micMeter.dispose();
+    await _soundEffects.dispose();
     if (_ownsSessions) await sessions.dispose();
     await _stateController.close();
     await _roomChanged.close();

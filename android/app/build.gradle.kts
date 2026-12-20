@@ -47,7 +47,7 @@ if (releaseSigningValues.any { it.second != null }) {
 }
 
 android {
-    namespace = "dev.ast.matrixvoice"
+    namespace = "com.tomadoi.app.sardry"
     // flutter_local_notifications / androidx.core が API 37 以上を要求する
     compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
@@ -60,11 +60,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.ast.matrixvoice"
+        applicationId = "com.tomadoi.app.sardry"
+        // マニフェストの android:label をチャンネルごとに切り替える。
+        manifestPlaceholders["appLabel"] = "Sardry"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        // livekit_client / flutter_webrtc の要件
-        minSdk = maxOf(flutter.minSdkVersion, 24)
+        // Android 11 (API 30) 以上を必須とする
+        minSdk = maxOf(flutter.minSdkVersion, 30)
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -72,6 +74,28 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    flavorDimensions += "channel"
+    productFlavors {
+        // 配布用（リリース）ビルド。ID は com.tomadoi.app.sardry。
+        create("prod") {
+            dimension = "channel"
+            manifestPlaceholders["appLabel"] = "Sardry"
+        }
+        // Nightly ビルド。ID は com.tomadoi.app.sardry.nightly。
+        create("nightly") {
+            dimension = "channel"
+            applicationIdSuffix = ".nightly"
+            manifestPlaceholders["appLabel"] = "Sardry Nightly"
+        }
+        // PR ビルド（デバッグチャンネルのリリースビルド）。ID は com.tomadoi.app.sardry.debug。
+        // buildType の debug と名前が衝突するため、フレーバー名は pr にする。
+        create("pr") {
+            dimension = "channel"
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Sardry Debug"
+        }
     }
 
     signingConfigs {
@@ -87,16 +111,26 @@ android {
     }
 
     buildTypes {
+        debug {
+            // デバッグビルド。ID は com.tomadoi.app.sardry.debug（prod フレーバー時）。
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Sardry Debug"
+        }
         release {
-            val releaseSigningConfig = signingConfigs.findByName("release")
-            if (releaseSigningConfig != null) {
-                signingConfig = releaseSigningConfig
-            } else {
-                // リリース鍵が無いローカル／フォークビルドはデバッグ鍵で署名する。
-                logger.warn(
-                    "リリース署名鍵が未設定のため、デバッグ鍵で署名します（ローカル／フォークビルド向け）。"
-                )
+            // PR ビルド（SARDRY_CHANNEL=debug）はリリース鍵が設定されていても常にデバッグ鍵で署名する。
+            if (System.getenv("SARDRY_CHANNEL")?.lowercase() == "debug") {
                 signingConfig = signingConfigs.getByName("debug")
+            } else {
+                val releaseSigningConfig = signingConfigs.findByName("release")
+                if (releaseSigningConfig != null) {
+                    signingConfig = releaseSigningConfig
+                } else {
+                    // リリース鍵が無いローカル／フォークビルドはデバッグ鍵で署名する。
+                    logger.warn(
+                        "リリース署名鍵が未設定のため、デバッグ鍵で署名します（ローカル／フォークビルド向け）。"
+                    )
+                    signingConfig = signingConfigs.getByName("debug")
+                }
             }
         }
     }

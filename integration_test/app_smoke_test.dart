@@ -6,10 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix_voice/app/app.dart';
-import 'package:matrix_voice/app/navigation.dart';
-import 'package:matrix_voice/core/client_manager.dart';
-import 'package:matrix_voice/features/e2ee/bootstrap_wizard.dart';
+import 'package:sardry/app/app.dart';
+import 'package:sardry/app/navigation.dart';
+import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/e2ee/bootstrap_wizard.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 
@@ -58,10 +58,7 @@ void main() {
 
     await t.binding.setSurfaceSize(const Size(1600, 1000));
     await t.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const MatrixVoiceApp(),
-      ),
+      UncontrolledProviderScope(container: container, child: const SardryApp()),
     );
 
     // サイドバー: カテゴリ・チャンネル・未参加でも見えるボイス参加者

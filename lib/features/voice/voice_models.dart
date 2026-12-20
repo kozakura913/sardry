@@ -5,9 +5,11 @@
 
 import 'dart:typed_data';
 
-import 'package:meta/meta.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+
+part 'voice_models.freezed.dart';
 
 /// 参加者ごとの再生音量の最小値（0% = 無音）。
 const double kMinParticipantVolume = 0.0;
@@ -86,8 +88,8 @@ double clampMicInputGainDb(double db) => db.isNaN
 ///
 /// ルーム状態の通話メンバーシップ（未参加でも分かる情報）と、
 /// LiveKit の参加者情報（自分も接続しているときだけ分かる情報）を合わせたもの。
-@immutable
-class VoiceParticipant {
+@freezed
+class VoiceParticipant with _$VoiceParticipant {
   const VoiceParticipant({
     required this.userId,
     required this.deviceId,
@@ -125,60 +127,6 @@ class VoiceParticipant {
   /// 同じ人の同じデバイスを指すかどうかの判定に使うキー。
   String get key => '$userId|$deviceId';
 
-  VoiceParticipant copyWith({
-    String? displayName,
-    Uri? avatarUrl,
-    bool? isLocal,
-    bool? isSpeaking,
-    bool? isMuted,
-    bool? isDeafened,
-    VoiceQuality? quality,
-    double? volume,
-    bool? noiseSuppression,
-  }) => VoiceParticipant(
-    userId: userId,
-    deviceId: deviceId,
-    displayName: displayName ?? this.displayName,
-    avatarUrl: avatarUrl ?? this.avatarUrl,
-    isLocal: isLocal ?? this.isLocal,
-    isSpeaking: isSpeaking ?? this.isSpeaking,
-    isMuted: isMuted ?? this.isMuted,
-    isDeafened: isDeafened ?? this.isDeafened,
-    quality: quality ?? this.quality,
-    volume: volume ?? this.volume,
-    noiseSuppression: noiseSuppression ?? this.noiseSuppression,
-  );
-
-  @override
-  bool operator ==(Object other) =>
-      other is VoiceParticipant &&
-      other.userId == userId &&
-      other.deviceId == deviceId &&
-      other.displayName == displayName &&
-      other.avatarUrl == avatarUrl &&
-      other.isLocal == isLocal &&
-      other.isSpeaking == isSpeaking &&
-      other.isMuted == isMuted &&
-      other.isDeafened == isDeafened &&
-      other.quality == quality &&
-      other.volume == volume &&
-      other.noiseSuppression == noiseSuppression;
-
-  @override
-  int get hashCode => Object.hash(
-    userId,
-    deviceId,
-    displayName,
-    avatarUrl,
-    isLocal,
-    isSpeaking,
-    isMuted,
-    isDeafened,
-    quality,
-    volume,
-    noiseSuppression,
-  );
-
   @override
   String toString() =>
       'VoiceParticipant($userId/$deviceId'
@@ -204,8 +152,8 @@ enum VoiceCameraFacing {
 }
 
 /// 通話中に受信している映像配信 1 本（画面共有またはカメラ）。
-@immutable
-class VoiceVideoStream {
+@freezed
+class VoiceVideoStream with _$VoiceVideoStream {
   const VoiceVideoStream({
     required this.streamId,
     required this.userId,
@@ -257,62 +205,6 @@ class VoiceVideoStream {
     VoiceVideoSource.camera => l10n.voiceSourceCamera,
   };
 
-  VoiceVideoStream copyWith({
-    String? displayName,
-    Uri? avatarUrl,
-    String? trackId,
-    bool? hasAudio,
-    bool? isAudioMuted,
-    double? audioVolume,
-    bool? isLocal,
-    VoiceCameraFacing? cameraFacing,
-  }) => VoiceVideoStream(
-    streamId: streamId,
-    userId: userId,
-    deviceId: deviceId,
-    displayName: displayName ?? this.displayName,
-    avatarUrl: avatarUrl ?? this.avatarUrl,
-    source: source,
-    trackId: trackId ?? this.trackId,
-    hasAudio: hasAudio ?? this.hasAudio,
-    isAudioMuted: isAudioMuted ?? this.isAudioMuted,
-    audioVolume: audioVolume ?? this.audioVolume,
-    isLocal: isLocal ?? this.isLocal,
-    cameraFacing: cameraFacing ?? this.cameraFacing,
-  );
-
-  @override
-  bool operator ==(Object other) =>
-      other is VoiceVideoStream &&
-      other.streamId == streamId &&
-      other.userId == userId &&
-      other.deviceId == deviceId &&
-      other.displayName == displayName &&
-      other.avatarUrl == avatarUrl &&
-      other.source == source &&
-      other.trackId == trackId &&
-      other.hasAudio == hasAudio &&
-      other.isAudioMuted == isAudioMuted &&
-      other.audioVolume == audioVolume &&
-      other.isLocal == isLocal &&
-      other.cameraFacing == cameraFacing;
-
-  @override
-  int get hashCode => Object.hash(
-    streamId,
-    userId,
-    deviceId,
-    displayName,
-    avatarUrl,
-    source,
-    trackId,
-    hasAudio,
-    isAudioMuted,
-    audioVolume,
-    isLocal,
-    cameraFacing,
-  );
-
   @override
   String toString() =>
       'VoiceVideoStream($streamId hasAudio=$hasAudio muted=$isAudioMuted'
@@ -323,8 +215,8 @@ class VoiceVideoStream {
 ///
 /// `flutter_webrtc` の `DesktopCapturerSource` を UI 側へ漏らさないための不変モデル。
 /// UI はこの型だけを見てソース選択ピッカーを描画する。
-@immutable
-class VoiceScreenShareSource {
+@freezed
+class VoiceScreenShareSource with _$VoiceScreenShareSource {
   const VoiceScreenShareSource({
     required this.id,
     required this.name,
@@ -365,15 +257,14 @@ class VoiceScreenShareSource {
 }
 
 /// 自分の通話の状態。VoiceController が流す。
-@immutable
-class VoiceCallState {
+@Freezed(makeCollectionsUnmodifiable: false)
+class VoiceCallState with _$VoiceCallState {
   const VoiceCallState({
     this.roomId,
     this.status = VoiceConnectionStatus.disconnected,
     this.participants = const [],
     this.videoStreams = const [],
     this.watchedStreamIds = const {},
-    this.focusedStreamId,
     this.selfMuted = false,
     this.selfDeafened = false,
     this.inputMode = VoiceInputMode.vad,
@@ -402,9 +293,6 @@ class VoiceCallState {
 
   /// 視聴（購読）中の配信 ID の集合。複数同時に視聴できる。
   final Set<String> watchedStreamIds;
-
-  /// メインステージに拡大表示している配信 ID。未選択なら null。
-  final String? focusedStreamId;
 
   /// マイクミュート（ユーザー操作によるもの）。
   final bool selfMuted;
@@ -455,56 +343,4 @@ class VoiceCallState {
       status == VoiceConnectionStatus.connecting ||
       status == VoiceConnectionStatus.connected ||
       status == VoiceConnectionStatus.reconnecting;
-
-  VoiceCallState copyWith({
-    String? roomId,
-    bool clearRoomId = false,
-    VoiceConnectionStatus? status,
-    List<VoiceParticipant>? participants,
-    List<VoiceVideoStream>? videoStreams,
-    Set<String>? watchedStreamIds,
-    String? focusedStreamId,
-    bool clearFocusedStreamId = false,
-    bool? selfMuted,
-    bool? selfDeafened,
-    VoiceInputMode? inputMode,
-    bool? pttPressed,
-    bool? transmitting,
-    bool? e2ee,
-    bool? cameraEnabled,
-    bool? cameraBusy,
-    VoiceCameraFacing? cameraFacing,
-    bool? screenShareEnabled,
-    bool? screenShareBusy,
-    String? screenShareSourceName,
-    bool clearScreenShareSourceName = false,
-    int? latencyMs,
-    String? error,
-    bool clearError = false,
-  }) => VoiceCallState(
-    roomId: clearRoomId ? null : (roomId ?? this.roomId),
-    status: status ?? this.status,
-    participants: participants ?? this.participants,
-    videoStreams: videoStreams ?? this.videoStreams,
-    watchedStreamIds: watchedStreamIds ?? this.watchedStreamIds,
-    focusedStreamId: clearFocusedStreamId
-        ? null
-        : (focusedStreamId ?? this.focusedStreamId),
-    selfMuted: selfMuted ?? this.selfMuted,
-    selfDeafened: selfDeafened ?? this.selfDeafened,
-    inputMode: inputMode ?? this.inputMode,
-    pttPressed: pttPressed ?? this.pttPressed,
-    transmitting: transmitting ?? this.transmitting,
-    e2ee: e2ee ?? this.e2ee,
-    cameraEnabled: cameraEnabled ?? this.cameraEnabled,
-    cameraBusy: cameraBusy ?? this.cameraBusy,
-    cameraFacing: cameraFacing ?? this.cameraFacing,
-    screenShareEnabled: screenShareEnabled ?? this.screenShareEnabled,
-    screenShareBusy: screenShareBusy ?? this.screenShareBusy,
-    screenShareSourceName: clearScreenShareSourceName
-        ? null
-        : (screenShareSourceName ?? this.screenShareSourceName),
-    latencyMs: latencyMs ?? this.latencyMs,
-    error: clearError ? null : (error ?? this.error),
-  );
 }

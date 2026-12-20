@@ -1,4 +1,4 @@
-package dev.ast.matrixvoice
+package com.tomadoi.app.sardry
 
 import android.os.Handler
 import android.os.Looper
@@ -14,7 +14,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.ast.matrixvoice/audio")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.tomadoi.app.sardry/audio")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "setKeepRecording" -> {
@@ -56,7 +56,7 @@ class MainActivity : FlutterActivity() {
                 true
             }
         } catch (e: Exception) {
-            Log.w("MatrixVoice", "setKeepRecording($enabled) failed", e)
+            Log.w("Sardry", "setKeepRecording($enabled) failed", e)
             false
         }
     }

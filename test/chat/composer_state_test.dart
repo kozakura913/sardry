@@ -5,12 +5,13 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/core/client_manager.dart';
-import 'package:matrix_voice/features/chat/composer_state.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/features/voice/voice_providers.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/chat/composer_state.dart';
+import 'package:sardry/features/chat/composer_ui_state.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/features/voice/voice_providers.dart';
 
 class _MockEvent extends Mock implements Event {}
 
@@ -81,6 +82,46 @@ void main() {
       await _pump();
 
       expect(container.read(composerTargetProvider(key).exists), isFalse);
+    });
+
+    test('同じ Event を再指定しても通知される', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final ev = _MockEvent();
+      final sub = container.listen(composerTargetProvider(key), (_, _) {});
+      addTearDown(sub.close);
+      container.read(composerTargetProvider(key).notifier).reply(ev);
+
+      var notified = 0;
+      final sub2 = container.listen(
+        composerTargetProvider(key),
+        (_, _) => notified++,
+      );
+      addTearDown(sub2.close);
+      container.read(composerTargetProvider(key).notifier).reply(ev);
+
+      expect(notified, 1);
+    });
+  });
+
+  group('composerUiProvider', () {
+    test('同じ候補リストでも通知される', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final sub = container.listen(composerUiProvider(key), (_, _) {});
+      addTearDown(sub.close);
+
+      var notified = 0;
+      final sub2 = container.listen(
+        composerUiProvider(key),
+        (_, _) => notified++,
+      );
+      addTearDown(sub2.close);
+      container
+          .read(composerUiProvider(key).notifier)
+          .setMentionCandidates(const []);
+
+      expect(notified, 1);
     });
   });
 

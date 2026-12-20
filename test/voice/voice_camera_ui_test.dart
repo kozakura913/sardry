@@ -6,20 +6,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/app/theme.dart';
-import 'package:matrix_voice/app/widgets/mv_card.dart';
-import 'package:matrix_voice/core/client_manager.dart';
-import 'package:matrix_voice/features/voice/audio_settings.dart';
-import 'package:matrix_voice/features/voice/broadcast_settings.dart';
-import 'package:matrix_voice/features/voice/ui/camera_settings_page.dart';
-import 'package:matrix_voice/features/voice/ui/video_stream_tile.dart';
-import 'package:matrix_voice/features/voice/ui/voice_channel_view.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
-import 'package:matrix_voice/features/voice/voice_error_format.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/features/voice/voice_providers.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/app/responsive.dart';
+import 'package:sardry/app/theme.dart';
+import 'package:sardry/app/widgets/mv_card.dart';
+import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/voice/audio_settings.dart';
+import 'package:sardry/features/voice/broadcast_settings.dart';
+import 'package:sardry/features/voice/ui/camera_settings_page.dart';
+import 'package:sardry/features/voice/ui/stream_stage_tile.dart';
+import 'package:sardry/features/voice/ui/video_stream_tile.dart';
+import 'package:sardry/features/voice/ui/voice_channel_view.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
+import 'package:sardry/features/voice/voice_error_format.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/features/voice/voice_providers.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockClient extends Mock implements Client {}
@@ -98,7 +100,6 @@ void main() {
     when(() => controller.setCameraEnabled(any())).thenAnswer((_) async {});
     when(() => controller.switchCamera()).thenAnswer((_) async {});
     when(() => controller.videoTrackFor(any())).thenReturn(null);
-    when(() => controller.setFocusedStream(any())).thenAnswer((_) {});
     when(() => controller.watchStream(any())).thenAnswer((_) {});
     when(() => controller.unwatchStream(any())).thenAnswer((_) {});
     when(() => controller.leave()).thenAnswer((_) async {});
@@ -142,6 +143,7 @@ void main() {
     WidgetTester tester,
     Widget page, {
     BroadcastSettings broadcastSettings = const BroadcastSettings(),
+    bool isMobile = true,
   }) async {
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1.0;
@@ -158,6 +160,7 @@ void main() {
           () => _FixedBroadcastSettingsNotifier(broadcastSettings),
         ),
         voiceCameraUiSupportedProvider.overrideWithValue(true),
+        isMobilePlatformProvider.overrideWithValue(isMobile),
         // このファイルはカメラ UI のテストなので、ホスト OS によって
         // 画面共有ボタンが増えないよう明示的に無効にする。
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
@@ -183,10 +186,12 @@ void main() {
   Future<ProviderContainer> pumpCameraSettings(
     WidgetTester tester, {
     required BroadcastSettings initial,
+    bool isMobile = true,
   }) => pumpSettingsPage(
     tester,
     const CameraSettingsPage(),
     broadcastSettings: initial,
+    isMobile: isMobile,
   );
 
   Future<ProviderContainer> pumpCall(
@@ -221,6 +226,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
+    when(() => controller.state).thenReturn(callState);
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -361,10 +367,175 @@ void main() {
         isFalse,
       );
     });
+
+    testWidgets('Wi-Fi / モバイル回線タブを切り替えて各回線の画質を独立して変更できる', (tester) async {
+      final container = await pumpCameraSettings(
+        tester,
+        initial: const BroadcastSettings(),
+      );
+
+      // 初期状態は Wi-Fi タブ。
+      expect(find.text(l10n.voiceCameraWifiHint), findsOneWidget);
+      expect(find.text(l10n.voiceCameraBitrateValue(3000)), findsOneWidget);
+
+      // Wi-Fi の解像度を 1080p に変更する。
+      final p1080 = find.byKey(const Key('cameraSettings.resolution.p1080'));
+      await tester.scrollUntilVisible(
+        p1080,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(p1080);
+      await tester.pumpAndSettle();
+
+      var current = container.read(broadcastSettingsProvider).value!;
+      expect(current.cameraWifiQuality.resolution, CameraResolution.p1080);
+      expect(current.cameraMobileQuality.resolution, CameraResolution.p720);
+
+      // モバイル回線タブへ切り替える。
+      final mobileTab = find.byKey(
+        const Key('cameraSettings.networkTab.mobile'),
+      );
+      await tester.tap(mobileTab);
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.voiceCameraMobileHint), findsOneWidget);
+      expect(find.text(l10n.voiceCameraBitrateValue(1200)), findsOneWidget);
+
+      // モバイル回線の解像度を 480p に変更する。
+      final p480 = find.byKey(const Key('cameraSettings.resolution.p480'));
+      await tester.tap(p480);
+      await tester.pumpAndSettle();
+
+      current = container.read(broadcastSettingsProvider).value!;
+      expect(current.cameraMobileQuality.resolution, CameraResolution.p480);
+      expect(current.cameraWifiQuality.resolution, CameraResolution.p1080);
+    });
+
+    testWidgets('狭幅画面でも回線タブごとのビットレートスライダーの下限と操作が機能する', (tester) async {
+      final container = await pumpCameraSettings(
+        tester,
+        initial: const BroadcastSettings(),
+      );
+      tester.view.physicalSize = const Size(360, 800);
+      await tester.pumpAndSettle();
+
+      // Wi-Fi タブのビットレートスライダーは下限 500 kbps、上限 10000 kbps。
+      final bitrateFinder = find.byKey(
+        const Key('cameraSettings.bitrateSlider'),
+      );
+      await tester.scrollUntilVisible(
+        bitrateFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final wifiSlider = tester.widget<Slider>(bitrateFinder);
+      expect(wifiSlider.min, kMinCameraBitrateKbps.toDouble());
+      expect(wifiSlider.min, 500);
+      expect(wifiSlider.max, kMaxCameraBitrateKbps.toDouble());
+      expect(wifiSlider.max, 10000);
+      wifiSlider.onChangeEnd?.call(5000);
+      await tester.pumpAndSettle();
+
+      var current = container.read(broadcastSettingsProvider).value!;
+      expect(current.cameraWifiQuality.bitrateKbps, 5000);
+      expect(
+        current.cameraMobileQuality.bitrateKbps,
+        kDefaultCameraMobileBitrateKbps,
+      );
+
+      // モバイル回線タブでも下限 500 kbps / 上限 10000 kbps で、独立して更新できる。
+      final mobileTab = find.byKey(
+        const Key('cameraSettings.networkTab.mobile'),
+      );
+      await tester.scrollUntilVisible(
+        mobileTab,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(mobileTab);
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        bitrateFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final mobileSlider = tester.widget<Slider>(bitrateFinder);
+      expect(mobileSlider.min, kMinCameraBitrateKbps.toDouble());
+      expect(mobileSlider.min, 500);
+      expect(mobileSlider.max, kMaxCameraBitrateKbps.toDouble());
+      expect(mobileSlider.max, 10000);
+      // 下限未満（400 kbps）を設定しようとしても 500 kbps にクランプされる。
+      mobileSlider.onChangeEnd?.call(400);
+      await tester.pumpAndSettle();
+
+      current = container.read(broadcastSettingsProvider).value!;
+      expect(current.cameraMobileQuality.bitrateKbps, kMinCameraBitrateKbps);
+      expect(current.cameraMobileQuality.bitrateKbps, 500);
+      expect(current.cameraWifiQuality.bitrateKbps, 5000);
+    });
+
+    testWidgets('モバイル以外では回線タブを出さず Wi-Fi 側の画質のみ変更できる', (tester) async {
+      final container = await pumpCameraSettings(
+        tester,
+        initial: const BroadcastSettings(),
+        isMobile: false,
+      );
+
+      // 回線タブは表示せず、Wi-Fi 側の見出しだけを表示する。
+      expect(
+        find.byKey(const Key('cameraSettings.networkTab.wifi')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('cameraSettings.networkTab.mobile')),
+        findsNothing,
+      );
+      expect(find.text(l10n.voiceCameraNetworkWifi), findsOneWidget);
+      expect(find.text(l10n.voiceCameraWifiHint), findsOneWidget);
+      expect(find.text(l10n.voiceCameraMobileHint), findsNothing);
+
+      final p1080 = find.byKey(const Key('cameraSettings.resolution.p1080'));
+      await tester.scrollUntilVisible(
+        p1080,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(p1080);
+      await tester.pumpAndSettle();
+
+      final bitrateFinder = find.byKey(
+        const Key('cameraSettings.bitrateSlider'),
+      );
+      await tester.scrollUntilVisible(
+        bitrateFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      tester.widget<Slider>(bitrateFinder).onChangeEnd?.call(5000);
+      await tester.pumpAndSettle();
+
+      final current = container.read(broadcastSettingsProvider).value!;
+      expect(current.cameraWifiQuality.resolution, CameraResolution.p1080);
+      expect(current.cameraWifiQuality.bitrateKbps, 5000);
+      // モバイル回線側の設定は変更されない。
+      expect(current.cameraMobileQuality, kDefaultCameraMobileQuality);
+
+      // 非モバイル用の注記を表示し、回線自動切替の注記は出さない。
+      final note = find.text(l10n.voiceCameraQualityApplyNoteWifiOnly);
+      await tester.scrollUntilVisible(
+        note,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(note, findsOneWidget);
+      expect(find.text(l10n.voiceCameraQualityApplyNote), findsNothing);
+    });
   });
 
   group('VoiceChannelView カメラボタン', () {
-    testWidgets('カメラ対応プラットフォームでは参加中に表示し、押下で開始する', (tester) async {
+    testWidgets('カメラ対応プラットフォームでは参加中に表示し、確認ダイアログの確定で開始する', (tester) async {
       await pumpCall(
         tester,
         callState: joinedState(),
@@ -377,11 +548,110 @@ void main() {
 
       await tester.tap(find.byKey(const Key('voiceChannelView.cameraButton')));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text(l10n.voiceCameraStartConfirmTitle), findsOneWidget);
+      expect(find.text(l10n.voiceCameraStartConfirmBody), findsOneWidget);
+      expect(find.text(l10n.commonCancel), findsOneWidget);
+      expect(find.text(l10n.voiceCameraStartConfirmAction), findsOneWidget);
+      // 確定前は開始しない。
+      verifyNever(() => controller.setCameraEnabled(any()));
+
+      await tester.tap(find.text(l10n.voiceCameraStartConfirmAction));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(AlertDialog), findsNothing);
       verify(() => controller.setCameraEnabled(true)).called(1);
     });
 
-    testWidgets('再接続中でも配信中ならカメラを OFF にできる', (tester) async {
+    testWidgets('確認ダイアログでキャンセルすると開始しない', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(),
+        broadcastSettings: const BroadcastSettings(),
+      );
+
+      await tester.tap(find.byKey(const Key('voiceChannelView.cameraButton')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      await tester.tap(find.text(l10n.commonCancel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(AlertDialog), findsNothing);
+      verifyNever(() => controller.setCameraEnabled(any()));
+    });
+
+    testWidgets('確認ダイアログのバリアタップでは開始しない', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(),
+        broadcastSettings: const BroadcastSettings(),
+      );
+
+      await tester.tap(find.byKey(const Key('voiceChannelView.cameraButton')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      // ダイアログの外側（左上のバリア）をタップして閉じる。
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(AlertDialog), findsNothing);
+      verifyNever(() => controller.setCameraEnabled(any()));
+    });
+
+    testWidgets('確認ダイアログ表示中に再接続状態になったら開始しない', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(),
+        broadcastSettings: const BroadcastSettings(),
+      );
+
+      await tester.tap(find.byKey(const Key('voiceChannelView.cameraButton')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      when(() => controller.state)
+          .thenReturn(joinedState(status: VoiceConnectionStatus.reconnecting));
+      await tester.tap(find.text(l10n.voiceCameraStartConfirmAction));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text(l10n.voiceCameraNotConnected), findsOneWidget);
+      verifyNever(() => controller.setCameraEnabled(any()));
+    });
+
+    testWidgets('確認ダイアログ表示中に別ルームへ移動したら開始しない', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(),
+        broadcastSettings: const BroadcastSettings(),
+      );
+
+      await tester.tap(find.byKey(const Key('voiceChannelView.cameraButton')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      when(() => controller.state)
+          .thenReturn(joinedState().copyWith(roomId: '!other:example.org'));
+      await tester.tap(find.text(l10n.voiceCameraStartConfirmAction));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text(l10n.voiceCameraNotConnected), findsOneWidget);
+      verifyNever(() => controller.setCameraEnabled(any()));
+    });
+
+    testWidgets('再接続中でも配信中なら確認ダイアログなしでカメラを OFF にできる', (tester) async {
       await pumpCall(
         tester,
         callState: joinedState(
@@ -397,6 +667,7 @@ void main() {
       await tester.tap(find.byKey(const Key('voiceChannelView.cameraButton')));
       await tester.pump();
 
+      expect(find.byType(AlertDialog), findsNothing);
       verify(() => controller.setCameraEnabled(false)).called(1);
     });
 
@@ -479,6 +750,9 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('voiceChannelView.cameraButton')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text(l10n.voiceCameraStartConfirmAction));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -599,7 +873,7 @@ void main() {
 
       expect(
         find.descendant(
-          of: find.byType(VideoStreamTile),
+          of: find.byType(StreamStageTile),
           matching: find.byTooltip(l10n.voiceCameraStop),
         ),
         findsOneWidget,

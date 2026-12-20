@@ -1,8 +1,8 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/chat/message_grouping.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/features/chat/message_grouping.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('ja'));

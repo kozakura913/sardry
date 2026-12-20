@@ -20,7 +20,11 @@ import 'dart:async';
 import 'package:matrix/matrix.dart';
 
 import 'call_membership.dart';
+import 'rtc_raw_event.dart';
+import 'rtc_sticky_event_sync.dart';
 import 'sticky_events.dart';
+
+export 'rtc_raw_event.dart';
 
 /// Element の「ビデオルーム」と同じ、通話用ルームの型（m.room.create の `type`）。
 const kCallRoomType = 'org.matrix.msc3417.call';
@@ -31,31 +35,6 @@ const kRtcImportantStateEvents = {kCallMemberEventType};
 /// ボイスチャンネル（通話用ルーム）かどうか。
 bool isCallRoom(Room room) =>
     room.getState(EventTypes.RoomCreate)?.content['type'] == kCallRoomType;
-
-/// メンバーシップ計算の入力になる生のイベント。
-class RtcRawEvent {
-  const RtcRawEvent({
-    required this.type,
-    required this.content,
-    required this.sender,
-    required this.originServerTs,
-    this.stateKey,
-    this.eventId,
-  });
-
-  final String type;
-  final Map<String, Object?> content;
-  final String sender;
-  final int originServerTs;
-  final String? stateKey;
-  final String? eventId;
-
-  /// sticky event のキー（m.rtc.member）。
-  String? get stickyKey {
-    final k = content['sticky_key'] ?? content['msc4354_sticky_key'];
-    return k is String ? k : null;
-  }
-}
 
 /// MatrixRTCSession.sessionMembershipsForSlot の移植。
 ///
@@ -295,6 +274,12 @@ class MatrixRtcSessionManager {
   }) : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _stickyCollector =
            stickyCollector ?? StickySyncCollector.forClient(client) {
+    _stickySync = RtcStickyEventSync(
+      client: client,
+      nowMs: _nowMs,
+      addStickyEvent: (room, event) => sessionFor(room).addStickyEvent(event),
+      isDisposed: () => _disposed,
+    );
     client.importantStateEvents.addAll(kRtcImportantStateEvents);
   }
 
@@ -309,8 +294,7 @@ class MatrixRtcSessionManager {
   final List<StreamSubscription<Object?>> _subs = [];
   final _roomChanged = StreamController<String>.broadcast();
 
-  /// ルーム未登録または復号鍵未到着で保留中のスティッキーイベント（roomId → イベント一覧）。
-  final Map<String, List<StickySyncEvent>> _pendingSticky = {};
+  late final RtcStickyEventSync _stickySync;
   bool _started = false;
   bool _disposed = false;
 
@@ -360,21 +344,20 @@ class MatrixRtcSessionManager {
           final left = sync.rooms?.leave?.keys ?? const <String>[];
           for (final id in left) {
             _stickyCollector?.clearRoom(id);
-            _pendingSticky.remove(id);
+            _stickySync.removeRoom(id);
             unawaited(_removeSession(id));
           }
           final joined = sync.rooms?.join?.keys ?? const <String>[];
           for (final id in joined) {
-            if (_pendingSticky.containsKey(id)) {
-              unawaited(_flushPendingStickyForRoom(id));
+            if (_stickySync.hasPendingFor(id)) {
+              unawaited(_stickySync.flushPendingForRoom(id));
             }
             if (!_sessions.containsKey(id)) _sessionForId(id)?.recalculate();
           }
           // to-device で Megolm 鍵が遅れて届いた場合、保留中の暗号化スティッキーイベントを再復号する。
-          if ((sync.toDevice?.isNotEmpty ?? false) &&
-              _pendingSticky.isNotEmpty) {
-            for (final id in _pendingSticky.keys.toList()) {
-              unawaited(_flushPendingStickyForRoom(id));
+          if ((sync.toDevice?.isNotEmpty ?? false) && _stickySync.hasPending) {
+            for (final id in _stickySync.pendingRoomIds) {
+              unawaited(_stickySync.flushPendingForRoom(id));
             }
           }
         }),
@@ -384,11 +367,11 @@ class MatrixRtcSessionManager {
       stickyCollector.pruneExpired(_nowMs());
       _subs.add(
         stickyCollector.onStickyEvent.listen(
-          (ev) => unawaited(_ingestStickySyncEvent(ev)),
+          (ev) => unawaited(_stickySync.ingest(ev)),
         ),
       );
       for (final ev in stickyCollector.bufferedEvents) {
-        unawaited(_ingestStickySyncEvent(ev));
+        unawaited(_stickySync.ingest(ev));
       }
     }
     for (final room in client.rooms) {
@@ -397,130 +380,7 @@ class MatrixRtcSessionManager {
         sessionFor(room).recalculate();
       }
     }
-    unawaited(_replayCachedTimelineEvents());
-  }
-
-  static bool _isRtcMemberType(String? type) =>
-      type == kRtcMemberEventType || type == kRtcMemberUnstableEventType;
-
-  void _enqueuePendingSticky(StickySyncEvent ev) {
-    final list = _pendingSticky.putIfAbsent(ev.roomId, () => []);
-    final id = ev.eventId;
-    if (id != null && list.any((e) => e.eventId == id)) return;
-    list.add(ev);
-    if (list.length > 100) {
-      list.removeAt(0);
-    }
-  }
-
-  Future<void> _flushPendingStickyForRoom(String roomId) async {
-    final pending = _pendingSticky.remove(roomId);
-    if (pending == null || pending.isEmpty) return;
-    for (final ev in pending) {
-      if (_disposed) return;
-      await _ingestStickySyncEvent(ev);
-    }
-  }
-
-  Future<void> _ingestStickySyncEvent(StickySyncEvent ev) async {
-    if (_disposed) return;
-    final ts = ev.originServerTs;
-    if (ts != null && ts + kStickyDurationMs <= _nowMs()) return;
-
-    final type = ev.type;
-    if (!_isRtcMemberType(type) && type != EventTypes.Encrypted) return;
-
-    final room = client.getRoomById(RoomId(ev.roomId));
-    if (room == null) {
-      // HTTP 層が handleSync より先に発火した場合、onSync 到着後にリプレイする。
-      _enqueuePendingSticky(ev);
-      return;
-    }
-    if (room.membership != Membership.join) return;
-
-    if (_isRtcMemberType(type)) {
-      final sender = ev.sender;
-      if (sender == null || ts == null) return;
-      sessionFor(room).addStickyEvent(
-        RtcRawEvent(
-          type: type!,
-          content: ev.content,
-          sender: sender,
-          originServerTs: ts,
-          eventId: ev.eventId,
-        ),
-      );
-      return;
-    }
-
-    final encryption = client.encryption;
-    if (encryption == null) return;
-    try {
-      final encrypted = Event.fromJson(ev.eventJson, room);
-      final decrypted = await encryption.decryptRoomEvent(encrypted);
-      if (_disposed) return;
-      if (decrypted.type == EventTypes.Encrypted) {
-        // 鍵未到着で復号できなかった場合は保留し、後続の to-device 同期で再試行する。
-        _enqueuePendingSticky(ev);
-        return;
-      }
-      if (!_isRtcMemberType(decrypted.type)) return;
-      sessionFor(room).addStickyEvent(
-        RtcRawEvent(
-          type: decrypted.type,
-          content: decrypted.content,
-          sender: decrypted.senderId,
-          originServerTs: decrypted.originServerTs.millisecondsSinceEpoch,
-          eventId: decrypted.eventId,
-        ),
-      );
-    } on Object {
-      _enqueuePendingSticky(ev);
-    }
-  }
-
-  /// `start()` より前にローカル DB へ保存されていた `m.rtc.member` イベントをリプレイする。
-  Future<void> _replayCachedTimelineEvents() async {
-    final now = _nowMs();
-    for (final room in List.of(client.rooms)) {
-      if (_disposed) return;
-      if (room.membership != Membership.join) continue;
-      final List<Event> events;
-      try {
-        events = await client.database.getEventList(room, limit: 50);
-      } on Object {
-        continue;
-      }
-      if (_disposed) return;
-      // getEventList は降順（新しい順）なので、古い順に適用して同一 ms の上書き逆転を防ぐ。
-      for (final e in events.reversed) {
-        if (_disposed) return;
-        final ts = e.originServerTs.millisecondsSinceEpoch;
-        if (ts + kStickyDurationMs <= now) continue;
-        Event resolved = e;
-        if (e.type == EventTypes.Encrypted) {
-          final encryption = client.encryption;
-          if (encryption == null) continue;
-          try {
-            resolved = await encryption.decryptRoomEvent(e);
-          } on Object {
-            continue;
-          }
-          if (_disposed) return;
-        }
-        if (_isRtcMemberType(resolved.type)) {
-          sessionFor(room).addStickyEvent(
-            RtcRawEvent(
-              type: resolved.type,
-              content: resolved.content,
-              sender: resolved.senderId,
-              originServerTs: resolved.originServerTs.millisecondsSinceEpoch,
-              eventId: resolved.eventId,
-            ),
-          );
-        }
-      }
-    }
+    unawaited(_stickySync.replayCachedTimelineEvents());
   }
 
   /// [room] のセッション（なければ作る）。
@@ -570,7 +430,7 @@ class MatrixRtcSessionManager {
 
   Future<void> dispose() async {
     _disposed = true;
-    _pendingSticky.clear();
+    _stickySync.clear();
     for (final sub in _subs) {
       await sub.cancel();
     }

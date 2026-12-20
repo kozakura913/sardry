@@ -5,9 +5,9 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart' as lg;
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/features/spaces/space_actions.dart';
-import 'package:matrix_voice/features/spaces/space_tree.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/spaces/space_actions.dart';
+import 'package:sardry/features/spaces/space_tree.dart';
 
 class _MockClient extends Mock implements Client {}
 

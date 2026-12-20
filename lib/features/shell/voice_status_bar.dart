@@ -12,9 +12,9 @@ import '../../app/navigation.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/mv_card.dart';
 import '../../core/client_manager.dart';
+import '../settings/settings_page.dart';
 import '../voice/audio_settings.dart';
 import '../voice/ptt_service.dart';
-import '../voice/ui/voice_settings_page.dart';
 import '../voice/voice_models.dart';
 import '../voice/voice_providers.dart';
 
@@ -184,7 +184,9 @@ class VoiceStatusBar extends ConsumerWidget {
                 tooltip: l10n.shellVoiceSettings,
                 size: 30,
                 iconSize: 16,
-                onPressed: () => unawaited(openVoiceSettings(context)),
+                onPressed: () => unawaited(
+                  openSettings(context, section: SettingsSection.voice),
+                ),
               ),
             ],
           ),

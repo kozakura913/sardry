@@ -3,13 +3,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix_voice/app/theme.dart';
-import 'package:matrix_voice/app/widgets/mv_avatar.dart';
-import 'package:matrix_voice/features/shell/channel_sidebar.dart';
-import 'package:matrix_voice/features/spaces/space_tree.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/features/voice/voice_providers.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/app/theme.dart';
+import 'package:sardry/app/widgets/mv_avatar.dart';
+import 'package:sardry/features/shell/channel_sidebar.dart';
+import 'package:sardry/features/spaces/space_tree.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/features/voice/voice_providers.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 const _roomId = '!voice:example.org';
 const _localMute = 'ローカルミュート（自分だけ消音）';

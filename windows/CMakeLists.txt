@@ -1,10 +1,6 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(matrix_voice LANGUAGES CXX)
-
-# The name of the executable created for the application. Change this to change
-# the on-disk name of your application.
-set(BINARY_NAME "matrix_voice")
+project(sardry LANGUAGES CXX)
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -23,6 +19,35 @@ else()
       "Debug" "Profile" "Release")
   endif()
 endif()
+# Flutter ツールは CMakeLists 内の最初の set(BINARY_NAME "...") を実行ファイル名として読む。
+# チャンネルごとに変えると `flutter run` が実行ファイルを見つけられないため、名前は固定する。
+set(BINARY_NAME "sardry")
+
+# ビルドチャンネル。CI は SARDRY_CHANNEL を明示する。
+# 未指定のときは Visual Studio のマルチ構成ジェネレーターでも正しく切り替わるよう、
+# runner 側でビルド構成（Debug かそれ以外）から表示名・ID を決める。
+set(SARDRY_CHANNEL "$ENV{SARDRY_CHANNEL}")
+if(SARDRY_CHANNEL)
+  string(TOLOWER "${SARDRY_CHANNEL}" SARDRY_CHANNEL)
+  if(SARDRY_CHANNEL STREQUAL "release")
+    set(APPLICATION_ID "com.tomadoi.app.sardry")
+    set(APPLICATION_NAME "Sardry")
+  elseif(SARDRY_CHANNEL STREQUAL "nightly")
+    set(APPLICATION_ID "com.tomadoi.app.sardry.nightly")
+    set(APPLICATION_NAME "Sardry Nightly")
+  elseif(SARDRY_CHANNEL STREQUAL "debug")
+    set(APPLICATION_ID "com.tomadoi.app.sardry.debug")
+    set(APPLICATION_NAME "Sardry Debug")
+  else()
+    message(WARNING "SARDRY_CHANNEL='${SARDRY_CHANNEL}' は不明です。release としてビルドします。")
+    set(SARDRY_CHANNEL "release")
+    set(APPLICATION_ID "com.tomadoi.app.sardry")
+    set(APPLICATION_NAME "Sardry")
+  endif()
+else()
+  set(SARDRY_CHANNEL "auto")
+endif()
+
 # Define settings for the Profile build mode.
 set(CMAKE_EXE_LINKER_FLAGS_PROFILE "${CMAKE_EXE_LINKER_FLAGS_RELEASE}")
 set(CMAKE_SHARED_LINKER_FLAGS_PROFILE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE}")

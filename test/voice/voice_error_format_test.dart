@@ -3,11 +3,11 @@
 import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/voice/audio_backend.dart';
-import 'package:matrix_voice/features/voice/rtc/livekit_token.dart';
-import 'package:matrix_voice/features/voice/rtc/transport_discovery.dart';
-import 'package:matrix_voice/features/voice/voice_error_format.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/features/voice/audio_backend.dart';
+import 'package:sardry/features/voice/rtc/livekit_token.dart';
+import 'package:sardry/features/voice/rtc/transport_discovery.dart';
+import 'package:sardry/features/voice/voice_error_format.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('ja'));

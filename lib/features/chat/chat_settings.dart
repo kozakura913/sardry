@@ -2,13 +2,17 @@
 
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/logging.dart';
 import '../../l10n/generated/app_localizations.dart';
+
+part 'chat_settings.freezed.dart';
 
 /// メッセージ送信に使うキー操作。
 enum SendKeyMode {
@@ -93,17 +97,14 @@ bool shouldSendOnKeyEvent({
       alt: alt,
     );
 
-@immutable
-class ChatSettings {
+@freezed
+class ChatSettings with _$ChatSettings {
   const ChatSettings({this.sendKeyMode = SendKeyMode.enter});
 
   factory ChatSettings.fromJson(Map<String, Object?> j) =>
       ChatSettings(sendKeyMode: SendKeyMode.fromName(j['sendKeyMode']));
 
   final SendKeyMode sendKeyMode;
-
-  ChatSettings copyWith({SendKeyMode? sendKeyMode}) =>
-      ChatSettings(sendKeyMode: sendKeyMode ?? this.sendKeyMode);
 
   Map<String, Object?> toJson() => {'sendKeyMode': sendKeyMode.name};
 }

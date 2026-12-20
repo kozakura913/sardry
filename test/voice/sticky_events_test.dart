@@ -8,9 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/features/voice/rtc/call_membership.dart';
-import 'package:matrix_voice/features/voice/rtc/matrix_rtc_session.dart';
-import 'package:matrix_voice/features/voice/rtc/sticky_events.dart';
+import 'package:sardry/features/voice/rtc/call_membership.dart';
+import 'package:sardry/features/voice/rtc/matrix_rtc_session.dart';
+import 'package:sardry/features/voice/rtc/sticky_events.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _roomId = '!voice:example.org';

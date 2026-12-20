@@ -2,13 +2,6 @@
 cmake_minimum_required(VERSION 3.13)
 project(runner LANGUAGES CXX)
 
-# The name of the executable created for the application. Change this to change
-# the on-disk name of your application.
-set(BINARY_NAME "matrix_voice")
-# The unique GTK application identifier for this application. See:
-# https://wiki.gnome.org/HowDoI/ChooseApplicationID
-set(APPLICATION_ID "dev.ast.matrixvoice")
-
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
 cmake_policy(SET CMP0063 NEW)
@@ -32,6 +25,36 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     STRING "Flutter build mode" FORCE)
   set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
     "Debug" "Profile" "Release")
+endif()
+
+# Flutter ツールは CMakeLists 内の最初の set(BINARY_NAME "...") を実行ファイル名として読む。
+# チャンネルごとに変えると `flutter run` が実行ファイルを見つけられないため、名前は固定する。
+set(BINARY_NAME "sardry")
+
+# ビルドチャンネル。CI は SARDRY_CHANNEL を明示し、手元ではビルド種別から決める。
+set(SARDRY_CHANNEL "$ENV{SARDRY_CHANNEL}")
+if(NOT SARDRY_CHANNEL)
+  if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(SARDRY_CHANNEL "debug")
+  else()
+    set(SARDRY_CHANNEL "release")
+  endif()
+endif()
+string(TOLOWER "${SARDRY_CHANNEL}" SARDRY_CHANNEL)
+
+if(SARDRY_CHANNEL STREQUAL "debug")
+  set(APPLICATION_ID "com.tomadoi.app.sardry.debug")
+  set(APPLICATION_NAME "Sardry Debug")
+elseif(SARDRY_CHANNEL STREQUAL "nightly")
+  set(APPLICATION_ID "com.tomadoi.app.sardry.nightly")
+  set(APPLICATION_NAME "Sardry Nightly")
+elseif(SARDRY_CHANNEL STREQUAL "release")
+  set(APPLICATION_ID "com.tomadoi.app.sardry")
+  set(APPLICATION_NAME "Sardry")
+else()
+  message(WARNING "SARDRY_CHANNEL='${SARDRY_CHANNEL}' は不明です。release としてビルドします。")
+  set(APPLICATION_ID "com.tomadoi.app.sardry")
+  set(APPLICATION_NAME "Sardry")
 endif()
 
 # Compilation settings that should be applied to most targets.

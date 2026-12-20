@@ -6,9 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
-import 'package:matrix_voice/features/voice/ptt_service.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/voice/ptt_service.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
 
 class _MockVoiceController extends Mock implements VoiceController {}
 

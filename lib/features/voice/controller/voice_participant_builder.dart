@@ -194,7 +194,7 @@ class VoiceParticipantBuilder {
       final ns = input.effectiveNoiseSuppression(userId);
       if (p == null) {
         return base.copyWith(
-          volume: input.participantVolume(key),
+          volume: input.participantVolume(key) ?? base.volume,
           noiseSuppression: ns,
         );
       }
@@ -203,7 +203,7 @@ class VoiceParticipantBuilder {
         isMuted: p.isMuted,
         isDeafened: p.attributes[input.deafenedAttributeValue] == 'true',
         quality: _quality(p.connectionQuality),
-        volume: input.participantVolume(key),
+        volume: input.participantVolume(key) ?? base.volume,
         noiseSuppression: ns,
       );
     }

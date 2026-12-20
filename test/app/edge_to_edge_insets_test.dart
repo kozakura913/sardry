@@ -7,13 +7,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix_voice/features/settings/settings_page.dart';
-import 'package:matrix_voice/features/voice/audio_settings.dart';
-import 'package:matrix_voice/features/voice/ui/voice_settings_page.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
-import 'package:matrix_voice/features/voice/voice_providers.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/settings/settings_page.dart';
+import 'package:sardry/features/voice/audio_settings.dart';
+import 'package:sardry/features/voice/ui/voice_settings_page.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
+import 'package:sardry/features/voice/voice_providers.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockVoiceController extends Mock implements VoiceController {}
@@ -92,8 +92,15 @@ void main() {
       matching: find.byType(Scrollable),
     );
 
-    await tester.drag(scrollable, const Offset(0, -4000));
-    await tester.pumpAndSettle();
+    // ListView は未構築の項目の高さを概算するため、1 回の大きなドラッグでは
+    // 最大スクロール量が後から伸びて途中で止まることがある。末端に達するまで
+    // ドラッグを繰り返す。
+    for (var i = 0; i < 20; i++) {
+      final position = bodyScrollPosition(tester);
+      if ((position.maxScrollExtent - position.pixels).abs() <= 0.5) break;
+      await tester.drag(scrollable, const Offset(0, -400));
+      await tester.pumpAndSettle();
+    }
 
     // 末端まで到達していること（途中で止まったまま判定しない）。
     final position = bodyScrollPosition(tester);
@@ -125,7 +132,9 @@ void main() {
     );
   }
 
-  testWidgets('openVoiceSettings で開いた音声設定の最下部がナビゲーションバーに隠れない', (tester) async {
+  testWidgets('openSettings(voice) で開いた音声設定の最下部がナビゲーションバーに隠れない', (
+    tester,
+  ) async {
     useInsetViewport(tester);
     final container = useContainer();
 
@@ -141,7 +150,8 @@ void main() {
               builder: (context) => Center(
                 child: TextButton(
                   key: const Key('test.openVoiceSettings'),
-                  onPressed: () => openVoiceSettings(context),
+                  onPressed: () =>
+                      openSettings(context, section: SettingsSection.voice),
                   child: const Text('音声設定を開く'),
                 ),
               ),
@@ -151,7 +161,7 @@ void main() {
       ),
     );
 
-    // 実際の遷移（openVoiceSettings）でルートを開く。
+    // 実際の遷移（openSettings）でルートを開く。
     await tester.tap(find.byKey(const Key('test.openVoiceSettings')));
     await tester.pumpAndSettle();
     expect(find.byType(VoiceSettingsPage), findsOneWidget);

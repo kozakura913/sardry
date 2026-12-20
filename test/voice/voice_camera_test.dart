@@ -6,12 +6,12 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
-import 'package:matrix_voice/features/voice/ui/video_view_helpers.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
-import 'package:matrix_voice/features/voice/voice_error_format.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
-import 'package:matrix_voice/platform/platform_init.dart';
+import 'package:sardry/features/voice/ui/video_view_helpers.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
+import 'package:sardry/features/voice/voice_error_format.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
+import 'package:sardry/platform/platform_init.dart';
 
 void main() {
   group('resolveVideoMirrorMode', () {

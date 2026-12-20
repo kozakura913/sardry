@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:matrix_voice/features/voice/rtc/transport_discovery.dart';
+import 'package:sardry/features/voice/rtc/transport_discovery.dart';
 
 const livekit = {
   'type': 'livekit',

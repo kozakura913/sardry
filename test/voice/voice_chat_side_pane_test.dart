@@ -2,8 +2,8 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/app/navigation.dart';
-import 'package:matrix_voice/app/theme.dart';
+import 'package:sardry/app/navigation.dart';
+import 'package:sardry/app/theme.dart';
 
 void main() {
   group('clampVoiceChatPaneWidth', () {

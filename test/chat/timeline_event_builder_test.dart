@@ -4,8 +4,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/features/chat/message_tile.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/chat/message_tile.dart';
 
 class _MockTimeline extends Mock implements Timeline {}
 

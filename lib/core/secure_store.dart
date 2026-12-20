@@ -17,7 +17,7 @@ class SecureStore {
     : _storage = storage ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _storage;
-  static const _prefix = 'matrix_voice.';
+  static const _prefix = 'sardry.';
 
   /// Linux で Secret Service（GNOME Keyring / KWallet など）が使えるか。
   /// 使えない環境で libsecret を呼ぶとネイティブ側で異常終了するため、先に確認する。

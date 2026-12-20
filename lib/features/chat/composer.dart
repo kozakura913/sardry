@@ -18,19 +18,18 @@ import 'package:pasteboard/pasteboard.dart';
 import '../../app/app.dart';
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
-import '../../app/widgets/mv_avatar.dart';
 import '../../core/logging.dart';
 import 'attachments.dart';
 import 'chat_settings.dart';
 import 'composer_state.dart';
+import 'composer_ui_state.dart';
+import 'mention_list.dart';
 import 'message_tile.dart';
+import 'pending_file.dart';
 import 'reactions.dart';
+import 'target_bar.dart';
 
-class PendingFile {
-  PendingFile(this.name, this.bytes);
-  final String name;
-  final Uint8List bytes;
-}
+export 'pending_file.dart';
 
 class Composer extends ConsumerStatefulWidget {
   const Composer({
@@ -55,13 +54,10 @@ class Composer extends ConsumerStatefulWidget {
 class _ComposerState extends ConsumerState<Composer> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
-  final _pending = <PendingFile>[];
-  bool _dragging = false;
-  bool _sending = false;
-  List<User> _mentionCandidates = const [];
-  int _mentionIndex = 0;
 
   String get _key => composerKey(widget.room.id, widget.threadRootId);
+
+  ComposerUiController get _ui => ref.read(composerUiProvider(_key).notifier);
 
   @override
   void initState() {
@@ -93,19 +89,14 @@ class _ComposerState extends ConsumerState<Composer> {
         HardwareKeyboard.instance.isMetaPressed;
     final alt = HardwareKeyboard.instance.isAltPressed;
 
-    if (_mentionCandidates.isNotEmpty) {
+    final ui = ref.read(composerUiProvider(_key));
+    if (ui.mentionCandidates.isNotEmpty) {
       if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
-        setState(
-          () => _mentionIndex = (_mentionIndex + 1) % _mentionCandidates.length,
-        );
+        _ui.nextMention();
         return KeyEventResult.handled;
       }
       if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
-        setState(
-          () => _mentionIndex =
-              (_mentionIndex - 1 + _mentionCandidates.length) %
-              _mentionCandidates.length,
-        );
+        _ui.previousMention();
         return KeyEventResult.handled;
       }
       if (!shift &&
@@ -114,11 +105,11 @@ class _ComposerState extends ConsumerState<Composer> {
           (e.logicalKey == LogicalKeyboardKey.enter ||
               e.logicalKey == LogicalKeyboardKey.numpadEnter ||
               e.logicalKey == LogicalKeyboardKey.tab)) {
-        _insertMention(_mentionCandidates[_mentionIndex]);
+        _insertMention(ui.mentionCandidates[ui.mentionIndex]);
         return KeyEventResult.handled;
       }
       if (e.logicalKey == LogicalKeyboardKey.escape) {
-        setState(() => _mentionCandidates = const []);
+        _ui.clearMentionCandidates();
         return KeyEventResult.handled;
       }
     }
@@ -191,17 +182,13 @@ class _ComposerState extends ConsumerState<Composer> {
   void _updateMentions() {
     final sel = _controller.selection;
     if (!sel.isValid || !sel.isCollapsed) {
-      if (_mentionCandidates.isNotEmpty) {
-        setState(() => _mentionCandidates = const []);
-      }
+      _ui.clearMentionCandidates();
       return;
     }
     final before = _controller.text.substring(0, sel.baseOffset);
     final m = RegExp(r'(?:^|\s)@([^\s@]*)$').firstMatch(before);
     if (m == null) {
-      if (_mentionCandidates.isNotEmpty) {
-        setState(() => _mentionCandidates = const []);
-      }
+      _ui.clearMentionCandidates();
       return;
     }
     final q = m.group(1)!.toLowerCase();
@@ -215,10 +202,7 @@ class _ComposerState extends ConsumerState<Composer> {
         )
         .take(8)
         .toList();
-    setState(() {
-      _mentionCandidates = users;
-      _mentionIndex = 0;
-    });
+    _ui.setMentionCandidates(users);
   }
 
   void _insertMention(User user) {
@@ -232,7 +216,7 @@ class _ComposerState extends ConsumerState<Composer> {
       text: newText,
       selection: TextSelection.collapsed(offset: start + inserted.length),
     );
-    setState(() => _mentionCandidates = const []);
+    _ui.clearMentionCandidates();
   }
 
   // ---- 添付 ----
@@ -244,11 +228,12 @@ class _ComposerState extends ConsumerState<Composer> {
         dialogTitle: l10n.chatChooseAttachFile,
       );
       if (!mounted || files.isEmpty) return;
+      final added = <PendingFile>[];
       for (final f in files) {
         try {
           final bytes = await f.readAsBytes();
           if (!mounted) return;
-          _pending.add(PendingFile(f.name, bytes));
+          added.add(PendingFile(f.name, bytes));
         } catch (e, s) {
           log('chat').warning('選択したファイルを読めません: ${f.name}', e, s);
           if (!mounted) return;
@@ -257,7 +242,7 @@ class _ComposerState extends ConsumerState<Composer> {
           );
         }
       }
-      if (mounted) setState(() {});
+      if (mounted) _ui.addPendingFiles(added);
     } catch (e, s) {
       log('chat').warning('ファイル選択に失敗しました', e, s);
       if (!mounted) return;
@@ -271,12 +256,11 @@ class _ComposerState extends ConsumerState<Composer> {
     try {
       final image = await Pasteboard.image;
       if (image == null || image.isEmpty) return;
-      setState(
-        () => _pending.add(
-          PendingFile(
-            'pasted_${DateTime.now().millisecondsSinceEpoch}.png',
-            image,
-          ),
+      if (!mounted) return;
+      _ui.addPending(
+        PendingFile(
+          'pasted_${DateTime.now().millisecondsSinceEpoch}.png',
+          image,
         ),
       );
     } catch (e) {
@@ -285,26 +269,29 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   Future<void> _onDrop(DropDoneDetails details) async {
+    final added = <PendingFile>[];
     for (final f in details.files) {
       try {
-        _pending.add(PendingFile(f.name, await f.readAsBytes()));
+        added.add(PendingFile(f.name, await f.readAsBytes()));
       } catch (e) {
         log('chat').warning('ドロップしたファイルを読めません: ${f.name}', e);
       }
     }
-    if (mounted) setState(() => _dragging = false);
+    if (mounted) _ui.finishDrop(added);
   }
 
   // ---- 送信 ----
 
   Future<void> _send() async {
-    if (_sending) return;
+    if (ref.read(composerUiProvider(_key)).sending) return;
     final l10n = context.l10n;
     final sendKey = _key;
     final rawText = _controller.text;
     final text = rawText.trim();
     final target = ref.read(composerTargetProvider(sendKey));
-    if (text.isEmpty && _pending.isEmpty) return;
+    if (text.isEmpty && ref.read(composerUiProvider(sendKey)).pending.isEmpty) {
+      return;
+    }
 
     final threadRoot = widget.threadRootId == null
         ? null
@@ -314,9 +301,7 @@ class _ComposerState extends ConsumerState<Composer> {
       threadLast = EventId(widget.threadLastEventId?.call() ?? threadRoot);
     }
 
-    setState(() => _sending = true);
-    final files = List.of(_pending);
-    _pending.clear();
+    final files = ref.read(composerUiProvider(sendKey).notifier).beginSend();
     _controller.clear();
     ref.read(composerTargetProvider(sendKey).notifier).clear();
 
@@ -361,24 +346,24 @@ class _ComposerState extends ConsumerState<Composer> {
             notifier.reply(target.replyTo!);
           }
         }
-        setState(() {
-          if (remainingFiles.isNotEmpty) {
-            _pending.insertAll(0, remainingFiles);
-          }
-          if (shouldRestoreText) {
-            _controller.value = TextEditingValue(
-              text: rawText,
-              selection: TextSelection.collapsed(offset: rawText.length),
-            );
-          }
-        });
+        if (remainingFiles.isNotEmpty) {
+          ref
+              .read(composerUiProvider(sendKey).notifier)
+              .prependPending(remainingFiles);
+        }
+        if (shouldRestoreText) {
+          _controller.value = TextEditingValue(
+            text: rawText,
+            selection: TextSelection.collapsed(offset: rawText.length),
+          );
+        }
       }
       rootMessengerKey.currentState?.showSnackBar(
         SnackBar(content: Text(l10n.chatSendFailedWithError('$e'))),
       );
     } finally {
       if (mounted) {
-        setState(() => _sending = false);
+        ref.read(composerUiProvider(sendKey).notifier).finishSend();
         _focus.requestFocus();
       }
     }
@@ -387,6 +372,7 @@ class _ComposerState extends ConsumerState<Composer> {
   @override
   Widget build(BuildContext context) {
     final target = ref.watch(composerTargetProvider(_key));
+    final ui = ref.watch(composerUiProvider(_key));
     final chatSettings =
         ref.watch(chatSettingsProvider).value ?? const ChatSettings();
     // 編集を始めたら本文を入力欄に入れる。
@@ -413,8 +399,8 @@ class _ComposerState extends ConsumerState<Composer> {
         color: MvColors.input,
         borderRadius: MvRadius.brXl,
         border: Border.all(
-          color: _dragging ? MvColors.accentBright : MvColors.border,
-          width: _dragging ? 1.5 : 1,
+          color: ui.dragging ? MvColors.accentBright : MvColors.border,
+          width: ui.dragging ? 1.5 : 1,
         ),
       ),
       child: Column(
@@ -422,22 +408,22 @@ class _ComposerState extends ConsumerState<Composer> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (!target.isEmpty)
-            _TargetBar(target: target, onCancel: _cancelTarget),
-          if (_pending.isNotEmpty)
+            TargetBar(target: target, onCancel: _cancelTarget),
+          if (ui.pending.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final f in List.of(_pending))
+                  for (final f in List.of(ui.pending))
                     InputChip(
                       avatar: const Icon(Icons.attach_file, size: 16),
                       label: Text(
                         '${f.name}（${formatBytes(f.bytes.length)}）',
                         style: const TextStyle(fontSize: 12),
                       ),
-                      onDeleted: () => setState(() => _pending.remove(f)),
+                      onDeleted: () => _ui.removePending(f),
                       backgroundColor: MvColors.cardRaised,
                       side: const BorderSide(color: MvColors.border),
                     ),
@@ -486,7 +472,7 @@ class _ComposerState extends ConsumerState<Composer> {
                   onPressed: canSend
                       ? () async {
                           final emoji = await pickEmoji(context);
-                          if (emoji == null) return;
+                          if (!mounted || emoji == null) return;
                           final sel = _controller.selection;
                           final pos = sel.isValid
                               ? sel.start
@@ -530,7 +516,7 @@ class _ComposerState extends ConsumerState<Composer> {
                         ),
                   child: FilledButton.icon(
                     key: const Key('composer.send'),
-                    onPressed: canSend && !_sending ? _send : null,
+                    onPressed: canSend && !ui.sending ? _send : null,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 18,
@@ -555,130 +541,19 @@ class _ComposerState extends ConsumerState<Composer> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_mentionCandidates.isNotEmpty)
-          _MentionList(
-            users: _mentionCandidates,
-            selected: _mentionIndex,
+        if (ui.mentionCandidates.isNotEmpty)
+          MentionList(
+            users: ui.mentionCandidates,
+            selected: ui.mentionIndex,
             onSelect: _insertMention,
           ),
         DropTarget(
-          onDragEntered: (_) => setState(() => _dragging = true),
-          onDragExited: (_) => setState(() => _dragging = false),
+          onDragEntered: (_) => _ui.setDragging(true),
+          onDragExited: (_) => _ui.setDragging(false),
           onDragDone: (d) => unawaited(_onDrop(d)),
           child: box,
         ),
       ],
     );
   }
-}
-
-class _TargetBar extends StatelessWidget {
-  const _TargetBar({required this.target, required this.onCancel});
-  final ComposerTarget target;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final editing = target.editing != null;
-    final e = (target.editing ?? target.replyTo)!;
-    final who = e.senderFromMemoryOrFallback.calcDisplayname();
-    return Container(
-      margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: MvColors.accentSurface.withValues(alpha: 0.6),
-        borderRadius: MvRadius.brPill,
-        border: Border.all(color: MvColors.accent.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            editing ? Icons.edit_outlined : Icons.reply,
-            size: 14,
-            color: MvColors.accentText,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              editing
-                  ? context.l10n.chatEditingMessage
-                  : context.l10n.chatReplyingTo(who),
-              style: const TextStyle(
-                color: MvColors.accentText,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          InkWell(
-            onTap: onCancel,
-            customBorder: const CircleBorder(),
-            child: const Padding(
-              padding: EdgeInsets.all(2),
-              child: Icon(Icons.close, size: 14, color: MvColors.textMuted),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MentionList extends StatelessWidget {
-  const _MentionList({
-    required this.users,
-    required this.selected,
-    required this.onSelect,
-  });
-  final List<User> users;
-  final int selected;
-  final ValueChanged<User> onSelect;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 6),
-    padding: const EdgeInsets.all(6),
-    decoration: BoxDecoration(
-      color: MvColors.cardRaised,
-      borderRadius: MvRadius.brLg,
-      border: Border.all(color: MvColors.border),
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (i, u) in users.indexed)
-          Material(
-            color: i == selected ? MvColors.hover : Colors.transparent,
-            borderRadius: MvRadius.brMd,
-            child: InkWell(
-              borderRadius: MvRadius.brMd,
-              onTap: () => onSelect(u),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Row(
-                  children: [
-                    MvAvatar(
-                      name: u.calcDisplayname(),
-                      seed: u.id,
-                      mxc: u.avatarUrl,
-                      size: 24,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(u.calcDisplayname(), style: MvText.user),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        u.id,
-                        style: MvText.handle,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 }

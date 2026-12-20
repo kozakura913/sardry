@@ -6,6 +6,8 @@
 
 import 'package:flutter/widgets.dart' show StringCharacters;
 
+import 'emoji_packs.dart';
+
 /// 大きく表示する絵文字の最大個数。
 const kJumboEmojiMax = 3;
 
@@ -24,9 +26,41 @@ final _emojiCluster = RegExp(
 );
 
 /// 本文が絵文字（と空白）だけなら絵文字の個数を、そうでなければ null を返す。
-int? emojiOnlyCount(String body) {
+///
+/// [catalog] または [senderEmotes] で解決できる
+/// `:shortcode:` / `:pack~shortcode:` も 1 個として数える。
+/// 解決できない shortcode はただのテキストとして扱う。
+int? emojiOnlyCount(
+  String body, {
+  EmojiCatalog? catalog,
+  SenderEmoteSet? senderEmotes,
+}) {
   var count = 0;
+  final senderCursor = senderEmotes?.cursor();
+  // カスタム絵文字のトークンを 1 つ読んだら、その範囲の書記素クラスタを飛ばす。
+  var skipUntil = 0;
+  var offset = 0;
   for (final cluster in body.characters) {
+    final start = offset;
+    offset += cluster.length;
+    if (start < skipUntil) continue;
+
+    if ((catalog != null || senderCursor != null) && cluster == ':') {
+      final custom = customEmotePattern.matchAsPrefix(body, start);
+      if (custom != null) {
+        final pack = custom[1];
+        final shortcode = custom[2]!;
+        final image =
+            senderCursor?.take(shortcode) ??
+            catalog?.resolve(shortcode, pack: pack);
+        if (image != null) {
+          count++;
+          skipUntil = start + custom[0]!.length;
+          continue;
+        }
+      }
+    }
+
     if (cluster.trim().isEmpty) continue;
     if (!_emojiCluster.hasMatch(cluster)) return null;
     count++;
@@ -35,7 +69,15 @@ int? emojiOnlyCount(String body) {
 }
 
 /// 絵文字だけで、かつ [kJumboEmojiMax] 個以下なら大きく表示する。
-bool isJumboEmoji(String body) {
-  final count = emojiOnlyCount(body);
+bool isJumboEmoji(
+  String body, {
+  EmojiCatalog? catalog,
+  SenderEmoteSet? senderEmotes,
+}) {
+  final count = emojiOnlyCount(
+    body,
+    catalog: catalog,
+    senderEmotes: senderEmotes,
+  );
   return count != null && count <= kJumboEmojiMax;
 }

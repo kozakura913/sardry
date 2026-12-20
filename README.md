@@ -1,4 +1,4 @@
-# Matrix Voice（niboshi）
+# Sardry
 
 チャットと常設のボイスチャンネルを備えた [Matrix](https://matrix.org) クライアントです。
 Flutter で書かれ、Linux・Windows・Android で動きます。
@@ -16,7 +16,7 @@ Flutter で書かれ、Linux・Windows・Android で動きます。
 |---|---|
 | ログイン | OAuth 2.0（次世代認証 / MAS、MSC2964・2966）、SSO、パスワード。ホームサーバーは `.well-known` から自動で検出します。 |
 | 暗号化 | E2EE（vodozemac）、リカバリーキーの発行と復元、絵文字 SAS による端末の検証、クロス署名 |
-| チャット | Markdown、返信、編集、削除、リアクション、添付ファイル（D&D・画像の貼り付け）、スレッド、@メンションの補完、未読とメンションのバッジ |
+| チャット | Markdown、返信、編集、削除、リアクション、添付ファイル（D&D・画像の貼り付け）、スレッド、@メンションの補完、未読とメンションのバッジ、カスタム絵文字（画像パック）の表示 |
 | 通話 | ボイスチャンネル（`org.matrix.msc3417.call`）と通常ルームでの通話、メディアの E2EE、発話中の表示、参加者ごとの音量 |
 | 音声 | 入出力デバイスの選択、VAD（入力感度のゲート）、Push-to-Talk（グローバルホットキー）、ノイズ抑制・エコー抑制・自動ゲイン |
 | OS 連携 | トレイ常駐（ミュート・切断・終了）、デスクトップ通知、Android のフォアグラウンドサービス（通知からミュート・切断） |
@@ -36,15 +36,21 @@ Flutter で書かれ、Linux・Windows・Android で動きます。
 
 ## Nightly ビルドと更新の通知
 
-main の最新のコミットからビルドしたテスト版を、GitHub Releases の [`nightly`](https://github.com/shiroha-a/niboshi/releases/tag/nightly)（プレリリース）で配布しています。ダウンロードに GitHub のログインは要りません。
+main の最新のコミットからビルドしたテスト版を、GitHub Releases の [`nightly`](https://github.com/shiroha-a/niboshi/releases/tag/nightly)（プレリリース）で配布しています。ダウンロードに GitHub のログインは要りません。Nightly は表示名 `Sardry Nightly`、アプリ ID `com.tomadoi.app.sardry.nightly` で、バージョンは `YYYY.MM.DD+<コミット数>` です。
 
-アプリは、起動して 20 秒後と、そのあと 6 時間ごとに新しいビルドがあるかを確かめます。
+Android の arm64-v8a 向け Nightly は、自前の F-Droid リポジトリ `https://sardry-dev.github.io/sardry/repo` からもインストール・更新できます。F-Droid で配布するのは arm64-v8a のみで、それ以外の ABI（x86_64）は GitHub Releases の `nightly` に置かれます。設定と注意点は [docs/fdroid-repo.md](docs/fdroid-repo.md) を参照してください。
+
+Linux 向け Nightly は、tar.gz に加えて Debian 12（bookworm）以降で使える `.deb`（amd64 / arm64）も配布しています。パッケージ名は `sardry-nightly` で、`sardry` などほかのチャンネルと並べてインストールできます。
+
+以前のアプリ（アプリ ID `dev.ast.matrixvoice`）からは自動更新されず、別アプリとしてインストールされます。ログイン状態や E2EE の鍵は引き継がれないため、必要なら先にバックアップし、旧アプリをアンインストールしてください。
+
+アプリは、Nightly ビルドのときだけ、起動して 20 秒後と、そのあと 6 時間ごとに新しいビルドがあるかを確かめます。PR ビルド（`Sardry Debug`）や開発ビルドは更新の確認も通知もしません。
 
 - 動いているものより新しいビルドがあれば、画面の上部にバナーを出します。「ダウンロードページを開く」で `nightly` のリリースを開きます。
 - バナーを閉じると、そのビルドでは知らせません。もっと新しいビルドが出たら、また知らせます。
 - 設定の「このアプリについて」で、いまのビルド番号を確かめられます。確認をやめたり、すぐに確かめたりもできます。
 
-CI の仕組みは [docs/development.md](docs/development.md#nightly-ビルドci) を参照してください。
+CI の仕組みは [docs/development.md](docs/development.md#ci-ワークフロー) を参照してください。
 
 ## 入力感度（VAD）の動作
 

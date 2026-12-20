@@ -1,14 +1,22 @@
 #include "single_instance.h"
 
+#ifndef APPLICATION_ID_WIDE
+#ifdef _DEBUG
+#define APPLICATION_ID_WIDE L"com.tomadoi.app.sardry.debug"
+#else
+#define APPLICATION_ID_WIDE L"com.tomadoi.app.sardry"
+#endif
+#endif
+
 namespace {
 
 // Only one instance may run per logon session. "Local\\" keeps the mutex
 // private to the session, so separate users can each run their own instance.
-constexpr const wchar_t kMutexName[] = L"Local\\dev.ast.matrixvoice";
+constexpr const wchar_t kMutexName[] = L"Local\\" APPLICATION_ID_WIDE;
 
 // Unique class name of the hidden window that relays activation requests.
 constexpr const wchar_t kWindowClassName[] =
-    L"MatrixVoiceSingleInstanceWindow";
+    L"SardrySingleInstanceWindow-" APPLICATION_ID_WIDE;
 
 // Private message asking the primary instance to show its main window.
 constexpr UINT kActivateMessage = WM_APP + 1;
@@ -91,7 +99,7 @@ bool CreateSingleInstanceWindow(HINSTANCE instance) {
   if (!RegisterClassW(&window_class) &&
       GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
     OutputDebugStringW(
-        L"Matrix Voice: failed to register the single-instance window class");
+        L"Sardry: failed to register the single-instance window class");
     return false;
   }
   g_class_registered = true;
@@ -103,7 +111,7 @@ bool CreateSingleInstanceWindow(HINSTANCE instance) {
                       nullptr, instance, nullptr);
   if (g_message_window == nullptr) {
     OutputDebugStringW(
-        L"Matrix Voice: failed to create the single-instance window");
+        L"Sardry: failed to create the single-instance window");
     return false;
   }
 
@@ -138,7 +146,7 @@ bool ActivateExistingInstance() {
   }
   if (window == nullptr) {
     OutputDebugStringW(
-        L"Matrix Voice: could not find the running instance's window");
+        L"Sardry: could not find the running instance's window");
     return false;
   }
 
@@ -150,7 +158,7 @@ bool ActivateExistingInstance() {
   }
   if (!PostMessageW(window, kActivateMessage, 0, 0)) {
     OutputDebugStringW(
-        L"Matrix Voice: failed to post the activation message");
+        L"Sardry: failed to post the activation message");
     return false;
   }
   return true;

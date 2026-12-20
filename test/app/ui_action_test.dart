@@ -4,7 +4,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix_voice/app/ui_action.dart';
+import 'package:sardry/app/ui_action.dart';
 
 void main() {
   Future<BuildContext> pump(WidgetTester tester, {Widget? child}) async {

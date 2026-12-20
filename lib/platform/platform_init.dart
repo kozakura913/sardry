@@ -16,6 +16,7 @@ import '../features/voice/voice_controller.dart';
 import '../features/voice/voice_models.dart';
 import '../features/voice/voice_providers.dart';
 import 'android_call_service.dart';
+import 'desktop_connectivity.dart';
 import 'desktop_shell.dart';
 import 'notification_settings.dart';
 import 'notifications.dart';
@@ -23,6 +24,7 @@ import 'notifications.dart';
 /// runApp の前に呼ぶ。
 Future<void> initPlatformBeforeRun() async {
   if (Platform.isAndroid) AndroidCallService.initBeforeRun();
+  installDesktopConnectivityPlatform();
 }
 
 /// アプリのライフサイクル変化でカメラ配信を自動停止すべきか。

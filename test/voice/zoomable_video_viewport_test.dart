@@ -3,11 +3,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix_voice/features/voice/ui/video_stream_tile.dart';
-import 'package:matrix_voice/features/voice/ui/zoomable_video_viewport.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/features/voice/ui/video_stream_tile.dart';
+import 'package:sardry/features/voice/ui/zoomable_video_viewport.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 void main() {
   group('computeWheelZoomMatrix', () {
@@ -775,8 +775,8 @@ void main() {
     });
   });
 
-  group('VoiceCallState videoStreams / focusedStreamId', () {
-    test('copyWith で focusedStreamId の設定とクリアができ、trackId 変化も検知できる', () {
+  group('VoiceCallState videoStreams', () {
+    test('copyWith で videoStreams を設定・クリアでき、trackId 変化も検知できる', () {
       const s1 = VoiceVideoStream(
         streamId: '@a:x|D1|screenShare',
         userId: '@a:x',
@@ -789,15 +789,11 @@ void main() {
       final s2 = s1.copyWith(trackId: 'TR_2');
       expect(s1 == s2, isFalse);
 
-      final state = const VoiceCallState().copyWith(
-        videoStreams: [s1],
-        focusedStreamId: s1.streamId,
-      );
+      final state = const VoiceCallState().copyWith(videoStreams: [s1]);
       expect(state.videoStreams, [s1]);
-      expect(state.focusedStreamId, s1.streamId);
 
-      final cleared = state.copyWith(clearFocusedStreamId: true);
-      expect(cleared.focusedStreamId, isNull);
+      final cleared = state.copyWith(videoStreams: const []);
+      expect(cleared.videoStreams, isEmpty);
     });
 
     test('migrateStreamId はハッシュ化 ID の配信 ID を正規の参加者キーへ移行する', () {

@@ -54,9 +54,60 @@ class VoiceSettingsToggleCard extends StatelessWidget {
   );
 }
 
-/// 画面共有の解像度選択肢（元の解像度 / 720p / 1080p / 1440p）のチップ一覧。
+/// 選択肢のチップ一覧（1 つだけ選べる）。画面共有の解像度・コーデックで共用する。
 ///
-/// ピッカーと設定画面で共用する。テスト用キーは `'$keyPrefix.resolution.${r.name}'`。
+/// テスト用キーは `'$keyPrefix.${keyOf(value)}'`。
+class VoiceChoiceChips<T> extends StatelessWidget {
+  const VoiceChoiceChips({
+    super.key,
+    required this.keyPrefix,
+    required this.values,
+    required this.value,
+    required this.labelOf,
+    required this.keyOf,
+    required this.onChanged,
+  });
+
+  final String keyPrefix;
+  final List<T> values;
+  final T value;
+  final String Function(T value) labelOf;
+  final String Function(T value) keyOf;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [for (final v in values) _chip(v)],
+  );
+
+  Widget _chip(T v) {
+    final selected = value == v;
+    return ChoiceChip(
+      key: Key('$keyPrefix.${keyOf(v)}'),
+      label: Text(labelOf(v)),
+      selected: selected,
+      showCheckmark: false,
+      onSelected: (_) => onChanged(v),
+      backgroundColor: MvColors.input,
+      selectedColor: MvColors.accentSurface,
+      side: BorderSide(color: selected ? MvColors.accent : MvColors.border),
+      shape: const RoundedRectangleBorder(borderRadius: MvRadius.brPill),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: selected ? MvColors.accentText : MvColors.textMuted,
+      ),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+}
+
+/// 画面共有の解像度選択肢（元の解像度 / 480p〜2160p）のチップ一覧。
+///
+/// ピッカーと設定画面で共用する。
+/// テスト用キーは `'$keyPrefix.resolution.${r.name}'`。
 class ScreenShareResolutionChips extends StatelessWidget {
   const ScreenShareResolutionChips({
     super.key,
@@ -74,47 +125,121 @@ class ScreenShareResolutionChips extends StatelessWidget {
     ScreenShareResolution resolution,
   ) => switch (resolution) {
     ScreenShareResolution.source => l10n.voiceScreenShareResolutionSource,
+    ScreenShareResolution.p480 => l10n.voiceScreenShareResolution480,
     ScreenShareResolution.p720 => l10n.voiceScreenShareResolution720,
     ScreenShareResolution.p1080 => l10n.voiceScreenShareResolution1080,
     ScreenShareResolution.p1440 => l10n.voiceScreenShareResolution1440,
+    ScreenShareResolution.p2160 => l10n.voiceScreenShareResolution2160,
   };
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final resolution in ScreenShareResolution.values)
-          _chip(l10n, resolution),
-      ],
-    );
-  }
-
-  Widget _chip(AppLocalizations l10n, ScreenShareResolution resolution) {
-    final selected = value == resolution;
-    return ChoiceChip(
-      key: Key('$keyPrefix.resolution.${resolution.name}'),
-      label: Text(labelOf(l10n, resolution)),
-      selected: selected,
-      showCheckmark: false,
-      onSelected: (_) => onChanged(resolution),
-      backgroundColor: MvColors.input,
-      selectedColor: MvColors.accentSurface,
-      side: BorderSide(color: selected ? MvColors.accent : MvColors.border),
-      shape: const RoundedRectangleBorder(borderRadius: MvRadius.brPill),
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        color: selected ? MvColors.accentText : MvColors.textMuted,
-      ),
-      visualDensity: VisualDensity.compact,
+    return VoiceChoiceChips<ScreenShareResolution>(
+      keyPrefix: '$keyPrefix.resolution',
+      values: ScreenShareResolution.values,
+      value: value,
+      labelOf: (r) => labelOf(l10n, r),
+      keyOf: (r) => r.name,
+      onChanged: onChanged,
     );
   }
 }
 
-/// 画面共有の数値設定（フレームレート・ビットレート）の見出し＋スライダー。
+/// カメラ配信の解像度選択肢（480p / 720p / 1080p）のチップ一覧。
+///
+/// テスト用キーは `'$keyPrefix.resolution.${r.name}'`。
+class CameraResolutionChips extends StatelessWidget {
+  const CameraResolutionChips({
+    super.key,
+    required this.keyPrefix,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String keyPrefix;
+  final CameraResolution value;
+  final ValueChanged<CameraResolution> onChanged;
+
+  static String labelOf(AppLocalizations l10n, CameraResolution resolution) =>
+      switch (resolution) {
+        CameraResolution.p480 => l10n.voiceCameraResolution480,
+        CameraResolution.p720 => l10n.voiceCameraResolution720,
+        CameraResolution.p1080 => l10n.voiceCameraResolution1080,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return VoiceChoiceChips<CameraResolution>(
+      keyPrefix: '$keyPrefix.resolution',
+      values: CameraResolution.values,
+      value: value,
+      labelOf: (r) => labelOf(l10n, r),
+      keyOf: (r) => r.name,
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// 画面共有のフレームレート選択肢（5 / 30 / 60 fps）のチップ一覧。
+///
+/// ピッカーと設定画面で共用する。
+/// テスト用キーは `'$keyPrefix.fps.5'` / `'.30'` / `'.60'`。
+class ScreenShareFpsChips extends StatelessWidget {
+  const ScreenShareFpsChips({
+    super.key,
+    required this.keyPrefix,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String keyPrefix;
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return VoiceChoiceChips<int>(
+      keyPrefix: '$keyPrefix.fps',
+      values: kScreenShareFpsOptions,
+      value: value,
+      labelOf: l10n.voiceScreenShareFpsValue,
+      keyOf: (fps) => '$fps',
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// 画面共有のコーデック選択肢（VP8 / VP9 / H.264）のチップ一覧。
+///
+/// ピッカーと設定画面で共用する。
+/// テスト用キーは `'$keyPrefix.codec.<name>'`。
+class ScreenShareCodecChips extends StatelessWidget {
+  const ScreenShareCodecChips({
+    super.key,
+    required this.keyPrefix,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String keyPrefix;
+  final ScreenShareCodec value;
+  final ValueChanged<ScreenShareCodec> onChanged;
+
+  @override
+  Widget build(BuildContext context) => VoiceChoiceChips<ScreenShareCodec>(
+    keyPrefix: '$keyPrefix.codec',
+    values: ScreenShareCodec.values,
+    value: value,
+    labelOf: (codec) => codec.label,
+    keyOf: (codec) => codec.name,
+    onChanged: onChanged,
+  );
+}
+
+/// 画面共有・カメラの数値設定の見出し＋スライダー。
 ///
 /// ピッカーと設定画面で共用し、刻み幅やフォーマットのズレを防ぐ。
 class ScreenShareSettingSlider extends StatelessWidget {

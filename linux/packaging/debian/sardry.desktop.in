@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=@DISPLAY_NAME@
+Comment=Matrix client with chat and voice channels
+Exec=/usr/bin/@COMMAND@
+Icon=@APP_ID@
+Terminal=false
+Categories=Network;InstantMessaging;
+StartupNotify=true
+StartupWMClass=@APP_ID@

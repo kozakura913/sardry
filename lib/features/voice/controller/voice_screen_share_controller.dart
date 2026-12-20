@@ -12,6 +12,7 @@ import 'package:meta/meta.dart';
 
 import '../../../core/logging.dart';
 import '../broadcast_settings.dart';
+import '../screen_share_options.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
 import '../whip/whip_models.dart';

@@ -2,9 +2,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix_voice/features/voice/ui/video_stream_tile.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/features/voice/ui/video_stream_tile.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 const _mutedStream = VoiceVideoStream(
   streamId: '@alice:example.org|DEV1|screenShare',

@@ -1,9 +1,11 @@
-// 画面共有の設定（解像度・フレームレート・ビットレート・システム音声・カーソル）。
+// 画面共有の設定（解像度・フレームレート・ビットレート・コーデック・システム音声・
+// カーソル）。
 //
 // 画面共有はデスクトップ（Linux / Windows）専用の機能だが、表示制御は
 // SettingsPage 側で行い、このウィジェット自体はプラットフォーム分岐を持たない。
 // 値は [broadcastSettingsProvider] と同期し、変更のたびに保存する
 // （配信中のフレームレート・ビットレートは VoiceController 側で即時反映される）。
+// OBS (WHIP) 入力を使う環境では、待受けの URL・トークン・ポートもここで編集する。
 
 import 'dart:async';
 
@@ -14,51 +16,29 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/l10n.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets/mv_card.dart';
-import '../../../l10n/generated/app_localizations.dart';
 import '../broadcast_settings.dart';
 import '../voice_error_format.dart';
 import '../voice_providers.dart';
 import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
+import 'screen_share_quality_controls.dart';
 import 'voice_settings_widgets.dart';
 
-class ScreenShareSettingsPage extends ConsumerStatefulWidget {
+class ScreenShareSettingsPage extends ConsumerWidget {
   const ScreenShareSettingsPage({super.key, this.embedded = false});
 
   /// true のときはスクロール領域だけを返す（設定画面のサブページ用）。
   final bool embedded;
 
   @override
-  ConsumerState<ScreenShareSettingsPage> createState() =>
-      _ScreenShareSettingsPageState();
-}
-
-class _ScreenShareSettingsPageState
-    extends ConsumerState<ScreenShareSettingsPage> {
-  /// スライダーのドラッグ中だけ使う表示用の値。null なら保存値を表示する。
-  double? _draggingFps;
-  double? _draggingBitrate;
-
-  void _update(BroadcastSettings Function(BroadcastSettings) change) {
-    // 変更は即時保存する（画面を離れる前に確定させる）。
-    unawaited(ref.read(broadcastSettingsProvider.notifier).change(change));
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final settings =
         ref.watch(broadcastSettingsProvider).value ?? const BroadcastSettings();
-
-    final fps = (_draggingFps ?? settings.screenShareFps.toDouble()).clamp(
-      kMinScreenShareFps.toDouble(),
-      kMaxScreenShareFps.toDouble(),
-    );
-    final bitrate =
-        (_draggingBitrate ?? settings.screenShareBitrateKbps.toDouble()).clamp(
-          kMinScreenShareBitrateKbps.toDouble(),
-          kMaxScreenShareBitrateKbps.toDouble(),
-        );
+    void update(BroadcastSettings Function(BroadcastSettings) change) {
+      // 変更は即時保存する（画面を離れる前に確定させる）。
+      unawaited(ref.read(broadcastSettingsProvider.notifier).change(change));
+    }
 
     final body = ListView(
       padding: const EdgeInsets.all(24),
@@ -70,54 +50,25 @@ class _ScreenShareSettingsPageState
         const SizedBox(height: 2),
         Text(l10n.voiceScreenShareSettingsDescription, style: MvText.dim),
         const SizedBox(height: 20),
-        Text(l10n.voiceScreenShareResolutionTitle, style: MvText.section),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ScreenShareResolutionChips(
+        _buildCard(
+          child: ScreenShareQualityControls(
             keyPrefix: 'screenShareSettings',
-            value: settings.screenShareResolution,
-            onChanged: (resolution) =>
-                _update((s) => s.copyWith(screenShareResolution: resolution)),
-          ),
-        ),
-        const SizedBox(height: 16),
-        _buildSliderCard(
-          child: ScreenShareSettingSlider(
-            sliderKey: const Key('screenShareSettings.fpsSlider'),
-            title: l10n.voiceScreenShareFpsTitle,
-            formatValue: l10n.voiceScreenShareFpsValue,
-            min: kMinScreenShareFps,
-            max: kMaxScreenShareFps,
-            divisions: kMaxScreenShareFps - kMinScreenShareFps,
-            value: fps,
-            clampValue: clampScreenShareFps,
-            onChanged: (v) => setState(() => _draggingFps = v),
-            onChangeEnd: (next) {
-              setState(() => _draggingFps = null);
-              _update((s) => s.copyWith(screenShareFps: next));
-            },
+            settings: settings,
+            onResolutionChanged: (resolution) =>
+                update((s) => s.copyWith(screenShareResolution: resolution)),
+            onFpsChanged: (fps) =>
+                update((s) => s.copyWith(screenShareFps: fps)),
+            onBitrateChanged: (bitrate) =>
+                update((s) => s.copyWith(screenShareBitrateKbps: bitrate)),
           ),
         ),
         const SizedBox(height: 10),
-        _buildSliderCard(
-          child: ScreenShareSettingSlider(
-            sliderKey: const Key('screenShareSettings.bitrateSlider'),
-            title: l10n.voiceScreenShareBitrateTitle,
-            formatValue: l10n.voiceScreenShareBitrateValue,
-            min: kMinScreenShareBitrateKbps,
-            max: kMaxScreenShareBitrateKbps,
-            // 100 kbps 刻み。
-            divisions:
-                (kMaxScreenShareBitrateKbps - kMinScreenShareBitrateKbps) ~/
-                100,
-            value: bitrate,
-            clampValue: clampScreenShareBitrateKbps,
-            onChanged: (v) => setState(() => _draggingBitrate = v),
-            onChangeEnd: (next) {
-              setState(() => _draggingBitrate = null);
-              _update((s) => s.copyWith(screenShareBitrateKbps: next));
-            },
+        _buildCard(
+          child: ScreenShareCodecControls(
+            keyPrefix: 'screenShareSettings',
+            value: settings.screenShareCodec,
+            onChanged: (codec) =>
+                update((s) => s.copyWith(screenShareCodec: codec)),
           ),
         ),
         const SizedBox(height: 14),
@@ -128,7 +79,7 @@ class _ScreenShareSettingsPageState
             sub: l10n.voiceScreenShareAudioSub,
             value: settings.screenShareAudioEnabled,
             onChanged: (v) =>
-                _update((s) => s.copyWith(screenShareAudioEnabled: v)),
+                update((s) => s.copyWith(screenShareAudioEnabled: v)),
           ),
         ),
         const SizedBox(height: 10),
@@ -139,12 +90,12 @@ class _ScreenShareSettingsPageState
             sub: l10n.voiceScreenShareCursorSub,
             value: settings.screenShareShowCursor,
             onChanged: (v) =>
-                _update((s) => s.copyWith(screenShareShowCursor: v)),
+                update((s) => s.copyWith(screenShareShowCursor: v)),
           ),
         ),
         if (ref.watch(whipInputSupportedProvider).value == true) ...[
           const SizedBox(height: 20),
-          _buildWhipSection(l10n),
+          const _WhipSettingsSection(),
         ],
         const SizedBox(height: 12),
         MvCard(
@@ -158,7 +109,7 @@ class _ScreenShareSettingsPageState
         ),
       ],
     );
-    return widget.embedded
+    return embedded
         ? body
         : Center(
             child: ConstrainedBox(
@@ -168,15 +119,27 @@ class _ScreenShareSettingsPageState
           );
   }
 
-  Widget _buildSliderCard({required Widget child}) => MvCard(
+  Widget _buildCard({required Widget child}) => MvCard(
     shadow: false,
     color: MvColors.cardRaised,
-    padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
     child: child,
   );
+}
 
-  // ---------------------------------------------------------------- WHIP
+/// OBS (WHIP) 入力の設定節（URL・トークン・ポート・待受け状態・推奨設定）。
+///
+/// WHIP 入力に対応する環境（Linux でエンコード済みリレーが使えるビルド）でだけ
+/// 表示する。表示の可否は呼び出し側が [whipInputSupportedProvider] で判定する。
+class _WhipSettingsSection extends ConsumerStatefulWidget {
+  const _WhipSettingsSection();
 
+  @override
+  ConsumerState<_WhipSettingsSection> createState() =>
+      _WhipSettingsSectionState();
+}
+
+class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
   /// WHIP 設定のポート入力欄（設定の読み込み完了後に生成する）。
   TextEditingController? _portController;
 
@@ -189,20 +152,22 @@ class _ScreenShareSettingsPageState
     super.dispose();
   }
 
-  Future<void> _copyWhipText(String text, String copiedMessage) async {
+  Future<void> _copyText(String text, String copiedMessage) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(copiedMessage)));
   }
 
-  Future<void> _saveWhipPort() async {
+  Future<void> _savePort() async {
     final raw = int.tryParse(_portController?.text ?? '');
     if (raw == null) return;
     await ref.read(whipConfigProvider.notifier).setPort(clampWhipPort(raw));
   }
 
-  Widget _buildWhipSection(AppLocalizations l10n) {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final config = ref.watch(whipConfigProvider).value;
     final runtime = ref.watch(whipRuntimeProvider);
     final server = runtime.server;
@@ -243,7 +208,7 @@ class _ScreenShareSettingsPageState
                     icon: const Icon(Icons.copy, size: 16),
                     tooltip: l10n.e2eeRecoveryKeyCopy,
                     onPressed: () => unawaited(
-                      _copyWhipText(
+                      _copyText(
                         whipUrl(
                           server is WhipServerListening ? server.port : port,
                         ),
@@ -275,10 +240,7 @@ class _ScreenShareSettingsPageState
                     onPressed: config == null
                         ? null
                         : () => unawaited(
-                            _copyWhipText(
-                              config.token,
-                              l10n.voiceWhipTokenCopied,
-                            ),
+                            _copyText(config.token, l10n.voiceWhipTokenCopied),
                           ),
                   ),
                   IconButton(
@@ -312,7 +274,7 @@ class _ScreenShareSettingsPageState
                   const SizedBox(width: 10),
                   TextButton(
                     key: const Key('screenShareSettings.whipPortSave'),
-                    onPressed: () => unawaited(_saveWhipPort()),
+                    onPressed: () => unawaited(_savePort()),
                     child: Text(l10n.voiceWhipPortSave),
                   ),
                 ],

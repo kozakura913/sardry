@@ -11,14 +11,14 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/features/voice/voice_providers.dart';
-import 'package:matrix_voice/features/voice/whip/whip_models.dart';
-import 'package:matrix_voice/features/voice/whip/whip_providers.dart';
-import 'package:matrix_voice/features/voice/whip/whip_server.dart';
-import 'package:matrix_voice/features/voice/whip/whip_session.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/features/voice/voice_providers.dart';
+import 'package:sardry/features/voice/whip/whip_models.dart';
+import 'package:sardry/features/voice/whip/whip_providers.dart';
+import 'package:sardry/features/voice/whip/whip_server.dart';
+import 'package:sardry/features/voice/whip/whip_session.dart';
 
 class _MockVoiceController extends Mock implements VoiceController {}
 

@@ -8,13 +8,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/app/app.dart';
-import 'package:matrix_voice/features/chat/composer.dart';
-import 'package:matrix_voice/features/chat/composer_state.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
 import 'package:mocktail/mocktail.dart';
 // ignore: depend_on_referenced_packages
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:sardry/app/app.dart';
+import 'package:sardry/features/chat/composer.dart';
+import 'package:sardry/features/chat/composer_state.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 class _MockRoom extends Mock implements Room {}
 

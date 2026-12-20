@@ -474,7 +474,7 @@ Future<(Client, DemoServer)> createDemoClient() async {
     sqfliteFactory: databaseFactoryFfi,
   );
   final client = Client(
-    'Matrix Voice Demo',
+    'Sardry Demo',
     httpClient: server.client,
     database: db,
     importantStateEvents: {

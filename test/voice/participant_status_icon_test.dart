@@ -3,10 +3,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix_voice/app/theme.dart';
-import 'package:matrix_voice/features/voice/ui/participant_tile.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/app/theme.dart';
+import 'package:sardry/features/voice/ui/participant_tile.dart';
+import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 Widget _wrap(VoiceParticipant participant) => ProviderScope(
   child: MaterialApp(

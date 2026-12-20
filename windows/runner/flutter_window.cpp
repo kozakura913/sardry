@@ -33,7 +33,7 @@ bool FlutterWindow::OnCreate() {
   lifecycle_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(),
-          "dev.ast.matrixvoice/lifecycle",
+          "com.tomadoi.app.sardry/lifecycle",
           &flutter::StandardMethodCodec::GetInstance());
   lifecycle_channel_->SetMethodCallHandler(
       [](const flutter::MethodCall<flutter::EncodableValue>& call,

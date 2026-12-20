@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
@@ -11,7 +12,7 @@ import '../../core/client_manager.dart';
 
 const _maxThumbCacheEntries = 500;
 final _thumbCache = <String, Future<Uri>>{};
-final _inFlightEvictions = <String, Future<void>>{};
+final _inFlightEvictions = <Object, Future<void>>{};
 
 /// サムネイル URI キャッシュをクリアする（ログアウト時やテスト用）。
 void clearMxcThumbCache() {
@@ -19,16 +20,25 @@ void clearMxcThumbCache() {
   _inFlightEvictions.clear();
 }
 
-String _thumbCacheKey(Client client, Uri mxc, int size) =>
-    '${client.homeserver ?? ''}|$mxc@$size';
+String _thumbCacheKey(
+  Client client,
+  Uri mxc,
+  int size,
+  ThumbnailMethod method,
+  bool animated,
+) =>
+    '${client.homeserver ?? ''}|$mxc@$size#${method.name}'
+    '${animated ? '|animated' : ''}';
 
 Future<Uri> _thumbnailUri(
   Client client,
   Uri mxc,
   int size, {
+  ThumbnailMethod method = ThumbnailMethod.crop,
+  bool animated = false,
   Future<Uri> Function(Client, Uri, int)? resolver,
 }) {
-  final key = _thumbCacheKey(client, mxc, size);
+  final key = _thumbCacheKey(client, mxc, size, method, animated);
   final existing = _thumbCache[key];
   if (existing != null) return existing;
 
@@ -39,7 +49,8 @@ Future<Uri> _thumbnailUri(
           client,
           width: size,
           height: size,
-          method: ThumbnailMethod.crop,
+          method: method,
+          animated: animated,
         );
   wrapped = raw.then(
     (uri) {
@@ -66,9 +77,11 @@ Future<Uri> _thumbnailUri(
 Future<void> _dedupedEvict({
   required String url,
   required String? cacheKey,
+  required BaseCacheManager? cacheManager,
   required Future<void> Function(String url, {String? cacheKey}) evict,
 }) {
-  final k = cacheKey ?? url;
+  // 同じ cacheKey でもマネージャが違えば別の eviction として扱う。
+  final k = (cacheManager, cacheKey ?? url);
   final inFlight = _inFlightEvictions[k];
   if (inFlight != null) return inFlight;
   final future = evict(url, cacheKey: cacheKey)
@@ -95,6 +108,9 @@ class MxcImage extends ConsumerStatefulWidget {
     required this.uri,
     required this.size,
     this.fit = BoxFit.cover,
+    this.thumbnailMethod = ThumbnailMethod.crop,
+    this.animated = false,
+    this.cacheManager,
     this.placeholder,
     @visibleForTesting this.resolveUri,
     @visibleForTesting this.retryDelay,
@@ -107,6 +123,16 @@ class MxcImage extends ConsumerStatefulWidget {
   /// 取得するサムネイルの一辺（論理ピクセル）。
   final double size;
   final BoxFit fit;
+
+  /// サムネイルの縮小方法。カスタム絵文字は [ThumbnailMethod.scale] を使う。
+  final ThumbnailMethod thumbnailMethod;
+
+  /// true ならアニメーションを維持するサムネイルを要求する（MSC2705）。
+  final bool animated;
+
+  /// 画像のディスクキャッシュに使うマネージャ。未指定なら CachedNetworkImage の既定を使う。
+  final BaseCacheManager? cacheManager;
+
   final Widget? placeholder;
   final Future<Uri> Function(Client, Uri, int)? resolveUri;
   final Duration Function(int attempt)? retryDelay;
@@ -138,7 +164,11 @@ class _MxcImageState extends ConsumerState<MxcImage> {
   @override
   void didUpdateWidget(covariant MxcImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.uri != widget.uri || oldWidget.size != widget.size) {
+    if (oldWidget.uri != widget.uri ||
+        oldWidget.size != widget.size ||
+        oldWidget.thumbnailMethod != widget.thumbnailMethod ||
+        oldWidget.animated != widget.animated ||
+        oldWidget.cacheManager != widget.cacheManager) {
       _resetRetry(bumpNonce: true);
     }
   }
@@ -172,13 +202,20 @@ class _MxcImageState extends ConsumerState<MxcImage> {
     _retryTimer = Timer(delay, () async {
       if (evictUrl != null && evictUrl.isNotEmpty) {
         try {
+          final cacheManager = widget.cacheManager;
           final evict =
               widget.evictCache ??
-              ((String url, {String? cacheKey}) =>
-                  CachedNetworkImage.evictFromCache(url, cacheKey: cacheKey));
+              (String url, {String? cacheKey}) async {
+                await CachedNetworkImage.evictFromCache(
+                  url,
+                  cacheKey: cacheKey,
+                  cacheManager: cacheManager,
+                );
+              };
           await _dedupedEvict(
             url: evictUrl,
             cacheKey: evictCacheKey,
+            cacheManager: cacheManager,
             evict: evict,
           );
         } on Object {
@@ -206,6 +243,8 @@ class _MxcImageState extends ConsumerState<MxcImage> {
       client,
       widget.uri,
       px,
+      method: widget.thumbnailMethod,
+      animated: widget.animated,
       resolver: widget.resolveUri,
     );
   }
@@ -224,7 +263,9 @@ class _MxcImageState extends ConsumerState<MxcImage> {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final px = (widget.size * dpr).round().clamp(32, 800);
     final fallback = widget.placeholder ?? const SizedBox.shrink();
-    final cacheKey = '${widget.uri}@$px';
+    final cacheKey =
+        '${widget.uri}@$px#${widget.thumbnailMethod.name}'
+        '${widget.animated ? '-animated' : ''}';
 
     return FutureBuilder<Uri>(
       future: _ensureUriFuture(client, px, cacheKey),
@@ -271,6 +312,7 @@ class _MxcImageState extends ConsumerState<MxcImage> {
           key: ValueKey('$cacheKey#$_reloadNonce'),
           imageUrl: url,
           cacheKey: cacheKey,
+          cacheManager: widget.cacheManager,
           httpHeaders: headers,
           fit: widget.fit,
           fadeInDuration: const Duration(milliseconds: 120),

@@ -1,0 +1,13 @@
+Package: @PACKAGE@
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: 4ster1sk <146138447+4ster1sk@users.noreply.github.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: @DEPENDS@
+Section: net
+Priority: optional
+Homepage: https://github.com/sardry-dev/Sardry
+Description: Matrix client with chat and voice channels
+ Sardry is a Matrix client with chat and persistent voice channels.
+ .
+ This package provides the @DISPLAY_NAME@ build (@CHANNEL@ channel).

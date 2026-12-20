@@ -6,8 +6,8 @@ import 'dart:collection';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix_api_lite.dart' show MatrixException;
-import 'package:matrix_voice/features/voice/rtc/call_membership.dart';
-import 'package:matrix_voice/features/voice/rtc/membership_manager.dart';
+import 'package:sardry/features/voice/rtc/call_membership.dart';
+import 'package:sardry/features/voice/rtc/membership_manager.dart';
 
 const t0 = 1700000000000;
 

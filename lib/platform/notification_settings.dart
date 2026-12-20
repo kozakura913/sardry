@@ -3,11 +3,15 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/logging.dart';
 
-class NotificationSettings {
+part 'notification_settings.freezed.dart';
+
+@freezed
+class NotificationSettings with _$NotificationSettings {
   const NotificationSettings({
     this.enabled = true,
     this.mentionsAndDmsOnly = true,
@@ -44,18 +48,6 @@ class NotificationSettings {
 
   /// デスクトップ: ウィンドウを閉じてもトレイに残る。
   final bool closeToTray;
-
-  NotificationSettings copyWith({
-    bool? enabled,
-    bool? mentionsAndDmsOnly,
-    bool? playSound,
-    bool? closeToTray,
-  }) => NotificationSettings(
-    enabled: enabled ?? this.enabled,
-    mentionsAndDmsOnly: mentionsAndDmsOnly ?? this.mentionsAndDmsOnly,
-    playSound: playSound ?? this.playSound,
-    closeToTray: closeToTray ?? this.closeToTray,
-  );
 
   Map<String, Object?> toJson() => {
     'enabled': enabled,

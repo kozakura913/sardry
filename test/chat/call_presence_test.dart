@@ -1,8 +1,8 @@
 // 通話の入退室の判定（Issue #64）。
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/chat/call_presence.dart';
-import 'package:matrix_voice/features/voice/rtc/call_membership.dart';
+import 'package:sardry/features/chat/call_presence.dart';
+import 'package:sardry/features/voice/rtc/call_membership.dart';
 
 const _alice = '@alice:example.org';
 const _bob = '@bob:example.org';

@@ -7,24 +7,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:matrix_voice/features/update/build_info.dart';
-import 'package:matrix_voice/features/update/update_checker.dart';
-import 'package:matrix_voice/features/update/update_providers.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/features/update/build_info.dart';
+import 'package:sardry/features/update/update_checker.dart';
+import 'package:sardry/features/update/update_providers.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _repo = 'shiroha-a/niboshi';
 const _current = BuildInfo(
+  channel: BuildChannel.nightly,
+  versionName: '2026.12.13+100',
   buildNumber: 100,
   commitSha: 'aaaaaaa1111',
   repository: _repo,
 );
 
 Map<String, Object?> _manifest({
+  String version = '2026.12.13+120',
   int build = 120,
   String commit = 'bbbbbbb2222',
   String title = '新機能 (#80)',
 }) => {
+  'version': version,
   'build': build,
   'commit': commit,
   'title': title,
@@ -46,14 +50,55 @@ RemoteBuild _remote({int build = 120, String commit = 'bbbbbbb2222'}) =>
 void main() {
   final l10n = lookupAppLocalizations(const Locale('ja'));
 
+  group('BuildChannel', () {
+    test('--dart-define の値を解釈し、未知の値は開発ビルド', () {
+      expect(BuildChannel.parse('nightly'), BuildChannel.nightly);
+      expect(BuildChannel.parse('debug'), BuildChannel.debug);
+      expect(BuildChannel.parse('release'), BuildChannel.release);
+      expect(BuildChannel.parse(' Nightly '), BuildChannel.nightly);
+      expect(BuildChannel.parse('DEBUG'), BuildChannel.debug);
+      expect(BuildChannel.parse(''), BuildChannel.dev);
+      expect(BuildChannel.parse('unknown'), BuildChannel.dev);
+    });
+  });
+
   group('BuildInfo', () {
-    test('ビルド番号とリポジトリがあれば CI のビルド', () {
+    test('Nightly のビルド番号とリポジトリがあれば CI のビルド', () {
+      expect(_current.isNightly, isTrue);
       expect(_current.isCiBuild, isTrue);
       expect(_current.label(l10n), 'ビルド 100（aaaaaaa）');
       expect(const BuildInfo().isCiBuild, isFalse);
       expect(const BuildInfo().label(l10n), '開発ビルド');
       expect(const BuildInfo(buildNumber: 1).isCiBuild, isFalse);
-      expect(const BuildInfo(buildNumber: 1).label(l10n), 'ビルド 1');
+      expect(const BuildInfo(buildNumber: 1).label(l10n), '開発ビルド');
+    });
+
+    test('デバッグ・リリースビルドは更新を確認しない', () {
+      const debug = BuildInfo(
+        channel: BuildChannel.debug,
+        buildNumber: 100,
+        commitSha: 'aaaaaaa1111',
+        repository: _repo,
+      );
+      expect(debug.isNightly, isFalse);
+      expect(debug.isCiBuild, isFalse);
+      expect(debug.label(l10n), '開発ビルド');
+
+      const debugWithVersion = BuildInfo(
+        channel: BuildChannel.debug,
+        versionName: '1.0.0+1',
+      );
+      expect(debugWithVersion.isCiBuild, isFalse);
+      expect(debugWithVersion.label(l10n), '1.0.0+1');
+
+      const release = BuildInfo(
+        channel: BuildChannel.release,
+        versionName: '1.0.0+1',
+        buildNumber: 100,
+        commitSha: 'aaaaaaa1111',
+        repository: _repo,
+      );
+      expect(release.isCiBuild, isFalse);
     });
   });
 
@@ -96,6 +141,7 @@ void main() {
   group('RemoteBuild.fromManifest', () {
     test('必要な値を取り出し、ページはリリースの nightly', () {
       final b = _remote();
+      expect(b.version, '2026.12.13+120');
       expect(b.buildNumber, 120);
       expect(b.shortSha, 'bbbbbbb');
       expect(b.title, '新機能 (#80)');
@@ -104,6 +150,30 @@ void main() {
         'https://github.com/shiroha-a/niboshi/releases/tag/nightly',
       );
       expect(b.createdAt, DateTime.utc(2026, 12, 13, 8));
+    });
+
+    test('version は任意で、欠けていても・不正でも無視する', () {
+      final missing = RemoteBuild.fromManifest(
+        {..._manifest()}..remove('version'),
+        repository: _repo,
+      );
+      expect(missing, isNotNull);
+      expect(missing!.version, isNull);
+      expect(missing.buildNumber, 120);
+
+      final invalidType = RemoteBuild.fromManifest({
+        ..._manifest(),
+        'version': 120,
+      }, repository: _repo);
+      expect(invalidType, isNotNull);
+      expect(invalidType!.version, isNull);
+
+      final empty = RemoteBuild.fromManifest({
+        ..._manifest(),
+        'version': '',
+      }, repository: _repo);
+      expect(empty, isNotNull);
+      expect(empty!.version, isNull);
     });
 
     test('欠けた値・型の違う値は使わない', () {
@@ -148,6 +218,16 @@ void main() {
     test('開発ビルドには通知しない', () {
       expect(isNewerBuild(const BuildInfo(), _remote()), isFalse);
     });
+
+    test('デバッグビルドには通知しない', () {
+      const debug = BuildInfo(
+        channel: BuildChannel.debug,
+        buildNumber: 100,
+        commitSha: 'aaaaaaa1111',
+        repository: _repo,
+      );
+      expect(isNewerBuild(debug, _remote()), isFalse);
+    });
   });
 
   group('fetchLatestNightly', () {
@@ -155,10 +235,11 @@ void main() {
       late Uri asked;
       final client = MockClient((req) async {
         asked = req.url;
-        expect(req.headers['User-Agent'], 'MatrixVoice-UpdateCheck');
+        expect(req.headers['User-Agent'], 'Sardry-UpdateCheck');
         return _ok(_manifest());
       });
       final b = await fetchLatestNightly(client, _repo);
+      expect(b?.version, '2026.12.13+120');
       expect(b?.buildNumber, 120);
       expect(
         asked.toString(),
@@ -258,6 +339,20 @@ void main() {
 
     test('開発ビルドは問い合わせない', () async {
       final c = make(info: const BuildInfo());
+      await c.read(updateSettingsProvider.future);
+      await c.read(updateCheckProvider.notifier).check();
+      expect(calls, 0);
+      expect(c.read(availableUpdateProvider), isNull);
+    });
+
+    test('デバッグビルドは問い合わせない', () async {
+      const debug = BuildInfo(
+        channel: BuildChannel.debug,
+        buildNumber: 100,
+        commitSha: 'aaaaaaa1111',
+        repository: _repo,
+      );
+      final c = make(info: debug);
       await c.read(updateSettingsProvider.future);
       await c.read(updateCheckProvider.notifier).check();
       expect(calls, 0);

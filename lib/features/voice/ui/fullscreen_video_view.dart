@@ -381,7 +381,7 @@ Future<void> openFullscreenVideo(
   if (route == null || !route.isCurrent) return;
 
   final session = await (enterFullscreen ?? enterVideoFullscreen)();
-  // 呼び出し元のウィジェットは setFocusedStream などで差し替わる場合があるため、
+  // 呼び出し元のウィジェットは watchStream などで再構築される場合があるため、
   // context ではなく開始時に取得したルート／Navigator の状態で安全に判定する。
   // await 中に別ルートが開いた／戻る操作が始まった場合は起動しない。
   if (!route.isActive || !route.isCurrent) {

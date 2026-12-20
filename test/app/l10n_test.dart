@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/app/l10n.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
+import 'package:sardry/app/l10n.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 void main() {
   group('resolveEffectiveLocale', () {

@@ -5,12 +5,12 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/features/voice/ptt_service.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
-import 'package:matrix_voice/platform/desktop_shell.dart';
-import 'package:matrix_voice/platform/notifications.dart';
-import 'package:matrix_voice/platform/platform_init.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/voice/ptt_service.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
+import 'package:sardry/platform/desktop_shell.dart';
+import 'package:sardry/platform/notifications.dart';
+import 'package:sardry/platform/platform_init.dart';
 
 class _MockVoiceController extends Mock implements VoiceController {}
 

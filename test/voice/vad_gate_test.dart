@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/voice/vad_gate.dart';
+import 'package:sardry/features/voice/vad_gate.dart';
 
 void main() {
   group('VadGate', () {

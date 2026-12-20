@@ -6,8 +6,8 @@
 // - v34.0.0 spec/unit/matrixrtc/CallMembership.spec.ts（CallMembershipDataLegacy）
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/voice/rtc/call_membership.dart';
-import 'package:matrix_voice/features/voice/rtc/matrix_rtc_session.dart';
+import 'package:sardry/features/voice/rtc/call_membership.dart';
+import 'package:sardry/features/voice/rtc/matrix_rtc_session.dart';
 
 /// js-sdk spec/unit/matrixrtc/mocks.ts の sessionMembershipTemplate（user_id はテスト用の付加情報なので除いた）。
 Map<String, Object?> sessionMembershipTemplate() => {

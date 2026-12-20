@@ -3,7 +3,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,31 +12,17 @@ import '../../../app/widgets/mv_card.dart';
 import '../../../platform/android_call_service.dart';
 import '../audio_backend.dart';
 import '../audio_settings.dart';
-import '../ptt_service.dart';
 import '../voice_controller.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
 import '../voice_providers.dart';
+import 'voice_battery_optimization_card.dart';
+import 'voice_input_gain_card.dart';
+import 'voice_mode_switch.dart';
+import 'voice_noise_suppression_switch.dart';
+import 'voice_ptt_key_box.dart';
 import 'voice_settings_widgets.dart';
-
-Future<void> openVoiceSettings(BuildContext context) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => Scaffold(
-          backgroundColor: MvColors.base,
-          appBar: AppBar(
-            title: Text(context.l10n.voiceSettings),
-            backgroundColor: MvColors.base,
-          ),
-          // AppBar があるため上は詰めず、ナビゲーションバー分の下余白だけ確保する。
-          body: const SafeArea(top: false, child: VoiceSettingsPage()),
-        ),
-      ),
-    );
-
-/// 入力レベルメーターの範囲（dBFS）。
-const _minDb = -80.0;
-const _maxDb = 0.0;
+import 'voice_vad_meter.dart';
 
 class VoiceSettingsPage extends ConsumerStatefulWidget {
   const VoiceSettingsPage({super.key, this.embedded = false});
@@ -221,7 +206,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
         const SizedBox(height: 22),
         Text(context.l10n.voiceInputMode, style: MvText.dim),
         const SizedBox(height: 6),
-        _ModeSwitch(
+        VoiceModeSwitch(
           value: settings.inputMode,
           onChanged: (m) => unawaited(_update((s) => s.copyWith(inputMode: m))),
         ),
@@ -256,7 +241,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
             ],
           ),
           const SizedBox(height: 8),
-          _VadMeter(
+          VoiceVadMeter(
             level: _controller.inputLevelDb,
             threshold: settings.vadThresholdDb,
             onChanged: (v) =>
@@ -265,14 +250,14 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
           const SizedBox(height: 4),
           Text(context.l10n.voiceVadBelowThreshold, style: MvText.dim),
         ] else
-          _PttKeyBox(
+          VoicePttKeyBox(
             keyName: settings.pttKey,
             onChanged: (k) => unawaited(_update((s) => s.copyWith(pttKey: k))),
           ),
         const SizedBox(height: 24),
         Text(context.l10n.voiceNoiseSuppression, style: MvText.dim),
         const SizedBox(height: 6),
-        _NoiseSuppressionSwitch(
+        VoiceNoiseSuppressionSwitch(
           value: settings.noiseSuppressionMode,
           rnnoiseEnabled: rnnoiseSupported,
           onChanged: (m) =>
@@ -292,7 +277,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
           ),
         ],
         const SizedBox(height: 16),
-        _InputGainCard(
+        VoiceInputGainCard(
           gainDb: settings.inputGainDb,
           enabled: rnnoiseSupported,
           liveUpdate:
@@ -413,7 +398,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
             style: MvText.dim,
           ),
           const SizedBox(height: 6),
-          _BatteryOptimizationCard(
+          VoiceBatteryOptimizationCard(
             ignoring: _ignoringBatteryOptimizations,
             onOpenSettings: () => unawaited(_openBatteryOptimizationSettings()),
           ),
@@ -428,526 +413,5 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
               child: body,
             ),
           );
-  }
-}
-
-class _ModeSwitch extends StatelessWidget {
-  const _ModeSwitch({required this.value, required this.onChanged});
-  final VoiceInputMode value;
-  final ValueChanged<VoiceInputMode> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget seg(VoiceInputMode m, String label) {
-      final on = m == value;
-      return Expanded(
-        child: GestureDetector(
-          onTap: () => onChanged(m),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              gradient: on ? MvColors.accentGradient : null,
-              borderRadius: MvRadius.brPill,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              '${on ? '●' : '○'} $label',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-                color: on ? MvColors.onAccent : MvColors.textMuted,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: MvColors.input,
-        borderRadius: MvRadius.brPill,
-        border: Border.all(color: MvColors.border),
-      ),
-      child: Row(
-        children: [
-          seg(VoiceInputMode.vad, context.l10n.voiceInputModeVad),
-          seg(VoiceInputMode.pushToTalk, context.l10n.voiceInputModePtt),
-        ],
-      ),
-    );
-  }
-}
-
-/// 入力レベル（グラデーション）としきい値つまみ。
-class _VadMeter extends StatelessWidget {
-  const _VadMeter({
-    required this.level,
-    required this.threshold,
-    required this.onChanged,
-  });
-  final Stream<double> level;
-  final double threshold;
-  final ValueChanged<double> onChanged;
-
-  double _frac(double db) =>
-      ((db - _minDb) / (_maxDb - _minDb)).clamp(0.0, 1.0);
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        final w = c.maxWidth;
-        void set(double dx) => onChanged(
-          (_minDb + (dx / w).clamp(0, 1) * (_maxDb - _minDb)).roundToDouble(),
-        );
-        return GestureDetector(
-          onTapDown: (d) => set(d.localPosition.dx),
-          onHorizontalDragUpdate: (d) => set(d.localPosition.dx),
-          child: SizedBox(
-            height: 26,
-            child: StreamBuilder<double>(
-              stream: level,
-              builder: (context, snap) {
-                final lv = _frac(snap.data ?? _minDb);
-                final th = _frac(threshold);
-                return Stack(
-                  alignment: Alignment.centerLeft,
-                  clipBehavior: Clip.none,
-                  children: [
-                    Container(
-                      height: 12,
-                      decoration: const BoxDecoration(
-                        color: MvColors.input,
-                        borderRadius: MvRadius.brPill,
-                      ),
-                    ),
-                    ClipRRect(
-                      borderRadius: MvRadius.brPill,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: lv,
-                        child: Container(
-                          width: w,
-                          height: 12,
-                          decoration: const BoxDecoration(
-                            gradient: MvColors.meterGradient,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // しきい値より下は暗くする。
-                    Positioned(
-                      left: 0,
-                      width: w * th,
-                      child: Container(
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: MvColors.background.withValues(alpha: 0.55),
-                          borderRadius: const BorderRadius.horizontal(
-                            left: MvRadius.pill,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: (w * th - 11).clamp(0, w - 22),
-                      child: Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: MvColors.accentBright,
-                            width: 3,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _PttKeyBox extends StatefulWidget {
-  const _PttKeyBox({required this.keyName, required this.onChanged});
-  final String keyName;
-  final ValueChanged<String> onChanged;
-
-  @override
-  State<_PttKeyBox> createState() => _PttKeyBoxState();
-}
-
-class _PttKeyBoxState extends State<_PttKeyBox> {
-  bool _recording = false;
-  final _focus = FocusNode();
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final note = Platform.isAndroid
-        ? context.l10n.voicePttAndroidNote
-        : isWayland
-        ? context.l10n.voicePttWaylandNote
-        : context.l10n.voicePttGlobalNote;
-    return MvCard(
-      shadow: false,
-      color: MvColors.cardRaised,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Focus(
-        focusNode: _focus,
-        onKeyEvent: (node, e) {
-          if (!_recording || e is! KeyDownEvent) return KeyEventResult.ignored;
-          widget.onChanged(PttKeys.nameOf(e.physicalKey));
-          setState(() => _recording = false);
-          return KeyEventResult.handled;
-        },
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            Text(
-              context.l10n.voicePttShortcut,
-              style: const TextStyle(fontSize: 13),
-            ),
-            InkWell(
-              borderRadius: MvRadius.brPill,
-              onTap: () {
-                setState(() => _recording = true);
-                _focus.requestFocus();
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: MvColors.accentSurface,
-                  borderRadius: MvRadius.brPill,
-                  border: Border.all(
-                    color: _recording
-                        ? MvColors.warning
-                        : MvColors.accentBright,
-                  ),
-                ),
-                child: Text(
-                  _recording
-                      ? context.l10n.voicePttPressKey
-                      : PttKeys.label(widget.keyName),
-                  style: MvText.code.copyWith(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            Text(
-              note,
-              style: const TextStyle(fontSize: 11, color: MvColors.warning),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NoiseSuppressionSwitch extends StatelessWidget {
-  const _NoiseSuppressionSwitch({
-    required this.value,
-    required this.rnnoiseEnabled,
-    required this.onChanged,
-  });
-
-  final NoiseSuppressionMode value;
-  final bool rnnoiseEnabled;
-  final ValueChanged<NoiseSuppressionMode> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget seg(NoiseSuppressionMode m, String label, {bool enabled = true}) {
-      final on = m == value;
-      return Expanded(
-        child: Tooltip(
-          message: enabled ? '' : context.l10n.voiceRnnoiseNotSupported,
-          child: GestureDetector(
-            onTap: enabled ? () => onChanged(m) : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                gradient: on ? MvColors.accentGradient : null,
-                borderRadius: MvRadius.brPill,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                '${on ? '●' : '○'} $label',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: on
-                      ? MvColors.onAccent
-                      : enabled
-                      ? MvColors.textMuted
-                      : MvColors.textDim,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: MvColors.input,
-        borderRadius: MvRadius.brPill,
-        border: Border.all(color: MvColors.border),
-      ),
-      child: Row(
-        children: [
-          seg(NoiseSuppressionMode.off, context.l10n.voiceOff),
-          seg(
-            NoiseSuppressionMode.rnnoise,
-            rnnoiseEnabled
-                ? 'RNNoise'
-                : context.l10n.voiceNoiseSuppressionWebrtc,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InputGainCard extends StatefulWidget {
-  const _InputGainCard({
-    required this.gainDb,
-    required this.enabled,
-    required this.liveUpdate,
-    required this.onChanged,
-    required this.onChangeEnd,
-  });
-
-  final double gainDb;
-  final bool enabled;
-
-  /// true のときドラッグ中にリアルタイム反映する（RNNoise 稼働中）。
-  /// false のときは 0 dB 跨ぎのトラック再起動連発を防ぐため onChangeEnd で反映する。
-  final bool liveUpdate;
-  final ValueChanged<double> onChanged;
-  final ValueChanged<double> onChangeEnd;
-
-  @override
-  State<_InputGainCard> createState() => _InputGainCardState();
-}
-
-class _InputGainCardState extends State<_InputGainCard> {
-  double? _draggingDb;
-
-  static double _roundHalfDb(double db) => (db * 2).round() / 2;
-
-  static String _formatDb(double db) {
-    final rounded = _roundHalfDb(db);
-    final sign = rounded >= 0 ? '+' : '';
-    return '$sign${rounded.toStringAsFixed(1)} dB';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final clamped = clampMicInputGainDb(_draggingDb ?? widget.gainDb);
-    final boosted = widget.enabled && clamped > 0.05;
-    return MvCard(
-      shadow: false,
-      color: MvColors.cardRaised,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  context.l10n.voiceMicGain,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Text(
-                _formatDb(clamped),
-                style: boosted
-                    ? MvText.code.copyWith(color: MvColors.warning)
-                    : MvText.code,
-              ),
-            ],
-          ),
-          Slider(
-            min: kMinMicInputGainDb,
-            max: kMaxMicInputGainDb,
-            value: clamped,
-            activeColor: boosted ? MvColors.warning : null,
-            onChanged: widget.enabled
-                ? (v) {
-                    final rounded = _roundHalfDb(v);
-                    if (rounded == clamped) return;
-                    if (widget.liveUpdate) {
-                      widget.onChanged(rounded);
-                    } else {
-                      setState(() => _draggingDb = rounded);
-                    }
-                  }
-                : null,
-            onChangeEnd: widget.enabled
-                ? (v) {
-                    final rounded = _roundHalfDb(v);
-                    if (_draggingDb != null) setState(() => _draggingDb = null);
-                    widget.onChangeEnd(rounded);
-                  }
-                : null,
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('-24 dB', style: MvText.handle),
-                InkWell(
-                  borderRadius: MvRadius.brSm,
-                  onTap: widget.enabled
-                      ? () {
-                          if (_draggingDb != null) {
-                            setState(() => _draggingDb = null);
-                          }
-                          widget.onChangeEnd(kDefaultMicInputGainDb);
-                        }
-                      : null,
-                  child: Tooltip(
-                    message: context.l10n.voiceResetGain,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        '0 dB',
-                        style: widget.enabled
-                            ? MvText.handle.copyWith(color: MvColors.textMuted)
-                            : MvText.handle,
-                      ),
-                    ),
-                  ),
-                ),
-                Text('+24 dB', style: MvText.handle),
-              ],
-            ),
-          ),
-          if (!widget.enabled) ...[
-            const SizedBox(height: 6),
-            Text(
-              context.l10n.voiceMicGainUnsupported,
-              style: const TextStyle(fontSize: 11, color: MvColors.textDim),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Android のバッテリー最適化（Doze）除外状態と設定画面への導線。
-class _BatteryOptimizationCard extends StatelessWidget {
-  const _BatteryOptimizationCard({
-    required this.ignoring,
-    required this.onOpenSettings,
-  });
-
-  /// 除外済みなら true、未除外なら false、読み込み中は null。
-  final bool? ignoring;
-  final VoidCallback onOpenSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final (icon, color, message) = switch (ignoring) {
-      true => (
-        Icons.battery_saver_rounded,
-        MvColors.online,
-        l10n.voiceSettingsBatteryExempt,
-      ),
-      false => (
-        Icons.battery_alert_rounded,
-        MvColors.warning,
-        l10n.voiceSettingsBatteryNotExempt,
-      ),
-      null => (
-        Icons.battery_unknown_rounded,
-        MvColors.textDim,
-        l10n.voiceSettingsBatteryChecking,
-      ),
-    };
-    return MvCard(
-      shadow: false,
-      color: MvColors.cardRaised,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: color, size: 18),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(message, style: const TextStyle(fontSize: 12.5)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: InkWell(
-              borderRadius: MvRadius.brPill,
-              onTap: onOpenSettings,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: MvColors.accentSurface,
-                  borderRadius: MvRadius.brPill,
-                  border: Border.all(color: MvColors.accentBright),
-                ),
-                child: Text(
-                  l10n.voiceSettingsOpenBatterySettings,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: MvColors.accentText,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

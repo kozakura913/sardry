@@ -174,10 +174,10 @@ Future<void> showMessageActionSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: MvRadius.card),
     ),
-    builder: (context) {
-      final l10n = context.l10n;
+    builder: (sheetContext) {
+      final l10n = sheetContext.l10n;
       void run(FutureOr<void> Function() f) {
-        Navigator.pop(context);
+        Navigator.pop(sheetContext);
         unawaited(Future.sync(f));
       }
 
@@ -198,7 +198,7 @@ Future<void> showMessageActionSheet(
                       InkWell(
                         customBorder: const CircleBorder(),
                         onTap: () {
-                          Navigator.pop(context);
+                          Navigator.pop(sheetContext);
                           unawaited(a.quickReact(context, e));
                         },
                         child: CircleAvatar(
@@ -215,7 +215,7 @@ Future<void> showMessageActionSheet(
                 leading: const Icon(Icons.add_reaction_outlined),
                 title: Text(l10n.chatChooseReaction),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   unawaited(a.react(context));
                 },
               ),
@@ -253,7 +253,7 @@ Future<void> showMessageActionSheet(
                   style: const TextStyle(color: MvColors.danger),
                 ),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetContext);
                   unawaited(a.delete(context));
                 },
               ),

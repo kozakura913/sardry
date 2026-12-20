@@ -2,8 +2,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:matrix_voice/app/theme.dart';
-import 'package:matrix_voice/app/widgets/mv_avatar.dart';
+import 'package:sardry/app/theme.dart';
+import 'package:sardry/app/widgets/mv_avatar.dart';
 
 Future<void> _pump(WidgetTester tester, MvAvatar avatar) async {
   await tester.pumpWidget(

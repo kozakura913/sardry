@@ -3,10 +3,15 @@
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import '../../../core/logging.dart';
 import '../broadcast_settings.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
+import 'camera_encoding_applier.dart';
+import 'voice_camera_network_monitor.dart';
 import 'voice_track_utils.dart';
+
+export 'voice_camera_network_monitor.dart' show CameraNetworkMonitor;
 
 // コンストラクタの引数名を読みやすい公開名に保つため、private フィールドへの
 // 代入には initializing formal を使わない。
@@ -35,6 +40,7 @@ typedef CameraStateChangedCallback = void Function({
 class VoiceCameraController {
   VoiceCameraController({
     required CameraTrackFactory trackFactory,
+    CameraNetworkMonitor? networkMonitor,
     required lk.Room? Function() room,
     required bool Function() isConnected,
     required int Function() generation,
@@ -47,6 +53,7 @@ class VoiceCameraController {
     required void Function(String streamId) onStreamStopped,
     required void Function() onRebuildParticipants,
   }) : _trackFactory = trackFactory,
+       _networkMonitor = networkMonitor ?? DefaultCameraNetworkMonitor(),
        _room = room,
        _isConnected = isConnected,
        _generation = generation,
@@ -60,6 +67,7 @@ class VoiceCameraController {
        _onRebuildParticipants = onRebuildParticipants;
 
   final CameraTrackFactory _trackFactory;
+  final CameraNetworkMonitor _networkMonitor;
   final lk.Room? Function() _room;
   final bool Function() _isConnected;
   final int Function() _generation;
@@ -92,8 +100,19 @@ class VoiceCameraController {
   /// 生成待ちのトラックを破棄すべきか（停止要求・退出・設定による自動停止）。
   bool _stopRequested = false;
 
+  /// 回線監視とエンコーディング反映を担う協調クラス。
+  late final CameraEncodingApplier _encodingApplier = CameraEncodingApplier(
+    networkMonitor: _networkMonitor,
+    broadcastSettings: _broadcastSettings,
+    track: () => _track,
+    generation: _generation,
+  );
+
   /// ローカルカメラを配信しているか。
   bool get isActive => _track != null;
+
+  /// カメラ配信に適用中の回線種別。
+  CameraNetworkType get networkType => _encodingApplier.networkType;
 
   /// カメラ操作の処理中か。
   bool get busy => _busy;
@@ -180,6 +199,7 @@ class VoiceCameraController {
     _stopRequested = true;
     _busy = false;
     _startingFacing = null;
+    _encodingApplier.cancel();
     final track = _track;
     _track = null;
     // 退出時は removePublishedTrack が room の切断と競合するため呼ばず、端末だけ解放する。
@@ -207,12 +227,28 @@ class VoiceCameraController {
       return;
     }
     final gen = _generation();
+    // 生成待ちの間に停止要求・退出・設定変更（使用中カメラの無効化）があったら中断する。
+    bool shouldAbort() =>
+        gen != _generation() ||
+        _stopRequested ||
+        !_broadcastSettings().isCameraFacingEnabled(facing);
+
+    CameraNetworkType network;
+    try {
+      network = await _networkMonitor.currentNetwork();
+    } on Object catch (e) {
+      log('voice').fine('カメラ開始時の回線種別取得に失敗しました', e);
+      network = CameraNetworkType.wifi;
+    }
+    if (shouldAbort()) return;
+
     lk.LocalVideoTrack track;
     try {
       track = await _trackFactory(
-        lk.CameraCaptureOptions(
-          cameraPosition: toLivekitCameraPosition(facing),
-          params: lk.VideoParametersPresets.h720_169,
+        buildCameraCaptureOptions(
+          _broadcastSettings(),
+          facing: facing,
+          network: network,
         ),
       );
     } on Object catch (e) {
@@ -223,11 +259,6 @@ class VoiceCameraController {
         e,
       );
     }
-    // 生成待ちの間に停止要求・退出・設定変更（使用中カメラの無効化）があったら公開せず破棄する。
-    bool shouldAbort() =>
-        gen != _generation() ||
-        _stopRequested ||
-        !_broadcastSettings().isCameraFacingEnabled(facing);
     if (shouldAbort()) {
       await disposeLocalTrack(track);
       return;
@@ -237,11 +268,25 @@ class VoiceCameraController {
       await disposeLocalTrack(track);
       throw const VoiceCameraException(VoiceCameraErrorCode.unavailable);
     }
+    // 権限ダイアログ等で `_trackFactory` が待たされた間に回線が変わっている場合、
+    // publish 直前の最新回線でエンコーディングを組む。
+    try {
+      network = await _networkMonitor.currentNetwork();
+    } on Object catch (e) {
+      log('voice').fine('カメラ publish 前の回線種別再取得に失敗しました', e);
+    }
+    if (shouldAbort()) {
+      await disposeLocalTrack(track);
+      return;
+    }
     lk.LocalTrackPublication<lk.LocalVideoTrack> publication;
     try {
       publication = await local.publishVideoTrack(
         track,
-        publishOptions: const lk.VideoPublishOptions(simulcast: true),
+        publishOptions: buildCameraPublishOptions(
+          _broadcastSettings(),
+          network: network,
+        ),
       );
     } on Object catch (e) {
       await disposeLocalTrack(track);
@@ -260,6 +305,7 @@ class VoiceCameraController {
     _track = track;
     _publication = publication;
     _facing = facing;
+    _encodingApplier.start(network, gen, track);
     final localId = _localStreamId();
     if (localId != null) _onStreamStarted(localId);
     // E2EE ルームでは自分の鍵インデックスを映像の送信側にも適用する。
@@ -268,6 +314,7 @@ class VoiceCameraController {
   }
 
   Future<void> _stopLocalCamera() async {
+    _encodingApplier.cancel();
     // 先にフィールドを空にし、停止待ちの間に再開始・参照されないようにする。
     final track = _track;
     final publication = track == null
@@ -349,6 +396,10 @@ class VoiceCameraController {
     _facing = next;
     _onRebuildParticipants();
   }
+
+  /// 配信中のカメラへ現在の回線種別に応じたビットレートを即時反映する。
+  Future<void> applyEncoding(BroadcastSettings settings) =>
+      _encodingApplier.applyEncoding(settings);
 
   /// カメラ向きを LiveKit の [lk.CameraPosition] へ変換する。
   static lk.CameraPosition toLivekitCameraPosition(VoiceCameraFacing facing) =>

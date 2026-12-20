@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/features/spaces/space_tree.dart';
-import 'package:matrix_voice/l10n/generated/app_localizations.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/spaces/space_tree.dart';
+import 'package:sardry/l10n/generated/app_localizations.dart';
 
 class _MockClient extends Mock implements Client {}
 

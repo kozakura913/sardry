@@ -1,11 +1,11 @@
 // 音声キャプチャオプション・ノイズ抑制モード・発話判定の単体テスト。
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix_voice/features/voice/audio_settings.dart';
-import 'package:matrix_voice/features/voice/rtc/call_membership.dart';
-import 'package:matrix_voice/features/voice/vad_gate.dart';
-import 'package:matrix_voice/features/voice/voice_controller.dart';
-import 'package:matrix_voice/features/voice/voice_models.dart';
+import 'package:sardry/features/voice/audio_settings.dart';
+import 'package:sardry/features/voice/rtc/call_membership.dart';
+import 'package:sardry/features/voice/vad_gate.dart';
+import 'package:sardry/features/voice/voice_controller.dart';
+import 'package:sardry/features/voice/voice_models.dart';
 
 bool? _findOptionalFlag(Map<String, dynamic> constraints, String key) {
   final optional = (constraints['optional'] as List)

@@ -17,14 +17,14 @@ mkdir -p "$HOME/keys"
 keytool -genkeypair -v \
   -keystore "$HOME/keys/release.keystore" \
   -storetype PKCS12 \
-  -alias matrixvoice \
+  -alias sardry \
   -keyalg RSA \
   -keysize 4096 \
   -validity 10000 \
-  -dname "CN=Matrix Voice, OU=Mobile, O=Matrix Voice, L=Tokyo, ST=Tokyo, C=JP"
+  -dname "CN=Sardry, OU=Mobile, O=Sardry, L=Tokyo, ST=Tokyo, C=JP"
 ```
 
-- `-alias matrixvoice` がそのまま `ANDROID_KEY_ALIAS` になります。
+- `-alias sardry` がそのまま `ANDROID_KEY_ALIAS` になります。既存の鍵を使い続ける場合は、そのエイリアスを指定してください。
 - `-validity 10000` は約 27 年です。配布を続ける期間より長く取ってください。
 - PKCS12 ではキーストアのパスワードと鍵のパスワードが同じになります。`keytool` が聞いてくるパスワードは両方に使われます。
 - `-dname` は例です。組織名などは自分の環境に合わせて構いません。証明書の識別には主にフィンガープリントを使うため、配布後に変更しなければ問題ありません。
@@ -59,16 +59,17 @@ base64 -i "$HOME/keys/release.keystore" | tr -d '\n' > "$HOME/keys/release.keyst
 | --- | --- | --- |
 | `ANDROID_KEYSTORE_BASE64` | 必須 | 上の手順で作った base64 文字列 |
 | `ANDROID_KEYSTORE_PASSWORD` | 必須 | キーストアのパスワード |
-| `ANDROID_KEY_ALIAS` | 必須 | 鍵のエイリアス（例: `matrixvoice`） |
+| `ANDROID_KEY_ALIAS` | 必須 | 鍵のエイリアス（例: `sardry`） |
 | `ANDROID_KEY_PASSWORD` | 必須 | 鍵のパスワード（PKCS12 ではストアと同じ） |
 | `ANDROID_CERT_SHA256` | 任意（強く推奨） | 証明書の SHA-256 フィンガープリント。設定すると CI がビルド後に照合します |
 
 補足:
 
-- フォークからの Pull Request には Secrets が渡されません。その場合 CI はデバッグ鍵で署名し、警告を出して続行します（フォークのビルドを検証する用途）。
-- 同一リポジトリ内のブランチから作成した Pull Request には Repository secrets が渡ります。ブランチに push できる共同作業者を信頼できる場合だけ、この構成を使ってください。鍵を承認制にしたい場合は、Repository secrets ではなく保護ルール付きの Environment secrets に移してください。
-- `pull_request` 以外（`main` への push、`v*` タグ、`workflow_dispatch`）ではリリース鍵が必須です。`ANDROID_KEYSTORE_BASE64` が無いとワークフローは失敗します。
-- `ANDROID_CERT_SHA256` は、別のキーストアを登録してしまった場合や、鍵をローテーションした場合の取り違えを検出できます。タグビルドを出す前に設定しておくことを強く推奨します。
+- アプリ ID はチャンネルごとに分かれています。リリースは `com.tomadoi.app.sardry`、Nightly は `com.tomadoi.app.sardry.nightly`、デバッグは `com.tomadoi.app.sardry.debug` です。Nightly のリリースビルドも同じリリース鍵で署名します。
+- PR ビルド（`build-pr.yaml`）は `pr` フレーバーのリリースビルドをデバッグ鍵で署名します。リリース鍵は使いません。
+- `build-nightly.yaml` の `main` への push と手動実行（`workflow_dispatch`）ではリリース鍵が必須です。`ANDROID_KEYSTORE_BASE64` が無いとワークフローは失敗します。`build-nightly.yaml` にはデバッグ鍵へのフォールバックはありません。
+- Repository secrets は `build-nightly.yaml` でのみ使います。`build-pr.yaml` は `SARDRY_CHANNEL=debug` で常にデバッグ鍵を使い、Secrets を参照しません。鍵を承認制にしたい場合は、Repository secrets ではなく保護ルール付きの Environment secrets に移してください。
+- `ANDROID_CERT_SHA256` は、別のキーストアを登録してしまった場合や、鍵をローテーションした場合の取り違えを検出できます。Nightly やリリースビルドを出す前に設定しておくことを強く推奨します。
 
 ## SHA-256 フィンガープリントを取得する
 
@@ -77,7 +78,7 @@ base64 -i "$HOME/keys/release.keystore" | tr -d '\n' > "$HOME/keys/release.keyst
 キーストアから:
 
 ```sh
-keytool -list -v -keystore "$HOME/keys/release.keystore" -alias matrixvoice
+keytool -list -v -keystore "$HOME/keys/release.keystore" -alias sardry
 ```
 
 出力の `SHA256:` の行をコピーします。
@@ -104,7 +105,7 @@ CI を使わずローカルでリリースビルドする場合は、`android/ke
 ```properties
 storeFile=/absolute/path/to/release.keystore
 storePassword=********
-keyAlias=matrixvoice
+keyAlias=sardry
 keyPassword=********
 ```
 
@@ -117,6 +118,8 @@ keyPassword=********
 ## 初回切り替え時のアンインストール
 
 デバッグ鍵で署名したビルドが入っている端末では、リリース鍵のビルドに切り替える際に一度だけアンインストールが必要です。署名が変わると上書きできないためです。切り替え後のビルドは、同じリリース鍵で署名されていれば上書きで更新できます。
+
+以前の `dev.ast.matrixvoice` とはアプリ ID が異なるため、Sardry は別アプリとしてインストールされます。旧アプリのデータは引き継がれません。
 
 ## ビルドした APK を検証する
 

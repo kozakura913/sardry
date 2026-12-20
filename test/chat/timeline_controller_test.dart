@@ -6,14 +6,14 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart';
-import 'package:matrix_voice/core/client_manager.dart';
-import 'package:matrix_voice/features/chat/call_presence.dart';
-import 'package:matrix_voice/features/chat/message_grouping.dart';
-import 'package:matrix_voice/features/chat/thread_panel.dart';
-import 'package:matrix_voice/features/chat/timeline_controller.dart';
-import 'package:matrix_voice/features/e2ee/key_backup.dart';
-import 'package:matrix_voice/features/voice/rtc/call_membership.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/core/client_manager.dart';
+import 'package:sardry/features/chat/call_presence.dart';
+import 'package:sardry/features/chat/message_grouping.dart';
+import 'package:sardry/features/chat/thread_panel.dart';
+import 'package:sardry/features/chat/timeline_controller.dart';
+import 'package:sardry/features/e2ee/key_backup.dart';
+import 'package:sardry/features/voice/rtc/call_membership.dart';
 
 class _MockClient extends Mock implements Client {}
 

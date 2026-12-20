@@ -6,6 +6,14 @@
 #include "single_instance.h"
 #include "utils.h"
 
+#ifndef APPLICATION_NAME
+#ifdef _DEBUG
+#define APPLICATION_NAME L"Sardry Debug"
+#else
+#define APPLICATION_NAME L"Sardry"
+#endif
+#endif
+
 namespace {
 
 // The primary instance may be tearing down its hidden window before it closes
@@ -40,7 +48,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
     if (!acquired) {
       ::OutputDebugStringW(
-          L"Matrix Voice: could not activate the running instance");
+          L"Sardry: could not activate the running instance");
       return EXIT_FAILURE;
     }
   }
@@ -49,7 +57,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // still keeps the application single-instance if this window cannot be made.
   if (!CreateSingleInstanceWindow(instance)) {
     ::OutputDebugStringW(
-        L"Matrix Voice: continuing without activation support");
+        L"Sardry: continuing without activation support");
   }
 
   // Attach to console when present (e.g., 'flutter run') or create a
@@ -72,7 +80,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"Matrix Voice", origin, size)) {
+  if (!window.Create(APPLICATION_NAME, origin, size)) {
     ReleaseSingleInstance();
     return EXIT_FAILURE;
   }

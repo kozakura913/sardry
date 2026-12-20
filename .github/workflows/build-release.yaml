@@ -1,0 +1,15 @@
+name: build-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notice:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: リリースビルドは未実装
+        run: |
+          echo "::notice::リリースビルドはまだ実装されていません。"
