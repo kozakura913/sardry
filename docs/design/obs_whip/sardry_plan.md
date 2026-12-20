@@ -194,7 +194,7 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 - 既定のポートは 15944。
 - サーバーは通話中で、WHIP タブを開いているかセッション・共有が生きている間動かす (セッション中は待受けを維持)。タブを離れる・ダイアログを閉じる・切断で、セッションが残っている場合はそのまま維持し、残っていなければ停止する。
 - 映像のみの OBS 配信は許容する。音声のみの配信は映像を待機し、共有を開始しない。
-- 取り込む flutter-webrtc のコミットは `db91f64b665fb8259ec94c5aa09700e9b4f70ce0` (`whip-relay-poc` 先端)、libwebrtc は `m150.7871.09-p6`。フォーク側を変えるたびにピンを追い、`pubspec.yaml` と `pubspec.lock` の SHA をそろえる。リレー解除のクラッシュ修正で `whip-relay-poc` の先端は `cafb427`、Linux アーティファクトは `m150.7871.09-p7` まで進んだ (どちらも公開済み)。ピンは現在 `7127e775b291d4bc3b51b17aba7aa15c052c44a9` にある (`initialize()` の `fieldTrials` オプションを追加したもの。`block_noise_plan.md` のステージ 1 が読む)。
+- 取り込む flutter-webrtc のコミットは `db91f64b665fb8259ec94c5aa09700e9b4f70ce0` (`whip-relay-poc` 先端)、libwebrtc は `m150.7871.09-p6`。フォーク側を変えるたびにピンを追い、`pubspec.yaml` と `pubspec.lock` の SHA をそろえる。リレー解除のクラッシュ修正で `whip-relay-poc` の先端は `cafb427`、Linux アーティファクトは `m150.7871.09-p7` まで進んだ (どちらも公開済み)。ピンは現在 `b8277e7351f68604b2730e800869d4e8b295b9dc` となり、libwebrtc は `m150.7871.09-p8` です。p8 はパススルーエンコーダのビットレート制御を無効にします (`block_noise_plan.md` の F3)。
 
 未決事項:
 
@@ -213,3 +213,11 @@ main が画面共有まわりを大きく分割したため、WHIP 側をその�
 - main が画面共有のスライダー上限を 20000 kbps に上げたので、`kWhipPassthroughMaxBitrate` も 20000 kbps になりました。テストの期待値は定数参照にしています。
 - flutter-webrtc の override は `kozakura913/flutter-webrtc` の `7127e775b291d4bc3b51b17aba7aa15c052c44a9` を維持しました。main が向けた `sardry-dev/flutter-webrtc` の `74d6b1403361d36a34da5f9d2e88a08baa351e00` は、このフォークの `whip-relay-poc` の基点と同じコミットで、`7127e77` はその子孫です (main 側の修正も含みます)。
 - Dart パッケージ名が `matrix_voice` から `sardry` になったため、WHIP 用のテストの import も追従しました。
+
+## 12. F3: パススルー配信のビットレート制御を無効化 (2026-12-20)
+
+`m150.7871.09-p8` はパススルーエンコーダーのビットレート制御を無効化し、OBS の設定がストリームを制御するようにします。本アプリでは、実効的に無制限の最大ビットレートとして 100 Mbps、フレームレートの上限として 240 fps を使用しています。
+
+- パッチ 03 から、目標ビットレート 0 での全フレーム破棄と、1.5 倍超過が 30 フレーム続いたときのキーフレーム待ちを削除しました。
+- ネイティブテスト `third_party/libwebrtc/tests/passthrough_rate_test.cc` を追加し、目標 0 と超過時に全フレームが転送されることを確認しています。
+- `libwebrtc_version.ini` は `m150.7871.09-p8` (sha256 `3bac3069...`) を指します。Linux デバッグバンドルの `libwebrtc.so` は p8 アーカイブとバイト単位で一致します。
