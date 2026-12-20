@@ -19,7 +19,7 @@
 
 | 場所 | 内容 |
 |---|---|
-| `kozakura913/flutter-webrtc` `whip-relay-poc` @ `5fd5d2b` (sardry のピン) | リレーとプラグイン |
+| `kozakura913/flutter-webrtc` `whip-relay-poc` @ `7127e77` (sardry のピン; 調査は `5fd5d2b` で実施) | リレーとプラグイン |
 | libwebrtc `bcc1cac` (m150.7871.09、パッチ適用前のベース) | `video/video_stream_encoder.cc` などの送信側 |
 | libwebrtc-wrapper @ `030d6cb` | `src/rtc_video_source_impl.cc:32-52` (`OnCapturedFrame` が注入時刻を付ける) |
 
@@ -52,7 +52,7 @@
 - sardry は `main()` の先頭で `WebRTC-CongestionWindow` の `DropFrame:false` を渡す。注意: `lib/src/native/utils.dart:27-35` の `invokeMethod` が最初の呼び出しで既定オプションによる初期化を済ませるため、LiveKit より先にアプリが `initialize` を呼ぶ必要がある (`initialized` フラグは Dart の静的状態、`utils.dart:39,91-97`)。
 - これで C1 が原因かを測定できる。トレードオフは間引きが消えて pacer キューが伸び、遅延または実損失に置き換わる方向になること。
 
-実装済み (2026-12-20)。フォークは `initialize()` の options から生の trial 文字列の `fieldTrials` リストを読む (フォークコミット `f5e3fc5`)。sardry は `lib/features/voice/whip/whip_webrtc_init.dart` を追加し、`main()` で LiveKit より先に `WebRTC-CongestionWindow/DropFrame:false/` を渡す。テストはフォークの `test/unit/webrtc_initialize_field_trials_test.dart` と sardry の `test/voice/whip_webrtc_init_test.dart` (trial 文字列と LiveKit より先に initialize する順序を固定)。m150 のソースで機構を確認済み: 既定は `QueueSize:350,MinBitrate:30000,DropFrame:true` で、`DropFrame:false` にすると `GoogCcNetworkController` は `cwnd_reduce_ratio` を 0 と報告し、プッシュバック済みの目標レートをエンコーダへ渡すため、`VideoStreamEncoder` の `cwnd_frame_drop_interval_` は立たない (間引き自体が消える)。**両リポジトリのコミットは未 push で、sardry のピンが `5fd5d2b` の間は `fieldTrials` キーは無視される (壊れないが効果もない)。ピンを進めてから実測する。**
+実装・公開済み (2026-12-20)。フォークは `initialize()` の options から生の trial 文字列の `fieldTrials` リストを読む (`whip-relay-poc` の `7127e77` として push 済み。sardry のピンもこれへ進めた)。sardry は `lib/features/voice/whip/whip_webrtc_init.dart` を追加し、`main()` で LiveKit より先に `WebRTC-CongestionWindow/DropFrame:false/` を渡す。テストはフォークの `test/unit/webrtc_initialize_field_trials_test.dart` と sardry の `test/voice/whip_webrtc_init_test.dart` (trial 文字列と LiveKit より先に initialize する順序を固定)。m150 のソースで機構を確認済み: 既定は `QueueSize:350,MinBitrate:30000,DropFrame:true` で、`DropFrame:false` にすると `GoogCcNetworkController` は `cwnd_reduce_ratio` を 0 と報告し、プッシュバック済みの目標レートをエンコーダへ渡すため、`VideoStreamEncoder` の `cwnd_frame_drop_interval_` は立たない (間引き自体が消える)。残るはステージ 0 の実測 (間引きあり / なしの比較)。
 
 ## 5. ステージ 2: libwebrtc パッチ (パッチ作業が固まってから 1 回で p8 へ)
 
@@ -84,7 +84,7 @@
 | # | 進捗 | タスク | 完了条件 |
 |---|---|---|---|
 | T0 | 未着手 | ログと統計で破棄の層を分ける (ステージ 0) | 観察した 1 件について、どのレイヤーでフレームが失われたかを特定できる |
-| T1 | コード完了 (両リポジトリ、未 push) | フォークに field trial の口を足し、sardry が起動時に適用する | 間引きの有無でノイズを比較できる (sardry のピンが `5fd5d2b` から進んだあとに実測) |
+| T1 | 完了 (コード・pin とも push 済み) | フォークに field trial の口を足し、sardry が起動時に適用する | 間引きの有無でノイズを比較できる (ステージ 0 の実測は未実施) |
 | T2 | 未着手 | F1 (穴のあとは転送しない) をパッチとリレーへ入れる | C++ のテストで穴のあとのデルタフレームが転送されないことを示せる |
 | T3 | 未着手 | F2 (RTP / ntp タイムスタンプ) を patch 02 とリレーへ入れる | ログに重複破棄が出ず、転送フレーム数と `framesEncoded` の差が 0 で保てる |
 | T4 | 未着手 | F3 (ゲート無害化) と F4 (キーフレーム要求の実配線) | 要求が OBS に届き応答が統計に出る。応答しない場合は制限として文書に書く |

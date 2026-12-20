@@ -194,7 +194,7 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 - 既定のポートは 15944。
 - サーバーは通話中で、WHIP タブを開いているかセッション・共有が生きている間動かす (セッション中は待受けを維持)。タブを離れる・ダイアログを閉じる・切断で、セッションが残っている場合はそのまま維持し、残っていなければ停止する。
 - 映像のみの OBS 配信は許容する。音声のみの配信は映像を待機し、共有を開始しない。
-- 取り込む flutter-webrtc のコミットは `db91f64b665fb8259ec94c5aa09700e9b4f70ce0` (`whip-relay-poc` 先端)、libwebrtc は `m150.7871.09-p6`。フォーク側を変えるたびにピンを追い、`pubspec.yaml` と `pubspec.lock` の SHA をそろえる。リレー解除のクラッシュ修正で `whip-relay-poc` の先端は `cafb427`、Linux アーティファクトは `m150.7871.09-p7` まで進んだ (どちらも公開済み)。ピンは現在 `5fd5d2b487a36e51198dc42346228a3addd2c2fb` にある。
+- 取り込む flutter-webrtc のコミットは `db91f64b665fb8259ec94c5aa09700e9b4f70ce0` (`whip-relay-poc` 先端)、libwebrtc は `m150.7871.09-p6`。フォーク側を変えるたびにピンを追い、`pubspec.yaml` と `pubspec.lock` の SHA をそろえる。リレー解除のクラッシュ修正で `whip-relay-poc` の先端は `cafb427`、Linux アーティファクトは `m150.7871.09-p7` まで進んだ (どちらも公開済み)。ピンは現在 `7127e775b291d4bc3b51b17aba7aa15c052c44a9` にある (`initialize()` の `fieldTrials` オプションを追加したもの。`block_noise_plan.md` のステージ 1 が読む)。
 
 未決事項:
 
