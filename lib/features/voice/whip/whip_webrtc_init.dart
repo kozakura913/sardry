@@ -12,12 +12,17 @@ import '../../../core/logging.dart';
 /// 周期的にフレームを間引く。配信途中で 1 枚でも失われると、後続の
 /// デルタフレームは参照写真を失い、OBS は PLI / FIR を無視するので
 /// 視聴側は次のキーフレームまでブロックノイズを出す。
-/// `DropFrame:false` はプッシュバックをビットレート側へ移すため、
-/// 間引きは止まり、圧力は遅延 (ペーサキューの増加) または実損失に
-/// 化ける。トレードオフの実測は `docs/design/obs_whip/block_noise_plan.md`
-/// のステージ 1 を参照。比較のためこの行を消して再ビルドできる。
+/// m150 の `RateControlSettings` は trial が空のときだけ既定値
+/// (`QueueSize:350,MinBitrate:30000,DropFrame:true`) を使うため、
+/// `DropFrame:false` だけを渡すと `QueueSize` / `MinBitrate` が未指定の
+/// ままになり、輻輳ウィンドウのプッシュバック自体が無効になる。
+/// 既定と同じ `QueueSize` / `MinBitrate` を明示して `DropFrame` だけを
+/// 反転すると、間引きは止まり、圧力はビットレート側 (ペーサキューの
+/// 増加による遅延または実損失) へ移る。トレードオフの実測は
+/// `docs/design/obs_whip/block_noise_plan.md` のステージ 1 を参照。
+/// 比較のためこの行を消して再ビルドできる。
 const List<String> whipFieldTrials = <String>[
-  'WebRTC-CongestionWindow/DropFrame:false/',
+  'WebRTC-CongestionWindow/QueueSize:350,MinBitrate:30000,DropFrame:false/',
 ];
 
 /// LiveKit が flutter_webrtc を触る前にプラグインを初期化する。
