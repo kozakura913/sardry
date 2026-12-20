@@ -12,6 +12,7 @@ import 'app/nav_restore.dart';
 import 'app/navigation.dart';
 import 'core/client_manager.dart';
 import 'core/logging.dart';
+import 'features/voice/whip/whip_webrtc_init.dart';
 import 'platform/platform_init.dart';
 
 Future<void> main() async {
@@ -24,6 +25,12 @@ Future<void> main() async {
     ffi.sqfliteFfiInit();
     sqflite.databaseFactory = ffi.databaseFactoryFfi;
   }
+
+  // LiveKit が flutter_webrtc を触る前にプラグインを初期化する。
+  // field trial はプロセスグローバルで、最初の initialize() だけが
+  // 効く (呼ばないと最初のメソッド呼び出しで既定オプションにより
+  // 初期化されてしまう)。
+  await initializeWebRtcForWhip();
 
   await initPlatformBeforeRun();
   final manager = await ClientManager.create();
