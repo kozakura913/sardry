@@ -31,7 +31,7 @@ const List<String> whipFieldTrials = <String>[
 /// 効く。flutter_webrtc の `invokeMethod` は最初のメソッド呼び出しで
 /// 既定オプションによる初期化を済ませてしまう (`WebRTC.initialized` は
 /// Dart の静的状態) ので、LiveKit より先にここを呼ぶ必要がある。
-/// ピンを張っているフォーク (`a15a773`) は `fieldTrials` キーを読むので
+/// ピンを張っているフォーク (`d4483df`) は `fieldTrials` キーを読むので
 /// trial は効く。古いピンに戻るとキーを黙って無視する (壊れないが
 /// 効かなくなるだけ)。ピンは `pubspec.yaml` で確認すること。
 Future<void> initializeWebRtcForWhip() async {
