@@ -124,20 +124,68 @@ WhipSendStats? parseWhipSendStats(List<rtc.StatsReport> reports) {
 
 /// WHIP で要求したコーデックと、配信側で実際に使われているコーデックを比べる。
 ///
-/// 実際のコーデックは publication（サーバーが確定させた値）を優先し、
-/// 未取得のときだけ統計の mimeType を使う。どちらも読めない場合は
-/// null（検証しない）。一致時も null、書き換えられていれば実際の値を返す。
+/// 実際にネゴシエートされたコーデックは配信側ピア接続の統計 (outbound-rtp が
+/// 参照する codec-stats の mimeType) を優先する。publication の codec は
+/// livekit_client が要求した値をそのまま持つだけで、サーバーが別コーデックを
+/// 選んだ場合にも更新されないため、統計が読めるときだけは使わない。
+/// どちらも読めない場合は null（検証しない）。一致時も null、書き換えられて
+/// いれば実際の値を返す。
 @visibleForTesting
 String? whipCodecMismatch({
   required String? trackCodec,
   required String? statsCodecName,
   required WhipVideoCodec requested,
 }) {
-  final actual = trackCodec?.isNotEmpty == true
-      ? trackCodec!.toLowerCase()
-      : (statsCodecName?.isNotEmpty == true ? statsCodecName! : null);
+  final stats = statsCodecName?.toLowerCase();
+  final track = trackCodec?.toLowerCase();
+  final actual = stats != null && stats.isNotEmpty
+      ? stats
+      : (track != null && track.isNotEmpty ? track : null);
   if (actual == null) return null;
   return actual == requested.name ? null : actual;
+}
+
+/// SDP の映像メディア行から、提示されている順に映像コーデック名（小文字）を返す。
+///
+/// RTX / RED / FEC は実際の映像コーデックではないので除く。オファーと
+/// アンサーの両方に使う。映像の m= 行が無ければ空リスト。
+@visibleForTesting
+List<String> videoCodecsInSdp(String? sdp) {
+  if (sdp == null || sdp.isEmpty) return const [];
+  final rtpmap = <String, String>{};
+  var inVideo = false;
+  var payloadTypes = const <String>[];
+  for (final rawLine in sdp.split('\n')) {
+    final line = rawLine.trim();
+    if (line.startsWith('m=')) {
+      if (inVideo) break;
+      if (line.startsWith('m=video')) {
+        inVideo = true;
+        final parts = line.split(' ');
+        payloadTypes = parts.length > 3 ? parts.sublist(3) : const [];
+      }
+      continue;
+    }
+    if (!inVideo || !line.startsWith('a=rtpmap:')) continue;
+    final rest = line.substring('a=rtpmap:'.length);
+    final space = rest.indexOf(' ');
+    if (space <= 0) continue;
+    final codec = rest.substring(space + 1).split('/').first.toLowerCase();
+    rtpmap[rest.substring(0, space)] = codec;
+  }
+  final result = <String>[];
+  for (final pt in payloadTypes) {
+    final codec = rtpmap[pt];
+    if (codec == null ||
+        codec == 'rtx' ||
+        codec == 'red' ||
+        codec == 'ulpfec' ||
+        codec.startsWith('flexfec')) {
+      continue;
+    }
+    if (!result.contains(codec)) result.add(codec);
+  }
+  return result;
 }
 
 /// 既定の画面共有トラック生成。
@@ -751,9 +799,45 @@ class VoiceScreenShareController {
       // `engine` / `publisher` は LiveKit が internal 指定しているが、配信側の
       // 統計はここ以外に読めないため意図的に参照する (読み取り専用)。
       // ignore: invalid_use_of_internal_member
-      final pc = _room()?.engine.publisher?.pc;
+      final engine = _room()?.engine;
+      // ignore: invalid_use_of_internal_member
+      final pc = engine?.publisher?.pc;
       if (pc != null) {
         stats = parseWhipSendStats(await pc.getStats());
+        if (round == 0) {
+          final offer = await pc.getLocalDescription();
+          final answer = await pc.getRemoteDescription();
+          final enabled = engine!.enabledPublishCodecs
+              ?.map((c) => c.mime.toLowerCase())
+              .where((m) => m.startsWith('video/'))
+              .toList();
+          log('voice').info(
+            'WHIP 配信側の SDP: '
+            'offer=${videoCodecsInSdp(offer?.sdp)}, '
+            'answer=${videoCodecsInSdp(answer?.sdp)}, '
+            'enabledPublishCodecs=$enabled',
+          );
+          try {
+            final recvCaps = await rtc.getRtpReceiverCapabilities('video');
+            final sendCaps = await rtc.getRtpSenderCapabilities('video');
+            String describe(rtc.RTCRtpCapabilities caps) {
+              final codecs = caps.codecs;
+              if (codecs == null) return '';
+              return codecs
+                  .map((c) => c.mimeType.toLowerCase())
+                  .where((m) => m.startsWith('video/'))
+                  .join(',');
+            }
+
+            log('voice').info(
+              'WHIP 配信側の映像コーデック能力: '
+              'receiver=${describe(recvCaps)}, '
+              'sender=${describe(sendCaps)}',
+            );
+          } on Object catch (e) {
+            log('voice').fine('WHIP の映像コーデック能力取得に失敗しました', e);
+          }
+        }
       }
     } on Object catch (e) {
       log('voice').fine('WHIP の配信側統計の取得に失敗しました', e);
@@ -763,16 +847,21 @@ class VoiceScreenShareController {
     _whipSendStats = stats;
     final codec = _whipCodec!;
     final trackCodec = _publication?.track?.codec;
+    final statsCodec = stats?.codecName;
+    final actualCodec = (statsCodec != null && statsCodec.isNotEmpty)
+        ? statsCodec
+        : (trackCodec ?? 'unknown');
     log('voice').info(
       'WHIP 配信側 (${_whipCheckDelays[round].inSeconds}s): '
-      'codec=${trackCodec ?? stats?.codecName ?? 'unknown'}, '
+      'codec=$actualCodec, requested=${codec.name}, '
+      'trackCodec=${trackCodec ?? '-'}, '
       'encoder=${stats?.encoderImplementation ?? 'unknown'}, '
       'framesSent=${stats?.framesSent ?? -1}, '
       'fps=${stats?.framesPerSecond ?? -1}',
     );
     final mismatch = whipCodecMismatch(
       trackCodec: trackCodec,
-      statsCodecName: stats?.codecName,
+      statsCodecName: statsCodec,
       requested: codec,
     );
     if (mismatch != null) {

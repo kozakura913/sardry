@@ -1556,6 +1556,23 @@ void main() {
       Map<String, Object?> values,
     ) => rtc.StatsReport(id, type, 0, values);
 
+    test('videoCodecsInSdp: 映像の m= 行から RTX などを除いて順に返す', () {
+      final sdp = [
+        'v=0',
+        'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+        'a=rtpmap:111 opus/48000/2',
+        'm=video 9 UDP/TLS/RTP/SAVPF 45 96 98 99 100',
+        'a=rtpmap:45 AV1/90000',
+        'a=rtpmap:96 VP8/90000',
+        'a=rtpmap:98 rtx/90000',
+        'a=rtpmap:99 VP9/90000',
+        'a=rtpmap:100 H264/90000',
+      ].join('\n');
+      expect(videoCodecsInSdp(sdp), ['av1', 'vp8', 'vp9', 'h264']);
+      expect(videoCodecsInSdp('v=0\n'), isEmpty);
+      expect(videoCodecsInSdp(null), isEmpty);
+    });
+
     test('映像の outbound-rtp が無ければ null', () {
       expect(
         parseWhipSendStats([
@@ -1617,11 +1634,11 @@ void main() {
       );
     });
 
-    test('whipCodecMismatch: 一致なら null（publication を優先）', () {
+    test('whipCodecMismatch: 一致なら null（統計を優先）', () {
       expect(
         whipCodecMismatch(
           trackCodec: 'AV1',
-          statsCodecName: 'vp8',
+          statsCodecName: 'AV1',
           requested: WhipVideoCodec.av1,
         ),
         isNull,
@@ -1634,21 +1651,43 @@ void main() {
         ),
         isNull,
       );
-    });
-
-    test('whipCodecMismatch: 書き換えられていれば実際の値を返す', () {
       expect(
         whipCodecMismatch(
-          trackCodec: 'vp8',
-          statsCodecName: 'av1',
+          trackCodec: 'AV1',
+          statsCodecName: null,
+          requested: WhipVideoCodec.av1,
+        ),
+        isNull,
+      );
+    });
+
+    test('whipCodecMismatch: 統計が要求と違えば trackCodec が一致していても検出する', () {
+      // livekit_client の track.codec は要求した av1 のままでも、実際に
+      // ネゴシエートされた統計が vp8 ならサーバー側で別コーデックに
+      // フォールバックしている。
+      expect(
+        whipCodecMismatch(
+          trackCodec: 'av1',
+          statsCodecName: 'vp8',
           requested: WhipVideoCodec.av1,
         ),
         'vp8',
       );
       expect(
         whipCodecMismatch(
-          trackCodec: null,
-          statsCodecName: 'vp8',
+          trackCodec: 'vp8',
+          statsCodecName: 'av1',
+          requested: WhipVideoCodec.av1,
+        ),
+        isNull,
+      );
+    });
+
+    test('whipCodecMismatch: 統計が読めなければ trackCodec で検証する', () {
+      expect(
+        whipCodecMismatch(
+          trackCodec: 'vp8',
+          statsCodecName: null,
           requested: WhipVideoCodec.av1,
         ),
         'vp8',
