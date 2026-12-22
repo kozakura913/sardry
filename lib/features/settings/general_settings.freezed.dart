@@ -28,20 +28,20 @@ $GeneralSettingsCopyWith<GeneralSettings> get copyWith => _$GeneralSettingsCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as GeneralSettings;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is GeneralSettings&&(identical(other.imageAutoLoadMode, _this.imageAutoLoadMode) || other.imageAutoLoadMode == _this.imageAutoLoadMode)&&(identical(other.autoWatchVideoStreams, _this.autoWatchVideoStreams) || other.autoWatchVideoStreams == _this.autoWatchVideoStreams));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GeneralSettings&&(identical(other.imageAutoLoadMode, _this.imageAutoLoadMode) || other.imageAutoLoadMode == _this.imageAutoLoadMode)&&(identical(other.autoWatchVideoStreams, _this.autoWatchVideoStreams) || other.autoWatchVideoStreams == _this.autoWatchVideoStreams)&&(identical(other.autoResizeUploadImages, _this.autoResizeUploadImages) || other.autoResizeUploadImages == _this.autoResizeUploadImages)&&(identical(other.convertUploadImagesToWebp, _this.convertUploadImagesToWebp) || other.convertUploadImagesToWebp == _this.convertUploadImagesToWebp));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as GeneralSettings;
-  return Object.hash(runtimeType,_this.imageAutoLoadMode,_this.autoWatchVideoStreams);
+  return Object.hash(runtimeType,_this.imageAutoLoadMode,_this.autoWatchVideoStreams,_this.autoResizeUploadImages,_this.convertUploadImagesToWebp);
 }
 
 @override
 String toString() {
   final _this = this as GeneralSettings;
-  return 'GeneralSettings(imageAutoLoadMode: ${_this.imageAutoLoadMode}, autoWatchVideoStreams: ${_this.autoWatchVideoStreams})';
+  return 'GeneralSettings(imageAutoLoadMode: ${_this.imageAutoLoadMode}, autoWatchVideoStreams: ${_this.autoWatchVideoStreams}, autoResizeUploadImages: ${_this.autoResizeUploadImages}, convertUploadImagesToWebp: ${_this.convertUploadImagesToWebp})';
 }
 
 
@@ -52,7 +52,7 @@ abstract mixin class $GeneralSettingsCopyWith<$Res>  {
   factory $GeneralSettingsCopyWith(GeneralSettings value, $Res Function(GeneralSettings) _then) = _$GeneralSettingsCopyWithImpl;
 @useResult
 $Res call({
- ImageAutoLoadMode imageAutoLoadMode, bool autoWatchVideoStreams
+ ImageAutoLoadMode imageAutoLoadMode, bool autoWatchVideoStreams, bool autoResizeUploadImages, bool convertUploadImagesToWebp
 });
 
 
@@ -69,10 +69,12 @@ class _$GeneralSettingsCopyWithImpl<$Res>
 
 /// Create a copy of GeneralSettings
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? imageAutoLoadMode = null,Object? autoWatchVideoStreams = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? imageAutoLoadMode = null,Object? autoWatchVideoStreams = null,Object? autoResizeUploadImages = null,Object? convertUploadImagesToWebp = null,}) {
   return _then(GeneralSettings(
 imageAutoLoadMode: null == imageAutoLoadMode ? _self.imageAutoLoadMode : imageAutoLoadMode // ignore: cast_nullable_to_non_nullable
 as ImageAutoLoadMode,autoWatchVideoStreams: null == autoWatchVideoStreams ? _self.autoWatchVideoStreams : autoWatchVideoStreams // ignore: cast_nullable_to_non_nullable
+as bool,autoResizeUploadImages: null == autoResizeUploadImages ? _self.autoResizeUploadImages : autoResizeUploadImages // ignore: cast_nullable_to_non_nullable
+as bool,convertUploadImagesToWebp: null == convertUploadImagesToWebp ? _self.convertUploadImagesToWebp : convertUploadImagesToWebp // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }

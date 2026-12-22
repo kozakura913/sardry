@@ -38,6 +38,7 @@ class VoiceChannelView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(clientProvider);
+    ref.watch(syncTickProvider);
     final room = client.getRoomById(RoomId(roomId));
     if (room == null) return const SizedBox.shrink();
     final call =
@@ -64,6 +65,9 @@ class VoiceChannelView extends ConsumerWidget {
         if (!watchedIds.contains(s.streamId)) s,
     ];
 
+    final unjoinedStreamingCount = participants
+        .where((p) => p.isStreaming)
+        .length;
     final statusLine = joined
         ? [
             switch (call.status) {
@@ -78,7 +82,11 @@ class VoiceChannelView extends ConsumerWidget {
           ].join(' ・ ')
         : participants.isEmpty
         ? l10n.voiceNoParticipants
-        : l10n.voiceParticipantsActive(participants.length);
+        : [
+            l10n.voiceParticipantsActive(participants.length),
+            if (unjoinedStreamingCount > 0)
+              l10n.voiceStreamCount(unjoinedStreamingCount),
+          ].join(' ・ ');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

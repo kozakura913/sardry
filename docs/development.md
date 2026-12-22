@@ -71,7 +71,7 @@ linux/packaging/build-deb.sh \
 - `/usr/bin/<コマンド>` から `../lib/<パッケージ>/sardry` への相対シンボリックリンク
 - デスクトップエントリ `/usr/share/applications/<アプリ ID>.desktop`（`Name` / `Exec` / `Icon` / `StartupWMClass` はチャンネルごと）
 - アイコン `/usr/share/icons/hicolor/256x256/apps/<アプリ ID>.png`
-- `copyright`（AGPL-3.0、`/usr/share/common-licenses/AGPL-3` を参照）と `changelog.Debian.gz`
+- `copyright`（AGPL-3.0、`/usr/share/common-licenses/AGPL-3` を参照）、`NOTICE`、`Apache-2.0.txt`（matrix-js-sdk 由来コードの帰属表示とライセンス全文）と `changelog.Debian.gz`
 
 チャンネルごとにパッケージ名・コマンド・インストール先・アプリ ID が異なるため、release / nightly / debug を同じ環境に並べてインストールできます。データディレクトリも GApplication のアプリ ID ごとに分かれます。
 

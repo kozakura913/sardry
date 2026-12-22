@@ -340,6 +340,198 @@ void main() {
     });
   });
 
+  group('recommendedScreenShareBitrateKbps', () {
+    test('1080p / 30fps / H.264 を基準 5000 kbps とする', () {
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p1080,
+          fps: 30,
+          codec: ScreenShareCodec.h264,
+        ),
+        5000,
+      );
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.source,
+          fps: 30,
+          codec: ScreenShareCodec.h264,
+        ),
+        5000,
+      );
+    });
+
+    test('解像度・FPS・コーデックの組み合わせで期待する推奨値を返す', () {
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p480,
+          fps: 30,
+          codec: ScreenShareCodec.h264,
+        ),
+        1500,
+      );
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p720,
+          fps: 30,
+          codec: ScreenShareCodec.h264,
+        ),
+        2500,
+      );
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p1080,
+          fps: 30,
+          codec: ScreenShareCodec.vp8,
+        ),
+        4500,
+      );
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p1080,
+          fps: 30,
+          codec: ScreenShareCodec.vp9,
+        ),
+        3500,
+      );
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p1080,
+          fps: 60,
+          codec: ScreenShareCodec.h264,
+        ),
+        7500,
+      );
+      // 100 kbps 刻み丸め境界（5250 -> 5300, 2625 -> 2600）。
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p1080,
+          fps: 60,
+          codec: ScreenShareCodec.vp9,
+        ),
+        5300,
+      );
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p720,
+          fps: 60,
+          codec: ScreenShareCodec.vp9,
+        ),
+        2600,
+      );
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p1440,
+          fps: 60,
+          codec: ScreenShareCodec.vp9,
+        ),
+        8400,
+      );
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p2160,
+          fps: 60,
+          codec: ScreenShareCodec.h264,
+        ),
+        kMaxScreenShareBitrateKbps,
+      );
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p480,
+          fps: 5,
+          codec: ScreenShareCodec.vp9,
+        ),
+        kMinScreenShareBitrateKbps,
+      );
+    });
+
+    test('範囲外 FPS も正規化して計算し、全組み合わせが刻み幅と許容範囲に収まる', () {
+      expect(
+        recommendedScreenShareBitrateKbps(
+          resolution: ScreenShareResolution.p1080,
+          fps: 24,
+          codec: ScreenShareCodec.h264,
+        ),
+        5000,
+      );
+
+      const orderedResolutions = [
+        ScreenShareResolution.p480,
+        ScreenShareResolution.p720,
+        ScreenShareResolution.p1080,
+        ScreenShareResolution.p1440,
+        ScreenShareResolution.p2160,
+      ];
+      for (final r in ScreenShareResolution.values) {
+        for (final fps in kScreenShareFpsOptions) {
+          for (final codec in ScreenShareCodec.values) {
+            final v = recommendedScreenShareBitrateKbps(
+              resolution: r,
+              fps: fps,
+              codec: codec,
+            );
+            expect(
+              v,
+              inInclusiveRange(
+                kMinScreenShareBitrateKbps,
+                kMaxScreenShareBitrateKbps,
+              ),
+            );
+            expect(v % kScreenShareBitrateStepKbps, 0);
+          }
+          final vp9 = recommendedScreenShareBitrateKbps(
+            resolution: r,
+            fps: fps,
+            codec: ScreenShareCodec.vp9,
+          );
+          final vp8 = recommendedScreenShareBitrateKbps(
+            resolution: r,
+            fps: fps,
+            codec: ScreenShareCodec.vp8,
+          );
+          final h264 = recommendedScreenShareBitrateKbps(
+            resolution: r,
+            fps: fps,
+            codec: ScreenShareCodec.h264,
+          );
+          expect(vp9, lessThanOrEqualTo(vp8));
+          expect(vp8, lessThanOrEqualTo(h264));
+        }
+      }
+      for (final codec in ScreenShareCodec.values) {
+        for (final r in ScreenShareResolution.values) {
+          for (var i = 1; i < kScreenShareFpsOptions.length; i++) {
+            final prev = recommendedScreenShareBitrateKbps(
+              resolution: r,
+              fps: kScreenShareFpsOptions[i - 1],
+              codec: codec,
+            );
+            final next = recommendedScreenShareBitrateKbps(
+              resolution: r,
+              fps: kScreenShareFpsOptions[i],
+              codec: codec,
+            );
+            expect(next, greaterThanOrEqualTo(prev));
+          }
+        }
+        for (final fps in kScreenShareFpsOptions) {
+          for (var i = 1; i < orderedResolutions.length; i++) {
+            final prev = recommendedScreenShareBitrateKbps(
+              resolution: orderedResolutions[i - 1],
+              fps: fps,
+              codec: codec,
+            );
+            final next = recommendedScreenShareBitrateKbps(
+              resolution: orderedResolutions[i],
+              fps: fps,
+              codec: codec,
+            );
+            expect(next, greaterThanOrEqualTo(prev));
+          }
+        }
+      }
+    });
+  });
+
   group('ScreenShareResolution の上限解像度', () {
     test('source は制限なしで null', () {
       expect(ScreenShareResolution.source.maxWidth, isNull);

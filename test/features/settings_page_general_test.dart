@@ -187,6 +187,152 @@ void main() {
     );
   });
 
+  testWidgets('画像のアップロード自動リサイズスイッチを切り替え・永続化できる', (tester) async {
+    final container = await pumpSettings(tester);
+
+    expect(find.text(l10n.settingsGeneralImageUploadTitle), findsOneWidget);
+    expect(
+      find.text(l10n.settingsGeneralAutoResizeUploadImages),
+      findsOneWidget,
+    );
+    expect(
+      find.text(l10n.settingsGeneralAutoResizeUploadImagesSub),
+      findsOneWidget,
+    );
+    expect(
+      container.read(generalSettingsProvider).value?.autoResizeUploadImages,
+      isTrue,
+    );
+
+    final toggle = find.byKey(const Key('settings.autoResizeUploadImages'));
+    await tester.ensureVisible(toggle);
+    final switchWidget = tester.widget<Switch>(toggle);
+    expect(switchWidget.value, isTrue);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.autoResizeUploadImages,
+      isFalse,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('general_settings.v1'),
+      contains('"autoResizeUploadImages":false'),
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.autoResizeUploadImages,
+      isTrue,
+    );
+  });
+
+  testWidgets('JPEG・PNG を WebP に変換してアップロードするスイッチを切り替え・永続化できる', (tester) async {
+    final container = await pumpSettings(tester);
+
+    expect(
+      find.text(l10n.settingsGeneralConvertUploadImagesToWebp),
+      findsOneWidget,
+    );
+    expect(
+      find.text(l10n.settingsGeneralConvertUploadImagesToWebpSub),
+      findsOneWidget,
+    );
+    expect(
+      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
+      isFalse,
+    );
+
+    final toggle = find.byKey(const Key('settings.convertUploadImagesToWebp'));
+    await tester.ensureVisible(toggle);
+    final switchWidget = tester.widget<Switch>(toggle);
+    expect(switchWidget.value, isFalse);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
+      isTrue,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('general_settings.v1'),
+      contains('"convertUploadImagesToWebp":true'),
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
+      isFalse,
+    );
+  });
+
+  testWidgets('狭い画面でも「一般」サブページから WebP 変換スイッチを切り替えられる', (tester) async {
+    final container = await pumpSettings(tester, size: const Size(500, 700));
+
+    await tester.tap(find.text(l10n.settingsSectionGeneral));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.widgetWithText(AppBar, l10n.settingsSectionGeneral),
+      findsOneWidget,
+    );
+    final toggle = find.byKey(const Key('settings.convertUploadImagesToWebp'));
+    await tester.ensureVisible(toggle);
+    expect(
+      find.text(l10n.settingsGeneralConvertUploadImagesToWebp),
+      findsOneWidget,
+    );
+    final switchWidget = tester.widget<Switch>(toggle);
+    expect(switchWidget.value, isFalse);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
+      isTrue,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('general_settings.v1'),
+      contains('"convertUploadImagesToWebp":true'),
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
+      isFalse,
+    );
+  });
+
+  testWidgets('画像のアップロードセクションは画像の読み込みの直後に表示される', (tester) async {
+    await pumpSettings(tester);
+
+    final imageLoadY = tester
+        .getTopLeft(find.text(l10n.settingsGeneralImageLoadTitle))
+        .dy;
+    final imageUploadY = tester
+        .getTopLeft(find.text(l10n.settingsGeneralImageUploadTitle))
+        .dy;
+    final autoResizeY = tester
+        .getTopLeft(find.text(l10n.settingsGeneralAutoResizeUploadImages))
+        .dy;
+    final webpY = tester
+        .getTopLeft(find.text(l10n.settingsGeneralConvertUploadImagesToWebp))
+        .dy;
+    final voiceY = tester
+        .getTopLeft(find.text(l10n.settingsGeneralVoiceTitle))
+        .dy;
+    expect(imageLoadY, lessThan(imageUploadY));
+    expect(imageUploadY, lessThan(autoResizeY));
+    expect(autoResizeY, lessThan(webpY));
+    expect(webpY, lessThan(voiceY));
+  });
+
   testWidgets('広い画面でボイスチャット映像配信の自動再生スイッチを切り替え・永続化できる', (tester) async {
     final container = await pumpSettings(tester);
 

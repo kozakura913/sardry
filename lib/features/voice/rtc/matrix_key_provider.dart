@@ -1,6 +1,10 @@
 // Element Call 互換の LiveKit 鍵プロバイダ（参加者ごとの鍵）。
 //
 // 移植元: Element Call sdk/src/media-backend/livekit/MatrixKeyProvider.ts
+//   Copyright 2023, 2024 New Vector Ltd.
+//   SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+//   （Element Call の LICENSE-AGPL-3.0 / LICENSE-COMMERCIAL。
+//     AGPL-3.0 の全文は LICENSE、帰属表示は NOTICE）
 //   `new BaseKeyProvider({ ratchetWindowSize: 10, keyringSize: 256 })`
 //   鍵は `crypto.subtle.importKey("raw", key, "HKDF", ...)` で取り込まれる。
 // livekit client-sdk-js src/e2ee/constants.ts の KEY_PROVIDER_DEFAULTS:

@@ -12,6 +12,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../app/l10n.dart';
 import '../../core/client_manager.dart';
+import '../../platform/android_bluetooth_permission.dart';
 import '../settings/general_settings.dart';
 import 'audio_settings.dart';
 import 'broadcast_settings.dart';
@@ -38,6 +39,20 @@ final voiceControllerProvider = Provider<VoiceController>((ref) {
   ref.onDispose(() => unawaited(controller.dispose()));
   return controller;
 });
+
+/// Android の BLUETOOTH_CONNECT 権限を要求する関数（テストでは override する）。
+final voiceBluetoothPermissionRequestProvider =
+    Provider<Future<bool> Function()>(
+      (_) => androidBluetoothPermission.request,
+    );
+
+/// 音声設定画面で Android 向けの処理（権限直列化・バッテリー最適化 UI）を行うか。
+///
+/// ウィジェット内で `Platform.isAndroid` を直接見るとテストできないため、
+/// このプロバイダー経由で判定する（テストでは override する）。
+final voiceSettingsAndroidProvider = Provider<bool>(
+  (_) => !kIsWeb && Platform.isAndroid,
+);
 
 /// カメラ配信 UI（設定・通話ボタン）を表示するプラットフォームか。
 ///

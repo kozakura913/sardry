@@ -6,28 +6,31 @@ import 'dart:io';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:matrix/matrix.dart';
 import 'package:meta/meta.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../core/lazy_cache_file_system.dart';
 import '../../core/logging.dart';
 
-const _cacheKey = 'sardryAttachments';
+/// 添付画像キャッシュのメタデータ DB / JSON 名。
+const attachmentCacheKey = 'sardryAttachments';
+
+/// 添付画像キャッシュを保存するサブディレクトリ名。
+const attachmentCacheDirectoryName = 'attachments';
 const _thumbnailMaxAge = Duration(days: 7);
 const _fullImageMaxAge = Duration(days: 2);
 
 BaseCacheManager _createCacheManager() => CacheManager(
   Config(
-    _cacheKey,
+    attachmentCacheKey,
     stalePeriod: const Duration(days: 7),
     maxNrOfCacheObjects: 300,
-    fileSystem: AttachmentFileSystem(_cacheKey),
+    fileSystem: AttachmentFileSystem(attachmentCacheDirectoryName),
   ),
 );
 
 Future<void> _deleteCacheDirectoryDefault() async {
-  final baseDir = await getTemporaryDirectory();
-  final directory = Directory(p.join(baseDir.path, _cacheKey));
+  final directory = Directory(
+    await appCacheSubdirectory(attachmentCacheDirectoryName),
+  );
   if (await directory.exists()) {
     await directory.delete(recursive: true);
   }
@@ -35,7 +38,7 @@ Future<void> _deleteCacheDirectoryDefault() async {
 
 /// キャッシュディレクトリを遅延作成する FileSystem。
 class AttachmentFileSystem extends LazyCacheFileSystem {
-  AttachmentFileSystem(super.cacheKey, {super.baseDirectory});
+  AttachmentFileSystem(super.subdirectory, {super.baseDirectory});
 }
 
 /// 復号済みの添付画像をディスクにキャッシュし、同時リクエストを 1 回の

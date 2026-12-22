@@ -1,5 +1,7 @@
 // サイドバーのボイスチャンネル参加者にローカルミュートを表示するウィジェットテスト（#119）。
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -344,5 +346,63 @@ void main() {
 
     expect(liveTileSize, idleTileSize);
     expect(liveNameTop, idleNameTop);
+  });
+
+  testWidgets('参加者の並びが変わっても VoiceParticipantRow に参加者キーが付与される', (tester) async {
+    final alice = _p('alice');
+    final bob = _p('bob');
+    final controller = StreamController<List<VoiceParticipant>>();
+    addTearDown(controller.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          voiceCallStateProvider.overrideWith(
+            (ref) => Stream.value(const VoiceCallState()),
+          ),
+          roomVoiceParticipantsProvider(_roomId)
+              .overrideWith((ref) => controller.stream),
+        ],
+        child: const MaterialApp(
+          locale: Locale('ja'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 240,
+              child: VoiceChannelTile(
+                entry: ChannelEntry(
+                  roomId: _roomId,
+                  name: '雑談ボイス',
+                  kind: ChannelKind.voice,
+                  joined: true,
+                ),
+                selected: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    controller.add([alice]);
+    await tester.pumpAndSettle();
+    final aliceElementBefore = tester.element(find.byKey(ValueKey(alice.key)));
+
+    controller.add([bob, alice]);
+    await tester.pumpAndSettle();
+    final bobElement = tester.element(find.byKey(ValueKey(bob.key)));
+    final aliceElementAfter = tester.element(find.byKey(ValueKey(alice.key)));
+
+    expect(aliceElementAfter, same(aliceElementBefore));
+    expect(bobElement, isNot(same(aliceElementBefore)));
+
+    // 先頭参加者が退出しても残る参加者の Element は維持される。
+    controller.add([alice]);
+    await tester.pumpAndSettle();
+    final aliceElementAfterLeave = tester.element(
+      find.byKey(ValueKey(alice.key)),
+    );
+    expect(aliceElementAfterLeave, same(aliceElementBefore));
   });
 }

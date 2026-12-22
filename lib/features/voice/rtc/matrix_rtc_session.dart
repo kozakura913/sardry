@@ -1,6 +1,13 @@
 // ルームごとの MatrixRTC セッション（通話メンバーシップの集合の監視）と、
 // 参加中の全ルームのセッションをまとめて扱うマネージャ。
 //
+// Portions of this file are derived from matrix-js-sdk
+// (https://github.com/matrix-org/matrix-js-sdk), licensed under the
+// Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt).
+// Copyright 2023-2026 The Matrix.org Foundation C.I.C.
+// Modified for Sardry: ported from TypeScript to Dart and adapted.
+// See NOTICE for full third-party attribution.
+//
 // 移植元（Apache-2.0）:
 // - matrix-js-sdk src/matrixrtc/MatrixRTCSession.ts
 //   （sessionMembershipsForSlot / collectMembersEvents / quickFilterNonRelevantContents /

@@ -125,9 +125,12 @@ jobs:
             "--dart-define=MV_BUILD_VERSION_NAME=${MV_BUILD_VERSION_NAME}" \
             "--dart-define=MV_BUILD_SHA=${{ github.sha }}" \
             "--dart-define=MV_BUILD_REPO=${{ github.repository }}"
-      - name: tar.gz を作成
+      - name: ライセンス文書を同梱して tar.gz を作成
         shell: bash
         run: |
+          cp LICENSE NOTICE "${{ matrix.bundle }}/"
+          mkdir -p "${{ matrix.bundle }}/LICENSES"
+          cp LICENSES/Apache-2.0.txt "${{ matrix.bundle }}/LICENSES/Apache-2.0.txt"
           tar -C "${{ matrix.bundle }}" -czf \
             "sardry-v${MV_BUILD_VERSION_NAME}-linux-${{ matrix.arch }}.tar.gz" .
       - name: .deb を作成
@@ -192,6 +195,10 @@ jobs:
           test -f /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
           test -f /usr/share/doc/sardry-debug/copyright
           grep -q '/usr/share/common-licenses/AGPL-3' /usr/share/doc/sardry-debug/copyright
+          test -f /usr/share/doc/sardry-debug/NOTICE
+          test -f /usr/share/doc/sardry-debug/Apache-2.0.txt
+          grep -q 'matrix-js-sdk' /usr/share/doc/sardry-debug/NOTICE
+          grep -q 'Apache License' /usr/share/doc/sardry-debug/Apache-2.0.txt
           grep -qx 'Name=Sardry Debug' /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
           grep -qx 'Exec=/usr/bin/sardry-debug' /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
           grep -qx 'Icon=com.tomadoi.app.sardry.debug' /usr/share/applications/com.tomadoi.app.sardry.debug.desktop
@@ -291,9 +298,14 @@ jobs:
           flutter-version-file: .fvmrc
           cache: true
       - run: flutter build windows --release --dart-define=MV_BUILD_CHANNEL=debug "--dart-define=MV_APP_NAME=Sardry Debug" --dart-define=MV_BUILD_VERSION_NAME=${{ env.MV_BUILD_VERSION_NAME }} --dart-define=MV_BUILD_SHA=${{ github.sha }} --dart-define=MV_BUILD_REPO=${{ github.repository }}
-      - name: zip を作成
+      - name: ライセンス文書を同梱して zip を作成
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "sardry-v${env:MV_BUILD_VERSION_NAME}-windows-x64.zip"
+        run: |
+          $release = "build/windows/x64/runner/Release"
+          New-Item -ItemType Directory -Force -Path "$release/LICENSES" | Out-Null
+          Copy-Item -Path LICENSE, NOTICE -Destination $release
+          Copy-Item -Path LICENSES/Apache-2.0.txt -Destination "$release/LICENSES"
+          Compress-Archive -Path "$release/*" -DestinationPath "sardry-v${env:MV_BUILD_VERSION_NAME}-windows-x64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: sardry-pr-windows-x64

@@ -13,6 +13,7 @@ import 'attachments.dart';
 import 'custom_emoji_view.dart';
 import 'emoji_only.dart';
 import 'emoji_packs.dart';
+import 'mention_view.dart';
 
 const _locale = MatrixDefaultLocalizations();
 
@@ -27,11 +28,13 @@ class MessageBody extends StatelessWidget {
     required this.display,
     this.catalog,
     this.senderEmotes,
+    this.mentions,
   });
   final Event event;
   final Event display;
   final EmojiCatalog? catalog;
   final SenderEmoteSet? senderEmotes;
+  final EventMentionSet? mentions;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +50,8 @@ class MessageBody extends StatelessWidget {
         icon: Icons.lock_clock_outlined,
       );
     }
+    final resolvedMentions = mentions ?? parseMentionsOfEvent(display);
+    final myUserId = event.room.client.userID;
     if (display.hasAttachment) {
       final caption =
           display.content.tryGet<String>('filename') != null &&
@@ -63,6 +68,9 @@ class MessageBody extends StatelessWidget {
                 caption,
                 catalog: catalog,
                 senderEmotes: senderEmotes,
+                mentions: resolvedMentions,
+                room: event.room,
+                myUserId: myUserId,
               ),
             AttachmentView(event: display),
           ],
@@ -75,12 +83,22 @@ class MessageBody extends StatelessWidget {
         '*${display.senderFromMemoryOrFallback.calcDisplayname()}* $body',
         catalog: catalog,
         senderEmotes: senderEmotes,
+        mentions: resolvedMentions,
+        room: event.room,
+        myUserId: myUserId,
       );
     }
     if (display.messageType == MessageTypes.Notice) {
       return Opacity(
         opacity: 0.75,
-        child: MarkdownText(body, catalog: catalog, senderEmotes: senderEmotes),
+        child: MarkdownText(
+          body,
+          catalog: catalog,
+          senderEmotes: senderEmotes,
+          mentions: resolvedMentions,
+          room: event.room,
+          myUserId: myUserId,
+        ),
       );
     }
     final resolvedCatalog = catalog ?? EmojiCatalog.empty;
@@ -95,15 +113,33 @@ class MessageBody extends StatelessWidget {
         senderEmotes: senderEmotes,
       );
     }
-    return MarkdownText(body, catalog: catalog, senderEmotes: senderEmotes);
+    return MarkdownText(
+      body,
+      catalog: catalog,
+      senderEmotes: senderEmotes,
+      mentions: resolvedMentions,
+      room: event.room,
+      myUserId: myUserId,
+    );
   }
 }
 
 class MarkdownText extends StatelessWidget {
-  const MarkdownText(this.data, {super.key, this.catalog, this.senderEmotes});
+  const MarkdownText(
+    this.data, {
+    super.key,
+    this.catalog,
+    this.senderEmotes,
+    this.mentions,
+    this.room,
+    this.myUserId,
+  });
   final String data;
   final EmojiCatalog? catalog;
   final SenderEmoteSet? senderEmotes;
+  final EventMentionSet? mentions;
+  final Room? room;
+  final String? myUserId;
 
   @override
   Widget build(BuildContext context) {
@@ -114,18 +150,28 @@ class MarkdownText extends StatelessWidget {
     final resolvedCatalog = catalog ?? EmojiCatalog.empty;
     final hasEmotes =
         !resolvedCatalog.isEmpty || (senderEmotes?.isNotEmpty ?? false);
+    final resolvedMentions = mentions ?? EventMentionSet.empty;
+    final hasMentions = resolvedMentions.isNotEmpty;
     return SelectionArea(
       child: MarkdownBody(
-        key: ValueKey((resolvedCatalog, senderEmotes?.signature ?? '')),
+        key: ValueKey((
+          resolvedCatalog,
+          senderEmotes?.signature ?? '',
+          resolvedMentions.signature,
+          myUserId ?? '',
+        )),
         data: data,
         softLineBreak: true,
         inlineSyntaxes: [
           if (hasEmotes)
             CustomEmoteSyntax(resolvedCatalog, senderEmotes: senderEmotes),
+          if (hasMentions) MentionInlineSyntax(resolvedMentions),
         ],
         builders: {
           if (hasEmotes)
             kCustomEmoteTag: CustomEmoteBuilder(catalog: resolvedCatalog),
+          if (hasMentions)
+            kMentionTag: MentionPillBuilder(room: room, myUserId: myUserId),
         },
         onTapLink: (text, href, title) {
           final uri = href == null ? null : Uri.tryParse(href);

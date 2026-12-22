@@ -231,6 +231,28 @@ void main() {
       }
     });
 
+    test('参加時に Bluetooth 権限を要求し、拒否されても参加処理を続ける', () async {
+      var requested = 0;
+      final vc = VoiceController(
+        client,
+        requestBluetoothPermission: () async {
+          requested++;
+          return false;
+        },
+        // 権限拒否の後も次の確認（音声バックエンド）へ進むことを確かめる。
+        isAudioBackendAvailable: () => false,
+      );
+      addTearDown(vc.dispose);
+
+      await vc.join(room);
+      expect(requested, 1);
+      expect(vc.state.status, VoiceConnectionStatus.failed);
+      expect(
+        vc.state.error,
+        lookupAppLocalizations(const Locale('ja')).voiceErrorNoAudioBackend,
+      );
+    });
+
     test('手動でミュート解除したあと再入室すると設定の初期状態に戻り、設定変更は次の参加から反映される', () async {
       final vc = VoiceController(
         client,
@@ -453,6 +475,52 @@ void main() {
       // SharedPreferences に永続化されていることを確認
       final saved = await AudioSettingsStore().load();
       expect(saved.joinMuteMode, VoiceJoinMuteMode.none);
+    });
+
+    testWidgets('Android では Bluetooth 権限の完了後にデバイス読み込みとマイクテストを開始する', (
+      tester,
+    ) async {
+      final calls = <String>[];
+      final permission = Completer<bool>();
+      when(() => mockController.listAudioDevices()).thenAnswer((_) async {
+        calls.add('listAudioDevices');
+        return const [];
+      });
+      when(() => mockController.startMicTest()).thenAnswer((_) async {
+        calls.add('startMicTest');
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          voiceControllerProvider.overrideWithValue(mockController),
+          voiceSettingsAndroidProvider.overrideWithValue(true),
+          voiceBluetoothPermissionRequestProvider.overrideWithValue(() {
+            calls.add('requestBluetooth');
+            return permission.future;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            locale: Locale('ja'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: VoiceSettingsPage()),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // 権限要求が終わるまではデバイス列挙もマイクテストも開始しない。
+      expect(calls, ['requestBluetooth']);
+
+      permission.complete(true);
+      await tester.pumpAndSettle();
+      expect(calls, ['requestBluetooth', 'listAudioDevices', 'startMicTest']);
     });
   });
 }

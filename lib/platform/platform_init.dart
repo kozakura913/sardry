@@ -11,6 +11,7 @@ import '../app/l10n.dart';
 import '../app/navigation.dart';
 import '../core/client_manager.dart';
 import '../core/logging.dart';
+import '../features/spaces/space_actions.dart';
 import '../features/voice/ptt_service.dart';
 import '../features/voice/voice_controller.dart';
 import '../features/voice/voice_models.dart';
@@ -84,8 +85,26 @@ Future<void> performDesktopShutdown({
 
 /// アプリ全体を包み、OS との連携を受け持つ。
 class PlatformIntegration extends ConsumerStatefulWidget {
-  const PlatformIntegration({super.key, required this.child});
+  const PlatformIntegration({
+    super.key,
+    required this.child,
+    @visibleForTesting this.desktop,
+    @visibleForTesting this.android,
+    @visibleForTesting this.notifications,
+  });
   final Widget child;
+
+  /// テスト用に差し替えるデスクトップ連携（未指定ならプラットフォームに応じて生成）。
+  @visibleForTesting
+  final DesktopShell? desktop;
+
+  /// テスト用に差し替える Android 通話サービス（未指定なら Android でのみ生成）。
+  @visibleForTesting
+  final AndroidCallService? android;
+
+  /// テスト用に差し替える通知サービス（未指定なら生成）。
+  @visibleForTesting
+  final NotificationService? notifications;
 
   @override
   ConsumerState<PlatformIntegration> createState() =>
@@ -98,6 +117,9 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
   AndroidCallService? _android;
   NotificationService? _notifications;
   bool _appResumed = true;
+
+  /// 直近 `_onCallState` に渡した通話中ルーム名。sync tick での不要な再通知を防ぐ。
+  String? _lastCallRoomName;
 
   Client get _client => ref.read(clientProvider);
 
@@ -123,40 +145,49 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
       unawaited(_voice.leave());
     }
 
-    if (isDesktop) {
-      final desktop = _desktop = DesktopShell(
-        closeToTray: () => _settings.closeToTray,
-        onToggleMute: toggleMute,
-        onDisconnect: disconnect,
-        l10n: () => ref.read(appLocalizationsProvider),
-        beforeQuit: () async {
-          if (!mounted) return;
-          await performDesktopShutdown(
-            voice: _voice,
-            client: _client,
-            ptt: ref.read(pttServiceProvider),
-            notifications: _notifications,
+    final injectedDesktop = widget.desktop;
+    if (injectedDesktop != null || isDesktop) {
+      final desktop = _desktop =
+          injectedDesktop ??
+          DesktopShell(
+            closeToTray: () => _settings.closeToTray,
+            onToggleMute: toggleMute,
+            onDisconnect: disconnect,
+            l10n: () => ref.read(appLocalizationsProvider),
+            beforeQuit: () async {
+              if (!mounted) return;
+              await performDesktopShutdown(
+                voice: _voice,
+                client: _client,
+                ptt: ref.read(pttServiceProvider),
+                notifications: _notifications,
+              );
+            },
           );
-        },
-      );
       unawaited(desktop.start());
     }
-    if (Platform.isAndroid) {
-      _android = AndroidCallService(
-        onToggleMute: toggleMute,
-        onDisconnect: disconnect,
-        l10n: () => ref.read(appLocalizationsProvider),
-      )..start();
+    final injectedAndroid = widget.android;
+    if (injectedAndroid != null || Platform.isAndroid) {
+      _android =
+          injectedAndroid ??
+          AndroidCallService(
+            onToggleMute: toggleMute,
+            onDisconnect: disconnect,
+            l10n: () => ref.read(appLocalizationsProvider),
+          );
+      _android!.start();
     }
 
-    final notifications = _notifications = NotificationService(
-      client: _client,
-      settings: () => _settings,
-      isRoomVisible: (roomId) =>
-          _windowFocused && ref.read(navProvider).roomId == roomId,
-      onOpenRoom: _openRoomFromNotification,
-      l10n: () => ref.read(appLocalizationsProvider),
-    );
+    final notifications = _notifications =
+        widget.notifications ??
+        NotificationService(
+          client: _client,
+          settings: () => _settings,
+          isRoomVisible: (roomId) =>
+              _windowFocused && ref.read(navProvider).roomId == roomId,
+          onOpenRoom: _openRoomFromNotification,
+          l10n: () => ref.read(appLocalizationsProvider),
+        );
     unawaited(notifications.start());
   }
 
@@ -174,6 +205,13 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
           cameraActive: _voice.state.cameraEnabled || _voice.state.cameraBusy,
         )) {
       unawaited(_voice.setCameraEnabled(false));
+    }
+    // 復帰時に未参加チャンネル名などのスペース階層キャッシュを最新化する。
+    if (state == AppLifecycleState.resumed && mounted) {
+      final spaceId = ref.read(navProvider).spaceId;
+      if (spaceId != null) {
+        ref.invalidate(spaceHierarchyProvider(spaceId));
+      }
     }
     // 復帰時にサービスが止まっていれば通話中でも開始し直す（OS による停止対策）。
     final android = _android;
@@ -209,21 +247,27 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
   }
 
   void _openRoomFromNotification(String roomId) {
+    unawaited(_openRoomFromNotificationAsync(roomId));
+  }
+
+  Future<void> _openRoomFromNotificationAsync(String roomId) async {
     unawaited(_desktop?.showWindow());
-    final room = _client.getRoomById(RoomId(roomId));
-    if (room == null) return;
+    final client = _client;
+    // 起動直後はルーム一覧の読み込みが終わっていないことがあるため待つ。
+    final room = await resolveNotificationRoom(client, roomId);
+    if (room == null || !mounted) return;
     // ルームを含むスペース（参加済みのもの）を探す。DM はホーム。
     String? spaceId;
     if (!room.isDirectChat) {
       for (final parent in room.spaceParents) {
         final id = parent.roomId;
         if (id != null &&
-            _client.getRoomById(RoomId(id))?.membership == Membership.join) {
+            client.getRoomById(RoomId(id))?.membership == Membership.join) {
           spaceId = id;
           break;
         }
       }
-      spaceId ??= _client.rooms
+      spaceId ??= client.rooms
           .where(
             (r) => r.isSpace && r.spaceChildren.any((c) => c.roomId == roomId),
           )
@@ -236,6 +280,7 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
   void _onCallState(VoiceCallState call) {
     final inCall = call.isActive;
     final roomName = _roomNameOf(call);
+    _lastCallRoomName = inCall ? roomName : null;
     final effectiveMuted = call.selfMuted || call.selfDeafened;
     unawaited(
       _desktop?.updateCall(
@@ -288,6 +333,13 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
       _desktop?.refreshLocalizations();
       final call = ref.read(voiceCallStateProvider).value;
       if (call != null && call.isActive) _onCallState(call);
+    });
+    // 同期による通話中ルーム名変更をトレイと Android 通話通知へ即時反映する。
+    // 名前が変わっていない sync では再通知しない（失敗時の再試行連発を防ぐ）。
+    ref.listen(syncTickProvider, (_, _) {
+      final call = ref.read(voiceCallStateProvider).value;
+      if (call == null || !call.isActive) return;
+      if (_roomNameOf(call) != _lastCallRoomName) _onCallState(call);
     });
     return widget.child;
   }

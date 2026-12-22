@@ -19,17 +19,22 @@ import '../../app/app.dart';
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import '../../core/logging.dart';
-import 'attachments.dart';
+import '../../platform/heic_converter.dart';
+import '../settings/general_settings.dart';
+import 'attachment_preprocessor.dart';
 import 'chat_settings.dart';
 import 'composer_state.dart';
 import 'composer_ui_state.dart';
 import 'mention_list.dart';
 import 'message_tile.dart';
+import 'pending_attachment_strip.dart';
 import 'pending_file.dart';
 import 'reactions.dart';
 import 'target_bar.dart';
 
 export 'pending_file.dart';
+
+part 'composer_attachments.dart';
 
 class Composer extends ConsumerStatefulWidget {
   const Composer({
@@ -54,6 +59,8 @@ class Composer extends ConsumerStatefulWidget {
 class _ComposerState extends ConsumerState<Composer> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
+  bool _requestedParticipants = false;
+  List<User>? _fetchedParticipants;
 
   String get _key => composerKey(widget.room.id, widget.threadRootId);
 
@@ -64,6 +71,15 @@ class _ComposerState extends ConsumerState<Composer> {
     super.initState();
     _controller.addListener(_updateMentions);
     _focus.onKeyEvent = _onKey;
+  }
+
+  @override
+  void didUpdateWidget(Composer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.room.id != widget.room.id) {
+      _requestedParticipants = false;
+      _fetchedParticipants = null;
+    }
   }
 
   @override
@@ -105,7 +121,9 @@ class _ComposerState extends ConsumerState<Composer> {
           (e.logicalKey == LogicalKeyboardKey.enter ||
               e.logicalKey == LogicalKeyboardKey.numpadEnter ||
               e.logicalKey == LogicalKeyboardKey.tab)) {
-        _insertMention(ui.mentionCandidates[ui.mentionIndex]);
+        if (e is KeyDownEvent) {
+          _insertMention(ui.mentionCandidates[ui.mentionIndex]);
+        }
         return KeyEventResult.handled;
       }
       if (e.logicalKey == LogicalKeyboardKey.escape) {
@@ -179,105 +197,93 @@ class _ComposerState extends ConsumerState<Composer> {
 
   // ---- メンション補完 ----
 
+  Future<void> _fetchParticipants() async {
+    final roomId = widget.room.id;
+    try {
+      final fetched = await widget.room.requestParticipants(const [
+        Membership.join,
+      ], true);
+      if (!mounted || widget.room.id != roomId) return;
+      _fetchedParticipants = fetched;
+      _updateMentions();
+    } catch (e, s) {
+      if (!mounted || widget.room.id != roomId) return;
+      _requestedParticipants = false;
+      log('chat').fine('メンション補完用のメンバー取得に失敗しました', e, s);
+    }
+  }
+
+  Iterable<User> _joinedParticipants() {
+    final byId = <String, User>{};
+    for (final u in _fetchedParticipants ?? const <User>[]) {
+      byId[u.id] = u;
+    }
+    for (final u in widget.room.getParticipants(const [Membership.join])) {
+      byId[u.id] = u;
+    }
+    return byId.values;
+  }
+
   void _updateMentions() {
     final sel = _controller.selection;
-    if (!sel.isValid || !sel.isCollapsed) {
+    final text = _controller.text;
+    if (!sel.isValid ||
+        !sel.isCollapsed ||
+        sel.baseOffset < 0 ||
+        sel.baseOffset > text.length) {
       _ui.clearMentionCandidates();
       return;
     }
-    final before = _controller.text.substring(0, sel.baseOffset);
+    final before = text.substring(0, sel.baseOffset);
     final m = RegExp(r'(?:^|\s)@([^\s@]*)$').firstMatch(before);
     if (m == null) {
       _ui.clearMentionCandidates();
       return;
     }
+    if (!_requestedParticipants) {
+      _requestedParticipants = true;
+      unawaited(_fetchParticipants());
+    }
     final q = m.group(1)!.toLowerCase();
-    final users = widget.room
-        .getParticipants()
-        .where((u) => u.id != widget.room.client.userID)
-        .where(
-          (u) =>
-              u.id.toLowerCase().contains(q) ||
-              u.calcDisplayname().toLowerCase().contains(q),
-        )
-        .take(8)
-        .toList();
-    _ui.setMentionCandidates(users);
+    final me = widget.room.client.userID;
+    final canMentionRoom =
+        me != null && widget.room.canSendNotification(UserId(me));
+    final candidates = <MentionCandidate>[
+      if (canMentionRoom && q.isNotEmpty && 'room'.startsWith(q))
+        const RoomMentionCandidate(),
+      ..._joinedParticipants()
+          .where((u) => u.id != me)
+          .where(
+            (u) =>
+                u.id.toLowerCase().contains(q) ||
+                u.calcDisplayname().toLowerCase().contains(q),
+          )
+          .map(UserMentionCandidate.new),
+    ].take(8).toList();
+    _ui.setMentionCandidates(candidates);
   }
 
-  void _insertMention(User user) {
+  void _insertMention(MentionCandidate candidate) {
     final sel = _controller.selection;
     final text = _controller.text;
+    if (!sel.isValid || sel.baseOffset < 0 || sel.baseOffset > text.length) {
+      _ui.clearMentionCandidates();
+      return;
+    }
     final before = text.substring(0, sel.baseOffset);
     final start = before.lastIndexOf('@');
-    final inserted = '${user.id} ';
+    if (start < 0) {
+      _ui.clearMentionCandidates();
+      return;
+    }
+    final inserted = '${candidate.insertText} ';
     final newText = text.replaceRange(start, sel.baseOffset, inserted);
     _controller.value = TextEditingValue(
       text: newText,
       selection: TextSelection.collapsed(offset: start + inserted.length),
     );
     _ui.clearMentionCandidates();
-  }
-
-  // ---- 添付 ----
-
-  Future<void> _pickFiles() async {
-    final l10n = context.l10n;
-    try {
-      final files = await FilePicker.pickFiles(
-        dialogTitle: l10n.chatChooseAttachFile,
-      );
-      if (!mounted || files.isEmpty) return;
-      final added = <PendingFile>[];
-      for (final f in files) {
-        try {
-          final bytes = await f.readAsBytes();
-          if (!mounted) return;
-          added.add(PendingFile(f.name, bytes));
-        } catch (e, s) {
-          log('chat').warning('選択したファイルを読めません: ${f.name}', e, s);
-          if (!mounted) return;
-          rootMessengerKey.currentState?.showSnackBar(
-            SnackBar(content: Text(l10n.chatFileReadFailed(f.name, '$e'))),
-          );
-        }
-      }
-      if (mounted) _ui.addPendingFiles(added);
-    } catch (e, s) {
-      log('chat').warning('ファイル選択に失敗しました', e, s);
-      if (!mounted) return;
-      rootMessengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text(l10n.chatFilePickFailed('$e'))),
-      );
-    }
-  }
-
-  Future<void> _pasteImage() async {
-    try {
-      final image = await Pasteboard.image;
-      if (image == null || image.isEmpty) return;
-      if (!mounted) return;
-      _ui.addPending(
-        PendingFile(
-          'pasted_${DateTime.now().millisecondsSinceEpoch}.png',
-          image,
-        ),
-      );
-    } catch (e) {
-      log('chat').fine('クリップボードの画像を読めません: $e');
-    }
-  }
-
-  Future<void> _onDrop(DropDoneDetails details) async {
-    final added = <PendingFile>[];
-    for (final f in details.files) {
-      try {
-        added.add(PendingFile(f.name, await f.readAsBytes()));
-      } catch (e) {
-        log('chat').warning('ドロップしたファイルを読めません: ${f.name}', e);
-      }
-    }
-    if (mounted) _ui.finishDrop(added);
+    _focus.requestFocus();
   }
 
   // ---- 送信 ----
@@ -286,6 +292,7 @@ class _ComposerState extends ConsumerState<Composer> {
     if (ref.read(composerUiProvider(_key)).sending) return;
     final l10n = context.l10n;
     final sendKey = _key;
+    final room = widget.room;
     final rawText = _controller.text;
     final text = rawText.trim();
     final target = ref.read(composerTargetProvider(sendKey));
@@ -303,22 +310,67 @@ class _ComposerState extends ConsumerState<Composer> {
 
     final files = ref.read(composerUiProvider(sendKey).notifier).beginSend();
     _controller.clear();
-    ref.read(composerTargetProvider(sendKey).notifier).clear();
+    final targetNotifier = ref.read(composerTargetProvider(sendKey).notifier);
+    targetNotifier.clear();
+    // await をまたいで widget / ref を触らないよう、使用する参照は先に取得する。
+    final uiNotifier = ref.read(composerUiProvider(sendKey).notifier);
 
     var sentFiles = 0;
     var textSent = false;
     try {
+      var autoResizeUploadImages = false;
+      var convertUploadImagesToWebp = false;
+      UploadImageProcessor? processImage;
+      if (files.isNotEmpty) {
+        // 添付がある場合のみ設定と画像プロセッサーを解決する。テキストのみの
+        // 送信は設定の読み込み完了を待たない。
+        final generalSettingsState = ref.read(generalSettingsProvider);
+        final generalSettingsFuture = generalSettingsState.hasValue
+            ? null
+            : ref.read(generalSettingsProvider.future);
+        processImage = ref.read(uploadImageProcessorProvider);
+        final generalSettings = generalSettingsState.hasValue
+            ? generalSettingsState.requireValue
+            : await generalSettingsFuture!.catchError(
+                (Object _) => const GeneralSettings(),
+              );
+        if (!mounted) return;
+        autoResizeUploadImages = generalSettings.autoResizeUploadImages;
+        convertUploadImagesToWebp = generalSettings.convertUploadImagesToWebp;
+      }
       for (final f in files) {
-        await widget.room.sendFileEvent(
-          MatrixFile.fromMimeType(bytes: f.bytes, name: f.name),
+        if (!mounted) return;
+        var uploadBytes = f.bytes;
+        var uploadName = f.name;
+        if (autoResizeUploadImages || convertUploadImagesToWebp) {
+          try {
+            final prepared = await processImage!(
+              f.bytes,
+              name: f.name,
+              maxDimension: autoResizeUploadImages
+                  ? kDefaultMaxImageDimension
+                  : null,
+              convertJpegAndPngToWebp: convertUploadImagesToWebp,
+            );
+            uploadBytes = prepared.bytes;
+            uploadName = prepared.name;
+          } catch (e, s) {
+            // 画像前処理は best-effort。失敗しても元バイト列・元ファイル名で
+            // 送信を続ける。
+            log('chat').warning('画像の前処理に失敗したため元の画像を送信します (${f.name})', e, s);
+          }
+        }
+        if (!mounted) return;
+        await room.sendFileEvent(
+          MatrixFile.fromMimeType(bytes: uploadBytes, name: uploadName),
           threadRootEventId: threadRoot,
           threadLastEventId: threadLast,
-          shrinkImageMaxDimension: 1600,
         );
         sentFiles++;
       }
       if (text.isNotEmpty) {
-        await widget.room.sendTextEvent(
+        if (!mounted) return;
+        await room.sendTextEvent(
           text,
           inReplyTo: target.replyTo,
           editEventId: target.editing?.eventId,
@@ -339,17 +391,14 @@ class _ComposerState extends ConsumerState<Composer> {
             !hasNewInput &&
             currentTarget.isEmpty;
         if (shouldRestoreText && !target.isEmpty) {
-          final notifier = ref.read(composerTargetProvider(sendKey).notifier);
           if (target.editing != null) {
-            notifier.edit(target.editing!);
+            targetNotifier.edit(target.editing!);
           } else if (target.replyTo != null) {
-            notifier.reply(target.replyTo!);
+            targetNotifier.reply(target.replyTo!);
           }
         }
         if (remainingFiles.isNotEmpty) {
-          ref
-              .read(composerUiProvider(sendKey).notifier)
-              .prependPending(remainingFiles);
+          uiNotifier.prependPending(remainingFiles);
         }
         if (shouldRestoreText) {
           _controller.value = TextEditingValue(
@@ -363,6 +412,8 @@ class _ComposerState extends ConsumerState<Composer> {
       );
     } finally {
       if (mounted) {
+        // 送信中に別ルームへ切り替わると旧 sendKey の autoDispose プロバイダーが
+        // 破棄されている可能性があるため、ref.read で安全に取得し直す。
         ref.read(composerUiProvider(sendKey).notifier).finishSend();
         _focus.requestFocus();
       }
@@ -410,25 +461,9 @@ class _ComposerState extends ConsumerState<Composer> {
           if (!target.isEmpty)
             TargetBar(target: target, onCancel: _cancelTarget),
           if (ui.pending.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final f in List.of(ui.pending))
-                    InputChip(
-                      avatar: const Icon(Icons.attach_file, size: 16),
-                      label: Text(
-                        '${f.name}（${formatBytes(f.bytes.length)}）',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onDeleted: () => _ui.removePending(f),
-                      backgroundColor: MvColors.cardRaised,
-                      side: const BorderSide(color: MvColors.border),
-                    ),
-                ],
-              ),
+            PendingAttachmentStrip(
+              files: ui.pending,
+              onRemove: _ui.removePending,
             ),
           TextField(
             key: const Key('composer.input'),
@@ -543,7 +578,7 @@ class _ComposerState extends ConsumerState<Composer> {
       children: [
         if (ui.mentionCandidates.isNotEmpty)
           MentionList(
-            users: ui.mentionCandidates,
+            candidates: ui.mentionCandidates,
             selected: ui.mentionIndex,
             onSelect: _insertMention,
           ),

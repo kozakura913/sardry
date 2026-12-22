@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
@@ -225,18 +226,149 @@ Future<RoomId> joinChannel(Client client, ChannelEntry ch) async {
   );
 }
 
+/// スペース階層 API の 1 ページあたりの取得件数。
+const spaceHierarchyPageLimit = 200;
+
+/// 無限ページングを避けるための最大ページ数。
+const spaceHierarchyMaxPages = 50;
+
+/// スペース階層 API（未参加チャンネル・カテゴリ）の自動更新間隔。
+/// `Duration.zero` 以下にすると定期更新を無効化する（テスト用）。
+final spaceHierarchyRefreshIntervalProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 60),
+);
+
+/// スペース階層の再取得をまとめるデバウンス時間。
+/// 短時間に連続する `m.space.child` 更新などを 1 回の再取得に合流させる。
+final spaceHierarchyRefreshDebounceProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 100),
+);
+
+/// アプリがフォアグラウンドにあるとみなせるか。
+/// Flutter バインディング未初期化の純粋ユニットテストでは true として扱う。
+bool _isAppForeground() {
+  try {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  } catch (_) {
+    return true;
+  }
+}
+
+/// スペース階層 API を `next_batch` で最後までページングし、ルーム ID ごとの
+/// 情報を返す。同じルームが複数ページに含まれても最初の 1 件だけを採用する。
+///
+/// サーバーが同じトークンを返した場合やページ数が [maxPages] に達した場合は、
+/// 取得済みの結果を返して打ち切る。
+///
+/// 途中ページの取得に失敗した場合は、それまでに取得できた結果を返す。
+/// 1 ページ目から失敗した場合は呼び出し側が直前の成功データを保持できるよう
+/// 例外をそのまま投げる。
+/// [shouldContinue] が false を返した場合は、次のページを取得せずに打ち切る
+/// （autoDispose されたプロバイダーが残りのページを取得し続けないため）。
+Future<Map<String, SpaceRoomInfo>> fetchSpaceHierarchy(
+  Client client,
+  String spaceId, {
+  int limit = spaceHierarchyPageLimit,
+  int maxPages = spaceHierarchyMaxPages,
+  bool Function()? shouldContinue,
+}) async {
+  final rooms = <String, SpaceRoomInfo>{};
+  final seenTokens = <String>{};
+  String? from;
+  for (var page = 0; page < maxPages; page++) {
+    if (shouldContinue != null && !shouldContinue()) return rooms;
+    final GetSpaceHierarchyResponse res;
+    try {
+      res = await client.getSpaceHierarchy(
+        RoomId(spaceId),
+        maxDepth: 2,
+        limit: limit,
+        from: from,
+      );
+    } catch (e, s) {
+      log('spaces').warning('スペース $spaceId の階層取得に失敗したため中断します', e, s);
+      if (rooms.isEmpty) rethrow;
+      return rooms;
+    }
+    for (final r in res.rooms) {
+      rooms.putIfAbsent(r.roomId, () => hierarchyChunkToInfo(r));
+    }
+    final next = res.nextBatch;
+    if (next == null || next.isEmpty) return rooms;
+    if (!seenTokens.add(next)) {
+      log('spaces').warning('スペース $spaceId の階層ページングで同じトークンが返されたため中断します');
+      return rooms;
+    }
+    from = next;
+  }
+  log('spaces').warning('スペース $spaceId の階層ページングが上限 $maxPages ページに達したため中断します');
+  return rooms;
+}
+
 /// スペース階層 API で、まだ参加していない子ルームの情報を取得する。
+///
+/// 未参加ルームの `m.room.name` 変更は `/sync` に流れないため、スペース表示中かつ
+/// フォアグラウンド時は定期的に再取得する。また対象スペース（または参加済み子スペース）
+/// の `m.space.child` 状態イベント受信時にも即時再取得する。
+/// 取得に失敗した場合は 1 ページ目の失敗を Riverpod の `AsyncError` として扱い、
+/// 呼び出し側の `.value ?? const {}` が直前の成功データを保持できるようにする。
+/// 途中ページの失敗はそれまでに取得できた結果を返す。
 final spaceHierarchyProvider = FutureProvider.autoDispose
-    .family<Map<String, SpaceRoomInfo>, String>((ref, spaceId) async {
-      final client = ref.watch(clientProvider);
-      try {
-        final res = await client.getSpaceHierarchy(
-          RoomId(spaceId),
-          maxDepth: 2,
-          limit: 200,
+    .family<Map<String, SpaceRoomInfo>, String>(
+      (ref, spaceId) async {
+        final client = ref.watch(clientProvider);
+        final interval = ref.watch(spaceHierarchyRefreshIntervalProvider);
+        final debounce = ref.watch(spaceHierarchyRefreshDebounceProvider);
+
+        var disposed = false;
+        Timer? refreshTimer;
+        // 短時間に連続するイベントをデバウンスで合流させ、最後の 1 回だけ再取得する。
+        void scheduleRefresh() {
+          if (disposed) return;
+          refreshTimer?.cancel();
+          refreshTimer = Timer(debounce, () {
+            if (disposed || !ref.mounted) return;
+            ref.invalidateSelf();
+          });
+        }
+
+        final stateSub = client.onRoomState.stream.listen((update) {
+          if (update.state.type != EventTypes.SpaceChild) return;
+          final isTargetSpace = update.roomId == spaceId;
+          final isChildSpace =
+              client
+                  .getRoomById(RoomId(spaceId))
+                  ?.spaceChildren
+                  .any((c) => c.roomId == update.roomId) ??
+              false;
+          if (isTargetSpace || isChildSpace) {
+            scheduleRefresh();
+          }
+        });
+
+        Timer? timer;
+        if (interval > Duration.zero) {
+          timer = Timer.periodic(interval, (_) {
+            if (_isAppForeground()) {
+              scheduleRefresh();
+            }
+          });
+        }
+
+        ref.onDispose(() {
+          disposed = true;
+          timer?.cancel();
+          refreshTimer?.cancel();
+          unawaited(stateSub.cancel());
+        });
+
+        return fetchSpaceHierarchy(
+          client,
+          spaceId,
+          shouldContinue: () => !disposed && ref.mounted,
         );
-        return {for (final r in res.rooms) r.roomId: hierarchyChunkToInfo(r)};
-      } catch (_) {
-        return const {};
-      }
-    });
+      },
+      // 定期更新・復帰更新・手動更新で再取得するため、Riverpod 既定の指数バックオフ再試行は無効化する。
+      retry: (_, _) => null,
+    );

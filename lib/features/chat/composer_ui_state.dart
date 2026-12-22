@@ -2,8 +2,8 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:matrix/matrix.dart';
 
+import 'mention_list.dart';
 import 'pending_file.dart';
 
 part 'composer_ui_state.freezed.dart';
@@ -29,7 +29,7 @@ class ComposerUiState with _$ComposerUiState {
   final bool sending;
 
   /// メンション補完の候補。
-  final List<User> mentionCandidates;
+  final List<MentionCandidate> mentionCandidates;
 
   /// メンション補完で選択中の候補インデックス。
   final int mentionIndex;
@@ -87,8 +87,22 @@ class ComposerUiController extends Notifier<ComposerUiState> {
     state = state.copyWith(sending: false);
   }
 
-  void setMentionCandidates(List<User> users) {
-    state = state.copyWith(mentionCandidates: users, mentionIndex: 0);
+  void setMentionCandidates(List<MentionCandidate> candidates) {
+    var nextIndex = 0;
+    if (state.mentionCandidates.isNotEmpty &&
+        state.mentionIndex >= 0 &&
+        state.mentionIndex < state.mentionCandidates.length) {
+      final selectedKey =
+          state.mentionCandidates[state.mentionIndex].insertText;
+      final preserved = candidates.indexWhere(
+        (c) => c.insertText == selectedKey,
+      );
+      if (preserved >= 0) nextIndex = preserved;
+    }
+    state = state.copyWith(
+      mentionCandidates: candidates,
+      mentionIndex: nextIndex,
+    );
   }
 
   void clearMentionCandidates() {

@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sardry/features/voice/audio_settings.dart';
 import 'package:sardry/features/voice/voice_sound_effect.dart';
 import 'package:sardry/features/voice/voice_sound_effect_player.dart';
 
@@ -48,6 +49,40 @@ class _FakeAudioBackend implements VoiceSoundEffectAudioBackend {
 }
 
 void main() {
+  group('soundEffectVolumeToLinearGain', () {
+    test('0.0〜1.0 の知覚音量を 3 乗カーブでリニアゲインに変換し範囲外はクランプする', () {
+      expect(soundEffectVolumeToLinearGain(-0.5), 0.0);
+      expect(soundEffectVolumeToLinearGain(0.0), 0.0);
+      expect(soundEffectVolumeToLinearGain(0.1), closeTo(0.001, 1e-9));
+      expect(soundEffectVolumeToLinearGain(0.5), closeTo(0.125, 1e-9));
+      expect(soundEffectVolumeToLinearGain(1.0), 1.0);
+      expect(soundEffectVolumeToLinearGain(1.5), 1.0);
+      expect(soundEffectVolumeToLinearGain(double.infinity), 1.0);
+      expect(soundEffectVolumeToLinearGain(double.negativeInfinity), 0.0);
+      expect(soundEffectVolumeToLinearGain(double.nan), 1.0);
+    });
+  });
+
+  test('無音・非有限値・極小値（3 乗アンダーフロー）では初期化も再生もしない', () async {
+    final backend = _FakeAudioBackend();
+    final player = SoLoudVoiceSoundEffectPlayer(backend: backend);
+
+    for (final volume in [
+      0.0,
+      -0.1,
+      double.nan,
+      double.infinity,
+      double.negativeInfinity,
+      1e-120,
+    ]) {
+      await player.play(VoiceSoundEffect.join, volume: volume);
+    }
+
+    expect(backend.initCalls, 0);
+    expect(backend.plays, isEmpty);
+    await player.dispose();
+  });
+
   test('並行 play でも init とアセットロードは 1 回だけ行う', () async {
     final backend = _FakeAudioBackend();
     final player = SoLoudVoiceSoundEffectPlayer(backend: backend);
@@ -63,7 +98,7 @@ void main() {
       for (final effect in VoiceSoundEffect.values) effect.assetPath,
     });
     expect(backend.plays.length, 2);
-    expect(backend.plays.map((p) => p.volume), containsAll([1.0, 0.5]));
+    expect(backend.plays.map((p) => p.volume), containsAll([1.0, 0.125]));
 
     await player.dispose();
   });

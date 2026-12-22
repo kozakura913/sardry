@@ -109,7 +109,73 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
   final _scaffold = GlobalKey<ScaffoldState>();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // デスクトップから幅を狭めた場合など、ドロワーが閉じたままスレッド状態
+      // だけが残っていると、同じスレッドをもう一度開いても状態が変わらず
+      // ドロワーが開かない。モバイル表示になった時点で残った選択を解除する。
+      if (ref.read(navProvider).threadRootId != null) {
+        ref.read(navProvider.notifier).closeThread();
+      }
+    });
+  }
+
+  void _closeEndDrawerIfOpen() {
+    final scaffold = _scaffold.currentState;
+    if (scaffold != null && scaffold.isEndDrawerOpen) {
+      scaffold.closeEndDrawer();
+    }
+  }
+
+  void _onNavChanged(NavState? previous, NavState next) {
+    if (!mounted) return;
+    // ルームやスペースを切り替えたときは右ドロワーを閉じる。
+    if (previous != null &&
+        (previous.roomId != next.roomId || previous.spaceId != next.spaceId)) {
+      _closeEndDrawerIfOpen();
+      return;
+    }
+    final threadOpen =
+        next.rightPanel == RightPanel.thread && next.threadRootId != null;
+    final wasThreadOpen =
+        previous != null &&
+        previous.rightPanel == RightPanel.thread &&
+        previous.threadRootId != null;
+    if (threadOpen &&
+        (!wasThreadOpen || previous.threadRootId != next.threadRootId)) {
+      // モバイルではスレッドは右ドロワーに表示する。
+      _scaffold.currentState?.openEndDrawer();
+      return;
+    }
+    if (!threadOpen && wasThreadOpen) {
+      // スレッドを閉じたらドロワーも閉じてメイン画面に戻す。
+      _closeEndDrawerIfOpen();
+    }
+  }
+
+  void _onEndDrawerDismissed() {
+    if (!mounted) return;
+    // ドロワーが実際に閉じ切ったときだけスレッド選択を解除する。
+    // 途中でドラッグを戻して開いた場合や、スレッドを閉じてドロワーを
+    // 閉じている途中の場合は状態を変えない。
+    if (ref.read(navProvider).threadRootId != null) {
+      ref.read(navProvider.notifier).closeThread();
+    }
+  }
+
+  void _openMembersDrawer() {
+    final nav = ref.read(navProvider);
+    if (nav.threadRootId != null || nav.rightPanel != RightPanel.members) {
+      ref.read(navProvider.notifier).setRightPanel(RightPanel.members);
+    }
+    _scaffold.currentState?.openEndDrawer();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen<NavState>(navProvider, _onNavChanged);
     final nav = ref.watch(navProvider);
     final width = MediaQuery.sizeOf(context).width;
     final roomId = nav.roomId;
@@ -139,13 +205,16 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
       ),
       endDrawer: roomId == null
           ? null
-          : Drawer(
-              width: 320,
-              backgroundColor: MvColors.base,
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(MvSize.gap),
-                  child: RightColumn(roomId: roomId),
+          : _EndDrawerDismissObserver(
+              onDismissed: _onEndDrawerDismissed,
+              child: Drawer(
+                width: 320,
+                backgroundColor: MvColors.base,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(MvSize.gap),
+                    child: RightColumn(roomId: roomId),
+                  ),
                 ),
               ),
             ),
@@ -158,13 +227,44 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
               roomId: roomId,
               view: nav.mainView,
               onOpenDrawer: () => _scaffold.currentState?.openDrawer(),
-              onOpenMembers: () => _scaffold.currentState?.openEndDrawer(),
+              onOpenMembers: _openMembersDrawer,
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// 右ドロワーが閉じ切ってツリーから外れたことを通知する。
+///
+/// [Scaffold.onEndDrawerChanged] はドラッグが半分を越えた時点や閉じ始めにも
+/// 呼ばれるため、閉じ切ったことを確実に判定するために dispose を使う。
+class _EndDrawerDismissObserver extends StatefulWidget {
+  const _EndDrawerDismissObserver({
+    required this.onDismissed,
+    required this.child,
+  });
+
+  final VoidCallback onDismissed;
+  final Widget child;
+
+  @override
+  State<_EndDrawerDismissObserver> createState() =>
+      _EndDrawerDismissObserverState();
+}
+
+class _EndDrawerDismissObserverState extends State<_EndDrawerDismissObserver> {
+  @override
+  void dispose() {
+    final onDismissed = widget.onDismissed;
+    // dispose 中に親の状態を同期的に変更できないため、フレーム後に通知する。
+    WidgetsBinding.instance.addPostFrameCallback((_) => onDismissed());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _MainArea extends ConsumerWidget {

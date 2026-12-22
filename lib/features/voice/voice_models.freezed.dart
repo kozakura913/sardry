@@ -27,14 +27,14 @@ $VoiceParticipantCopyWith<VoiceParticipant> get copyWith => _$VoiceParticipantCo
 @override
 bool operator ==(Object other) {
   final _this = this as VoiceParticipant;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is VoiceParticipant&&(identical(other.userId, _this.userId) || other.userId == _this.userId)&&(identical(other.deviceId, _this.deviceId) || other.deviceId == _this.deviceId)&&(identical(other.displayName, _this.displayName) || other.displayName == _this.displayName)&&(identical(other.avatarUrl, _this.avatarUrl) || other.avatarUrl == _this.avatarUrl)&&(identical(other.isLocal, _this.isLocal) || other.isLocal == _this.isLocal)&&(identical(other.isSpeaking, _this.isSpeaking) || other.isSpeaking == _this.isSpeaking)&&(identical(other.isMuted, _this.isMuted) || other.isMuted == _this.isMuted)&&(identical(other.isDeafened, _this.isDeafened) || other.isDeafened == _this.isDeafened)&&(identical(other.quality, _this.quality) || other.quality == _this.quality)&&(identical(other.volume, _this.volume) || other.volume == _this.volume)&&(identical(other.noiseSuppression, _this.noiseSuppression) || other.noiseSuppression == _this.noiseSuppression));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VoiceParticipant&&(identical(other.userId, _this.userId) || other.userId == _this.userId)&&(identical(other.deviceId, _this.deviceId) || other.deviceId == _this.deviceId)&&(identical(other.displayName, _this.displayName) || other.displayName == _this.displayName)&&(identical(other.avatarUrl, _this.avatarUrl) || other.avatarUrl == _this.avatarUrl)&&(identical(other.isLocal, _this.isLocal) || other.isLocal == _this.isLocal)&&(identical(other.isSpeaking, _this.isSpeaking) || other.isSpeaking == _this.isSpeaking)&&(identical(other.isMuted, _this.isMuted) || other.isMuted == _this.isMuted)&&(identical(other.isDeafened, _this.isDeafened) || other.isDeafened == _this.isDeafened)&&(identical(other.isStreaming, _this.isStreaming) || other.isStreaming == _this.isStreaming)&&(identical(other.quality, _this.quality) || other.quality == _this.quality)&&(identical(other.volume, _this.volume) || other.volume == _this.volume)&&(identical(other.noiseSuppression, _this.noiseSuppression) || other.noiseSuppression == _this.noiseSuppression));
 }
 
 
 @override
 int get hashCode {
   final _this = this as VoiceParticipant;
-  return Object.hash(runtimeType,_this.userId,_this.deviceId,_this.displayName,_this.avatarUrl,_this.isLocal,_this.isSpeaking,_this.isMuted,_this.isDeafened,_this.quality,_this.volume,_this.noiseSuppression);
+  return Object.hash(runtimeType,_this.userId,_this.deviceId,_this.displayName,_this.avatarUrl,_this.isLocal,_this.isSpeaking,_this.isMuted,_this.isDeafened,_this.isStreaming,_this.quality,_this.volume,_this.noiseSuppression);
 }
 
 
@@ -46,7 +46,7 @@ abstract mixin class $VoiceParticipantCopyWith<$Res>  {
   factory $VoiceParticipantCopyWith(VoiceParticipant value, $Res Function(VoiceParticipant) _then) = _$VoiceParticipantCopyWithImpl;
 @useResult
 $Res call({
- String userId, String deviceId, String displayName, Uri? avatarUrl, bool isLocal, bool isSpeaking, bool isMuted, bool isDeafened, VoiceQuality quality, double volume, bool noiseSuppression
+ String userId, String deviceId, String displayName, Uri? avatarUrl, bool isLocal, bool isSpeaking, bool isMuted, bool isDeafened, bool isStreaming, VoiceQuality quality, double volume, bool noiseSuppression
 });
 
 
@@ -63,7 +63,7 @@ class _$VoiceParticipantCopyWithImpl<$Res>
 
 /// Create a copy of VoiceParticipant
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? userId = null,Object? deviceId = null,Object? displayName = null,Object? avatarUrl = freezed,Object? isLocal = null,Object? isSpeaking = null,Object? isMuted = null,Object? isDeafened = null,Object? quality = null,Object? volume = null,Object? noiseSuppression = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? userId = null,Object? deviceId = null,Object? displayName = null,Object? avatarUrl = freezed,Object? isLocal = null,Object? isSpeaking = null,Object? isMuted = null,Object? isDeafened = null,Object? isStreaming = null,Object? quality = null,Object? volume = null,Object? noiseSuppression = null,}) {
   return _then(VoiceParticipant(
 userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
 as String,deviceId: null == deviceId ? _self.deviceId : deviceId // ignore: cast_nullable_to_non_nullable
@@ -73,6 +73,7 @@ as Uri?,isLocal: null == isLocal ? _self.isLocal : isLocal // ignore: cast_nulla
 as bool,isSpeaking: null == isSpeaking ? _self.isSpeaking : isSpeaking // ignore: cast_nullable_to_non_nullable
 as bool,isMuted: null == isMuted ? _self.isMuted : isMuted // ignore: cast_nullable_to_non_nullable
 as bool,isDeafened: null == isDeafened ? _self.isDeafened : isDeafened // ignore: cast_nullable_to_non_nullable
+as bool,isStreaming: null == isStreaming ? _self.isStreaming : isStreaming // ignore: cast_nullable_to_non_nullable
 as bool,quality: null == quality ? _self.quality : quality // ignore: cast_nullable_to_non_nullable
 as VoiceQuality,volume: null == volume ? _self.volume : volume // ignore: cast_nullable_to_non_nullable
 as double,noiseSuppression: null == noiseSuppression ? _self.noiseSuppression : noiseSuppression // ignore: cast_nullable_to_non_nullable

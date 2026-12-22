@@ -134,6 +134,7 @@ void main() {
 
   RtcMembershipManager create({
     RtcMembershipConfig config = const RtcMembershipConfig(),
+    RtcVoiceMemberFlags initialVoiceFlags = const RtcVoiceMemberFlags(),
   }) => RtcMembershipManager(
     api: api,
     roomId: '!room:matrix.org',
@@ -146,6 +147,7 @@ void main() {
     ],
     config: config,
     nowMs: now,
+    initialVoiceFlags: initialVoiceFlags,
   );
 
   void run(void Function() body) {
@@ -402,6 +404,213 @@ void main() {
       expect(r.atMs, t0 + 481000 + 480000);
       expect(r.content!['expires'], 2 * expiry);
       expect(r.content!['created_ts'], t0 + 481000);
+    });
+  });
+
+  group('音声・配信状態フラグ（updateVoiceFlags）', () {
+    test('initialVoiceFlags を初回参加の state event に含める', () {
+      run(() {
+        mm = create(
+          initialVoiceFlags: const RtcVoiceMemberFlags(
+            isMuted: true,
+            isDeafened: true,
+            isStreaming: true,
+          ),
+        );
+        mm.join();
+        fa.flushMicrotasks();
+        final join = api.of('state').single;
+        expect(join.content![kSardryMutedField], isTrue);
+        expect(join.content![kSableDeafenedField], isTrue);
+        expect(join.content![kSableScreenSharingField], isTrue);
+      });
+    });
+
+    test('既定のフラグではキーを出力しない', () {
+      run(() {
+        mm = create();
+        mm.join();
+        fa.flushMicrotasks();
+        final join = api.of('state').single;
+        expect(join.content!.containsKey(kSardryMutedField), isFalse);
+        expect(join.content!.containsKey(kSableDeafenedField), isFalse);
+        expect(join.content!.containsKey(kSableScreenSharingField), isFalse);
+      });
+    });
+
+    test('500ms 以内の連続変更は 1 回の送信にまとめる', () {
+      run(() {
+        mm = create();
+        mm.join();
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(1));
+
+        mm.updateVoiceFlags(const RtcVoiceMemberFlags(isMuted: true));
+        fa.elapse(const Duration(milliseconds: 300));
+        mm.updateVoiceFlags(
+          const RtcVoiceMemberFlags(isMuted: true, isStreaming: true),
+        );
+        fa.elapse(const Duration(milliseconds: 499));
+        expect(api.of('state'), hasLength(1));
+        fa.elapse(const Duration(milliseconds: 1));
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(2));
+        final sent = api.of('state')[1].content!;
+        expect(sent[kSardryMutedField], isTrue);
+        expect(sent[kSableScreenSharingField], isTrue);
+        expect(sent.containsKey(kSableDeafenedField), isFalse);
+      });
+    });
+
+    test('デバウンス中に元の値へ戻った場合は送信しない', () {
+      run(() {
+        mm = create();
+        mm.join();
+        fa.flushMicrotasks();
+
+        mm.updateVoiceFlags(const RtcVoiceMemberFlags(isMuted: true));
+        fa.elapse(const Duration(milliseconds: 100));
+        mm.updateVoiceFlags(const RtcVoiceMemberFlags());
+        fa.elapse(const Duration(seconds: 1));
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(1));
+      });
+    });
+
+    test('updateVoiceFlags 送信時も created_ts と expires を維持する', () {
+      run(() {
+        mm = create();
+        mm.join();
+        fa.flushMicrotasks();
+        final own = parseRtcMemberships(
+          type: kCallMemberEventType,
+          content: api.of('state').single.content!,
+          sender: '@alice:matrix.org',
+          originServerTs: t0 - 250,
+        );
+        mm.onMembershipsChanged(own);
+
+        mm.updateVoiceFlags(const RtcVoiceMemberFlags(isMuted: true));
+        fa.elapse(const Duration(milliseconds: 500));
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(2));
+        final update = api.of('state')[1];
+        expect(update.content![kSardryMutedField], isTrue);
+        expect(update.content!['created_ts'], t0 - 250);
+        expect(update.content!['expires'], expiry);
+        // 定期更新のスケジュールは変わらない。
+        expect(mm.nextRefreshAtMs, t0 + 480000);
+      });
+    });
+
+    test('参加中に変わったフラグは参加完了後に送る', () {
+      run(() {
+        mm = create(
+          initialVoiceFlags: const RtcVoiceMemberFlags(isMuted: true),
+        );
+        api.gate = Completer<void>();
+        mm.join();
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(1));
+
+        mm.updateVoiceFlags(const RtcVoiceMemberFlags(isStreaming: true));
+        api.gate!.complete();
+        api.gate = null;
+        fa.flushMicrotasks();
+        expect(mm.status, RtcMembershipStatus.connected);
+        expect(api.of('state').first.content![kSardryMutedField], isTrue);
+        expect(
+          api.of('state').first.content!.containsKey(kSableScreenSharingField),
+          isFalse,
+        );
+
+        fa.elapse(const Duration(milliseconds: 500));
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(2));
+        expect(api.of('state')[1].content![kSableScreenSharingField], isTrue);
+        expect(
+          api.of('state')[1].content!.containsKey(kSardryMutedField),
+          isFalse,
+        );
+      });
+    });
+
+    test('delayed events 使用時はフラグ更新後に delayed leave を再始動する', () {
+      run(() {
+        const delayedConfig = RtcMembershipConfig(useDelayedEvents: true);
+        mm = create(config: delayedConfig);
+        mm.join();
+        fa.elapse(Duration.zero);
+        expect(api.of('state'), hasLength(1));
+        expect(api.of('restart'), hasLength(1));
+
+        mm.updateVoiceFlags(const RtcVoiceMemberFlags(isDeafened: true));
+        fa.elapse(const Duration(milliseconds: 500));
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(2));
+        expect(api.of('state')[1].content![kSableDeafenedField], isTrue);
+        fa.elapse(Duration.zero);
+        expect(api.of('restart'), hasLength(2));
+        expect(api.of('restart').last.delayId, 'delay1');
+      });
+    });
+
+    test('定期更新の送信中にデバウンスされたフラグ更新が古い expires で上書きしない', () {
+      run(() {
+        mm = create();
+        mm.join();
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(1));
+
+        // 定期更新（expires 2 期間）の送信をゲートで止める。
+        api.gate = Completer<void>();
+        fa.elapse(const Duration(milliseconds: 480000));
+        expect(api.of('state'), hasLength(2));
+        expect(api.of('state')[1].content!['expires'], 2 * expiry);
+
+        // 定期更新の送信完了前にフラグを変更し、デバウンスを発火させる。
+        mm.updateVoiceFlags(const RtcVoiceMemberFlags(isMuted: true));
+        fa.elapse(const Duration(milliseconds: 500));
+        expect(api.of('state'), hasLength(2));
+
+        api.gate!.complete();
+        api.gate = null;
+        fa.flushMicrotasks();
+
+        expect(api.of('state'), hasLength(3));
+        final update = api.of('state')[2].content!;
+        expect(update[kSardryMutedField], isTrue);
+        expect(update['expires'], 2 * expiry);
+        expect(mm.expireUpdateIterations, 2);
+        expect(mm.nextRefreshAtMs, t0 + 2 * expiry - 120000);
+      });
+    });
+
+    test('updateVoiceFlags の送信が最終失敗しても通話は継続する', () {
+      run(() {
+        mm = create();
+        final errors = <Object>[];
+        mm.errors.listen(errors.add);
+        mm.join();
+        fa.flushMicrotasks();
+
+        api.failNext('state', forbidden());
+        mm.updateVoiceFlags(const RtcVoiceMemberFlags(isMuted: true));
+        fa.elapse(const Duration(milliseconds: 500));
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(2));
+        expect(mm.status, RtcMembershipStatus.connected);
+        expect(errors, isEmpty);
+
+        // 次の操作では再送される。
+        mm.updateVoiceFlags(
+          const RtcVoiceMemberFlags(isMuted: true, isStreaming: true),
+        );
+        fa.elapse(const Duration(milliseconds: 500));
+        fa.flushMicrotasks();
+        expect(api.of('state'), hasLength(3));
+        expect(api.of('state')[2].content![kSableScreenSharingField], isTrue);
+      });
     });
   });
 

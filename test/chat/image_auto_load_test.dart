@@ -248,6 +248,13 @@ void main() {
       expect(formatBytes(null), '');
       expect(formatBytes(-1), '');
     });
+
+    test('KB・MB・GB を桁区切りして返す', () {
+      expect(formatBytes(1536), '2 KB');
+      expect(formatBytes(12 * 1024 * 1024 + 300 * 1024), '12.3 MB');
+      expect(formatBytes(1536 * 1024 * 1024), '1.5 GB');
+      expect(formatBytes(1024 * 1024 * 1024), '1.0 GB');
+    });
   });
 
   group('AttachmentView 自動読み込み制御と手動表示', () {

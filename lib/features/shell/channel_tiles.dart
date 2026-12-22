@@ -188,9 +188,11 @@ class VoiceChannelTile extends ConsumerWidget {
     final list = [
       for (final p in participants)
         VoiceParticipantRow(
+          key: ValueKey(p.key),
           participant: p,
           roomId: entry.roomId,
-          isStreaming: streamingKeys.contains(p.key),
+          isStreaming: inThis ? streamingKeys.contains(p.key) : p.isStreaming,
+          enableAudioMenu: inThis,
         ),
     ];
 

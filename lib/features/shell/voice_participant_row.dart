@@ -1,10 +1,14 @@
 // ボイスチャンネルの参加者 1 行。
+// 参加中のチャンネルでは右クリック（モバイルは長押し）で参加者ごとの音量調整。
+
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/mv_avatar.dart';
+import '../voice/ui/participant_volume_popover.dart';
 import '../voice/voice_models.dart';
 
 class VoiceParticipantRow extends StatelessWidget {
@@ -13,17 +17,19 @@ class VoiceParticipantRow extends StatelessWidget {
     required this.participant,
     required this.roomId,
     required this.isStreaming,
+    this.enableAudioMenu = false,
   });
   final VoiceParticipant participant;
   final String roomId;
   final bool isStreaming;
+  final bool enableAudioMenu;
 
   @override
   Widget build(BuildContext context) {
     final p = participant;
     final locallyMuted = !p.isLocal && p.volume == 0;
     final hasMuteIndicator = locallyMuted || p.isDeafened || p.isMuted;
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.fromLTRB(28, 3, 8, 3),
       child: Row(
         children: [
@@ -85,6 +91,25 @@ class VoiceParticipantRow extends StatelessWidget {
             const Icon(Icons.mic_off, size: 14, color: MvColors.textSoft),
         ],
       ),
+    );
+    if (p.isLocal || !enableAudioMenu) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapDown: (d) => unawaited(
+        showParticipantVolumePopover(
+          context,
+          participant: p,
+          position: d.globalPosition,
+        ),
+      ),
+      onLongPressStart: (d) => unawaited(
+        showParticipantVolumePopover(
+          context,
+          participant: p,
+          position: d.globalPosition,
+        ),
+      ),
+      child: row,
     );
   }
 }

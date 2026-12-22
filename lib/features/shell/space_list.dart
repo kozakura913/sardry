@@ -44,19 +44,30 @@ class SpaceList extends ConsumerWidget {
         SpaceHeader(space: space),
         const Divider(),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-            children: [
-              for (final cat in tree)
-                if (cat.channels.isNotEmpty || (cat.isDefault && canManage))
-                  CategorySection(
-                    key: ValueKey((spaceId, cat.id)),
-                    category: cat,
-                    space: space,
-                    canManage: canManage,
-                    onNavigate: onNavigate,
-                  ),
-            ],
+          child: RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(spaceHierarchyProvider(spaceId));
+              try {
+                await ref.read(spaceHierarchyProvider(spaceId).future);
+              } catch (_) {
+                // 一時的な通信エラー時は直前の表示を維持してリフレッシュを終了する。
+              }
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+              children: [
+                for (final cat in tree)
+                  if (cat.channels.isNotEmpty || (cat.isDefault && canManage))
+                    CategorySection(
+                      key: ValueKey((spaceId, cat.id)),
+                      category: cat,
+                      space: space,
+                      canManage: canManage,
+                      onNavigate: onNavigate,
+                    ),
+              ],
+            ),
           ),
         ),
       ],

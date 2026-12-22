@@ -1,125 +1,45 @@
 // Composer の添付選択・送信失敗時の復元（Issue #7 / #39）の Widget テスト。
 
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
-// ignore: depend_on_referenced_packages
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sardry/app/app.dart';
-import 'package:sardry/features/chat/composer.dart';
+import 'package:sardry/features/chat/attachment_preprocessor.dart';
 import 'package:sardry/features/chat/composer_state.dart';
-import 'package:sardry/l10n/generated/app_localizations.dart';
+import 'package:sardry/features/chat/composer_ui_state.dart';
+import 'package:sardry/features/chat/mention_list.dart';
+import 'package:sardry/features/chat/pending_attachment_strip.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-class _MockRoom extends Mock implements Room {}
-
-class _MockClient extends Mock implements Client {}
-
-class _MockEvent extends Mock implements Event {}
-
-class _MockUser extends Mock implements User {}
-
-class _FakeMatrixFile extends Fake implements MatrixFile {}
-
-class _FakeMatrixLocalizations extends Fake implements MatrixLocalizations {}
-
-final class _FakePlatformFile extends PlatformFile {
-  _FakePlatformFile({required this.name, this.bytes, this.readError});
-
-  @override
-  final String name;
-  final Uint8List? bytes;
-  final Object? readError;
-
-  @override
-  Uri get uri => Uri.file('/tmp/$name');
-
-  @override
-  Never get xFile => throw UnimplementedError();
-
-  @override
-  int? lengthSync() => bytes?.length;
-
-  @override
-  Future<int?> length() async => bytes?.length;
-
-  @override
-  Future<Uint8List> readAsBytes() async {
-    if (readError != null) throw readError!;
-    return bytes!;
-  }
-
-  @override
-  Stream<Uint8List> readAsByteStream() async* {
-    yield await readAsBytes();
-  }
-}
-
-class _FakeFilePicker extends Fake
-    with MockPlatformInterfaceMixin
-    implements FilePickerPlatform {
-  List<PlatformFile> nextFiles = const [];
-  Object? pickError;
-
-  @override
-  Future<List<PlatformFile>> pickFiles({
-    String? dialogTitle,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
-    Function(FilePickerStatus)? onFileLoading,
-    int compressionQuality = 0,
-    AndroidOptions androidOptions = const AndroidOptions(),
-    DarwinOptions darwinOptions = const DarwinOptions(),
-    WindowsOptions windowsOptions = const WindowsOptions(),
-    LinuxOptions linuxOptions = const LinuxOptions(),
-    WebOptions webOptions = const WebOptions(),
-  }) async {
-    if (pickError != null) throw pickError!;
-    return nextFiles;
-  }
-}
+import 'composer_attachment_test_helpers.dart';
 
 void main() {
-  setUpAll(() {
-    registerFallbackValue(_FakeMatrixFile());
-    registerFallbackValue(_FakeMatrixLocalizations());
-  });
+  setUpAll(registerComposerTestFallbacks);
 
-  late _MockRoom room;
-  late _MockClient client;
-  late _FakeFilePicker fakePicker;
-  late FilePickerPlatform originalPicker;
+  late ComposerTestHarness harness;
+  late MockRoom room;
+  late FakeFilePicker fakePicker;
 
   setUp(() {
-    room = _MockRoom();
-    client = _MockClient();
-    when(() => room.id).thenReturn(const RoomId('!room:example.org'));
-    when(() => room.client).thenReturn(client);
-    when(() => room.canSendDefaultMessages).thenReturn(true);
-    when(() => room.encrypted).thenReturn(false);
-    when(() => room.getLocalizedDisplayname()).thenReturn('general');
-    when(() => room.getParticipants()).thenReturn([]);
-    when(() => client.userID).thenReturn(const UserId('@me:example.org'));
-    when(() => client.encryptionEnabled).thenReturn(true);
-
-    originalPicker = FilePickerPlatform.instance;
-    fakePicker = _FakeFilePicker();
-    FilePickerPlatform.instance = fakePicker;
+    SharedPreferences.setMockInitialValues({});
+    harness = ComposerTestHarness();
+    room = harness.room;
+    fakePicker = harness.fakePicker;
   });
 
   tearDown(() {
-    FilePickerPlatform.instance = originalPicker;
+    harness.restore();
   });
 
-  _MockEvent mockEvent(String id, String body, {String senderName = 'Alice'}) {
-    final ev = _MockEvent();
-    final user = _MockUser();
+  MockEvent mockEvent(String id, String body, {String senderName = 'Alice'}) {
+    final ev = MockEvent();
+    final user = MockUser();
     when(() => user.calcDisplayname()).thenReturn(senderName);
     when(() => ev.eventId).thenReturn(EventId(id));
     when(() => ev.body).thenReturn(body);
@@ -135,18 +55,8 @@ void main() {
     return ev;
   }
 
-  Widget buildApp(ProviderContainer container) {
-    return UncontrolledProviderScope(
-      container: container,
-      child: MaterialApp(
-        scaffoldMessengerKey: rootMessengerKey,
-        locale: const Locale('ja'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(body: Composer(room: room)),
-      ),
-    );
-  }
+  Widget buildApp(ProviderContainer container) =>
+      buildComposerApp(container, room);
 
   testWidgets('テキスト送信失敗時に本文と返信先が復元される', (tester) async {
     final replyEvent = mockEvent(r'$reply1', '元のメッセージ');
@@ -221,8 +131,8 @@ void main() {
 
   testWidgets('複数添付の 2 件目で失敗した場合、未送信の 2 件目と本文のみ復元される', (tester) async {
     fakePicker.nextFiles = [
-      _FakePlatformFile(name: 'first.png', bytes: Uint8List.fromList([1, 2])),
-      _FakePlatformFile(name: 'second.png', bytes: Uint8List.fromList([3, 4])),
+      FakePlatformFile(name: 'first.png', bytes: Uint8List.fromList([1, 2])),
+      FakePlatformFile(name: 'second.png', bytes: Uint8List.fromList([3, 4])),
     ];
 
     var callCount = 0;
@@ -231,7 +141,6 @@ void main() {
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenAnswer((_) async {
       callCount++;
@@ -246,8 +155,11 @@ void main() {
     await tester.tap(find.byTooltip('ファイルを添付'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('first.png'), findsOneWidget);
-    expect(find.textContaining('second.png'), findsOneWidget);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(pending.map((f) => f.name), ['first.png', 'second.png']);
+    expect(find.byType(PendingAttachmentTile), findsNWidgets(2));
 
     await tester.enterText(
       find.byKey(const Key('composer.input')),
@@ -256,8 +168,11 @@ void main() {
     await tester.tap(find.byKey(const Key('composer.send')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('first.png'), findsNothing);
-    expect(find.textContaining('second.png'), findsOneWidget);
+    final remaining = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(remaining.map((f) => f.name), ['second.png']);
+    expect(find.byType(PendingAttachmentTile), findsOneWidget);
     final tf = tester.widget<TextField>(
       find.byKey(const Key('composer.input')),
     );
@@ -266,14 +181,13 @@ void main() {
 
   testWidgets('送信成功時は本文と添付ファイルがクリアされる', (tester) async {
     fakePicker.nextFiles = [
-      _FakePlatformFile(name: 'ok.txt', bytes: Uint8List.fromList([65, 66])),
+      FakePlatformFile(name: 'ok.txt', bytes: Uint8List.fromList([65, 66])),
     ];
     when(
       () => room.sendFileEvent(
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenAnswer((_) async => const EventId(r'$file1'));
     when(
@@ -297,7 +211,11 @@ void main() {
     await tester.tap(find.byKey(const Key('composer.send')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('ok.txt'), findsNothing);
+    expect(find.byType(PendingAttachmentTile), findsNothing);
+    expect(
+      container.read(composerUiProvider('!room:example.org')).pending,
+      isEmpty,
+    );
     final tf = tester.widget<TextField>(
       find.byKey(const Key('composer.input')),
     );
@@ -306,8 +224,8 @@ void main() {
 
   testWidgets('ファイル選択時に一部ファイル読込が失敗しても他ファイルは添付されエラー通知される', (tester) async {
     fakePicker.nextFiles = [
-      _FakePlatformFile(name: 'bad.bin', readError: Exception('read error')),
-      _FakePlatformFile(name: 'good.txt', bytes: Uint8List.fromList([7, 8, 9])),
+      FakePlatformFile(name: 'bad.bin', readError: Exception('read error')),
+      FakePlatformFile(name: 'good.txt', bytes: Uint8List.fromList([7, 8, 9])),
     ];
 
     final container = ProviderContainer();
@@ -318,7 +236,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('bad.bin'), findsOneWidget); // SnackBar
-    expect(find.textContaining('good.txt'), findsOneWidget); // InputChip
+    expect(find.byType(PendingAttachmentTile), findsOneWidget);
+    expect(
+      container
+          .read(composerUiProvider('!room:example.org'))
+          .pending
+          .map((f) => f.name),
+      contains('good.txt'),
+    );
     expect(find.textContaining('ファイルを読み込めませんでした'), findsOneWidget);
   });
 
@@ -364,14 +289,13 @@ void main() {
     final replyEvent = mockEvent(r'$reply1', '元のメッセージ');
     final completer = Completer<EventId?>();
     fakePicker.nextFiles = [
-      _FakePlatformFile(name: 'old.png', bytes: Uint8List.fromList([1, 2])),
+      FakePlatformFile(name: 'old.png', bytes: Uint8List.fromList([1, 2])),
     ];
     when(
       () => room.sendFileEvent(
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenAnswer((_) => completer.future);
 
@@ -393,7 +317,7 @@ void main() {
     // 送信中にユーザーが新しい本文と添付ファイルを追加する。
     await tester.enterText(find.byKey(const Key('composer.input')), '新しい入力');
     fakePicker.nextFiles = [
-      _FakePlatformFile(name: 'new.png', bytes: Uint8List.fromList([9, 9])),
+      FakePlatformFile(name: 'new.png', bytes: Uint8List.fromList([9, 9])),
     ];
     await tester.tap(find.byTooltip('ファイルを添付'));
     await tester.pumpAndSettle();
@@ -409,8 +333,11 @@ void main() {
       container.read(composerTargetProvider('!room:example.org')).isEmpty,
       isTrue,
     );
-    expect(find.textContaining('old.png'), findsOneWidget);
-    expect(find.textContaining('new.png'), findsOneWidget);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(pending.map((f) => f.name), ['old.png', 'new.png']);
+    expect(find.byType(PendingAttachmentTile), findsNWidgets(2));
   });
 
   testWidgets('添付送信成功後にテキスト送信のみ失敗した場合、送信済み添付は再添付されず本文と返信先のみ復元される', (
@@ -418,14 +345,13 @@ void main() {
   ) async {
     final replyEvent = mockEvent(r'$reply2', '返信対象');
     fakePicker.nextFiles = [
-      _FakePlatformFile(name: 'sent.png', bytes: Uint8List.fromList([1, 2])),
+      FakePlatformFile(name: 'sent.png', bytes: Uint8List.fromList([1, 2])),
     ];
     when(
       () => room.sendFileEvent(
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenAnswer((_) async => const EventId(r'$file_ok'));
     when(
@@ -453,7 +379,11 @@ void main() {
     await tester.tap(find.byKey(const Key('composer.send')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('sent.png'), findsNothing);
+    expect(find.byType(PendingAttachmentTile), findsNothing);
+    expect(
+      container.read(composerUiProvider('!room:example.org')).pending,
+      isEmpty,
+    );
     final tf = tester.widget<TextField>(
       find.byKey(const Key('composer.input')),
     );
@@ -467,14 +397,13 @@ void main() {
   testWidgets('空白のみの本文＋添付ありで失敗した場合、空白文字列や編集対象は復元されない', (tester) async {
     final editEvent = mockEvent(r'$edit2', '元本文');
     fakePicker.nextFiles = [
-      _FakePlatformFile(name: 'only_file.png', bytes: Uint8List.fromList([1])),
+      FakePlatformFile(name: 'only_file.png', bytes: Uint8List.fromList([1])),
     ];
     when(
       () => room.sendFileEvent(
         any(),
         threadRootEventId: any(named: 'threadRootEventId'),
         threadLastEventId: any(named: 'threadLastEventId'),
-        shrinkImageMaxDimension: any(named: 'shrinkImageMaxDimension'),
       ),
     ).thenThrow(Exception('upload failed'));
 
@@ -493,7 +422,11 @@ void main() {
     await tester.tap(find.byKey(const Key('composer.send')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('only_file.png'), findsOneWidget);
+    expect(find.byType(PendingAttachmentTile), findsOneWidget);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(pending.single.name, 'only_file.png');
     final tf = tester.widget<TextField>(
       find.byKey(const Key('composer.input')),
     );
@@ -514,12 +447,480 @@ void main() {
     fakePicker.nextFiles = const [];
     await tester.tap(find.byTooltip('ファイルを添付'));
     await tester.pumpAndSettle();
-    expect(find.byType(InputChip), findsNothing);
+    expect(find.byType(PendingAttachmentTile), findsNothing);
 
     // 例外送出
     fakePicker.pickError = Exception('picker error');
     await tester.tap(find.byTooltip('ファイルを添付'));
     await tester.pumpAndSettle();
     expect(find.textContaining('ファイルを選択できませんでした'), findsOneWidget);
+  });
+
+  testWidgets('添付前処理が例外を投げた場合 SnackBar でエラーを通知する', (tester) async {
+    fakePicker.nextFiles = [
+      FakePlatformFile(name: 'photo.jpg', bytes: Uint8List.fromList([1, 2, 3])),
+    ];
+    final container = ProviderContainer(
+      overrides: [
+        attachmentPreprocessorProvider.overrideWithValue(
+          (files, {required context, required heicConverter}) async =>
+              throw StateError('preprocess failed'),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(buildApp(container));
+    await tester.tap(find.byTooltip('ファイルを添付'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('添付ファイルを処理できませんでした'), findsOneWidget);
+    expect(find.textContaining('preprocess failed'), findsOneWidget);
+    expect(find.byType(PendingAttachmentTile), findsNothing);
+  });
+
+  group('添付タイル表示', () {
+    testWidgets('画像添付はタイル内にサムネイルを表示しファイル名を表示しない', (tester) async {
+      final pngBytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      );
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'photo.png', bytes: pngBytes),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().isNotEmpty,
+        reason: 'PendingAttachmentTile',
+      );
+
+      expect(find.byType(PendingAttachmentTile), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(PendingAttachmentTile),
+          matching: find.byType(Image),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('photo.png'), findsNothing);
+    });
+
+    testWidgets('非画像ファイルは種類別アイコンのみ表示しファイル名を表示しない', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'doc.pdf', bytes: Uint8List.fromList([1])),
+        FakePlatformFile(name: 'clip.mp4', bytes: Uint8List.fromList([2])),
+        FakePlatformFile(name: 'voice.mp3', bytes: Uint8List.fromList([3])),
+        FakePlatformFile(name: 'data.bin', bytes: Uint8List.fromList([4])),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().length == 4,
+        reason: 'PendingAttachmentTile x4',
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(PendingAttachmentTile),
+          matching: find.byType(Image),
+        ),
+        findsNothing,
+      );
+      expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.audiotrack), findsOneWidget);
+      expect(find.byIcon(Icons.insert_drive_file_outlined), findsOneWidget);
+      for (final name in ['doc.pdf', 'clip.mp4', 'voice.mp3', 'data.bin']) {
+        expect(find.textContaining(name), findsNothing);
+      }
+    });
+
+    testWidgets('壊れた画像ファイルはフォールバックアイコンを表示する', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(
+          name: 'broken.png',
+          bytes: Uint8List.fromList([1, 2, 3]),
+        ),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().isNotEmpty,
+        reason: 'PendingAttachmentTile',
+      );
+      await waitForPump(
+        tester,
+        () =>
+            find.byIcon(Icons.insert_drive_file_outlined).evaluate().isNotEmpty,
+        reason: 'fallback icon',
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(PendingAttachmentTile),
+          matching: find.byIcon(Icons.insert_drive_file_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('broken.png'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('タイルの削除ボタンで該当の添付だけ削除できる', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'first.txt', bytes: Uint8List.fromList([1])),
+        FakePlatformFile(name: 'second.txt', bytes: Uint8List.fromList([2])),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().length == 2,
+        reason: 'PendingAttachmentTile x2',
+      );
+
+      await tester.tap(
+        find.byKey(const Key('composer.pendingAttachment.remove.0')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PendingAttachmentTile), findsOneWidget);
+      final pending = container
+          .read(composerUiProvider('!room:example.org'))
+          .pending;
+      expect(pending.map((f) => f.name), ['second.txt']);
+    });
+
+    testWidgets('各タイルの key は対応する PendingFile の ObjectKey である', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'first.txt', bytes: Uint8List.fromList([1])),
+        FakePlatformFile(name: 'second.txt', bytes: Uint8List.fromList([2])),
+        FakePlatformFile(name: 'third.txt', bytes: Uint8List.fromList([3])),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().length == 3,
+        reason: 'PendingAttachmentTile x3',
+      );
+
+      final pending = container
+          .read(composerUiProvider('!room:example.org'))
+          .pending;
+      final tiles = tester
+          .widgetList<PendingAttachmentTile>(find.byType(PendingAttachmentTile))
+          .toList();
+      expect(tiles, hasLength(3));
+      for (var i = 0; i < tiles.length; i++) {
+        expect(tiles[i].key, ObjectKey(pending[i]));
+      }
+    });
+
+    testWidgets('先頭の添付を削除しても残りのタイルの Element が維持される', (tester) async {
+      fakePicker.nextFiles = [
+        FakePlatformFile(name: 'first.txt', bytes: Uint8List.fromList([1])),
+        FakePlatformFile(name: 'second.txt', bytes: Uint8List.fromList([2])),
+        FakePlatformFile(name: 'third.txt', bytes: Uint8List.fromList([3])),
+      ];
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byTooltip('ファイルを添付'));
+      await waitForPump(
+        tester,
+        () => find.byType(PendingAttachmentTile).evaluate().length == 3,
+        reason: 'PendingAttachmentTile x3',
+      );
+
+      final tilesBefore = find
+          .byType(PendingAttachmentTile)
+          .evaluate()
+          .toList();
+      expect(tilesBefore, hasLength(3));
+      final keptElements = tilesBefore.sublist(1);
+
+      await tester.tap(
+        find.byKey(const Key('composer.pendingAttachment.remove.0')),
+      );
+      await tester.pumpAndSettle();
+
+      final remainingTiles = find.byType(PendingAttachmentTile);
+      expect(remainingTiles, findsNWidgets(2));
+      expect(tester.element(remainingTiles.at(0)), same(keptElements[0]));
+      expect(tester.element(remainingTiles.at(1)), same(keptElements[1]));
+      final pending = container
+          .read(composerUiProvider('!room:example.org'))
+          .pending;
+      expect(pending.map((f) => f.name), ['second.txt', 'third.txt']);
+    });
+  });
+
+  group('メンション補完', () {
+    MockUser mockUser(String id, String displayName) {
+      final u = MockUser();
+      when(() => u.id).thenReturn(UserId(id));
+      when(() => u.calcDisplayname()).thenReturn(displayName);
+      when(() => u.avatarUrl).thenReturn(null);
+      return u;
+    }
+
+    testWidgets(
+      '非暗号化ルーム相当で getParticipants が増えなくても requestParticipants の戻り値で候補を更新する',
+      (tester) async {
+        final alice = mockUser('@alice:example.org', 'Alice');
+        final carol = mockUser('@carol:example.org', 'Carol');
+        final completer = Completer<List<User>>();
+
+        // getParticipants はキャッシュ済みの Alice のまま増えない（非暗号化ルームの挙動）。
+        when(() => room.getParticipants(const [Membership.join]))
+            .thenReturn([alice]);
+        when(() => room.requestParticipants(const [Membership.join], true))
+            .thenAnswer((_) => completer.future);
+
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(buildApp(container));
+        await tester.enterText(find.byKey(const Key('composer.input')), '@');
+        await tester.pump();
+
+        expect(find.byType(MentionList), findsOneWidget);
+        expect(find.text('Alice'), findsOneWidget);
+        expect(find.text('Carol'), findsNothing);
+        verify(() => room.requestParticipants(const [Membership.join], true))
+            .called(1);
+
+        // 取得完了で戻り値に含まれる Carol が候補に現れる。
+        completer.complete([alice, carol]);
+        await tester.pump();
+
+        expect(find.text('Carol'), findsOneWidget);
+
+        // 続けて入力しても再リクエストしない。
+        await tester.enterText(find.byKey(const Key('composer.input')), '@ca');
+        await tester.pump();
+        verifyNever(
+          () => room.requestParticipants(const [Membership.join], true),
+        );
+        expect(find.text('Carol'), findsOneWidget);
+        expect(find.text('Alice'), findsNothing);
+      },
+    );
+
+    testWidgets('requestParticipants が失敗したら次の @ 入力で再試行する', (tester) async {
+      final carol = mockUser('@carol:example.org', 'Carol');
+      var attempt = 0;
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn(const []);
+      when(() => room.requestParticipants(const [Membership.join], true))
+          .thenAnswer((_) async {
+            attempt++;
+            if (attempt == 1) throw Exception('network error');
+            return [carol];
+          });
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@');
+      await tester.pumpAndSettle();
+      expect(attempt, 1);
+      expect(find.text('Carol'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('composer.input')), '@c');
+      await tester.pumpAndSettle();
+      expect(attempt, 2);
+      expect(find.text('Carol'), findsOneWidget);
+    });
+
+    testWidgets('権限があるときのみ @room が前方一致で候補に出て、@m では誤爆しない', (tester) async {
+      final mike = mockUser('@mike:example.org', 'Mike');
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn([mike]);
+      when(
+        () => room.canSendNotification(
+          const UserId('@me:example.org'),
+          notificationType: any(named: 'notificationType'),
+        ),
+      ).thenReturn(true);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@m');
+      await tester.pump();
+
+      expect(find.text('Mike'), findsOneWidget);
+      expect(find.text('@room'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('composer.input')), '@r');
+      await tester.pump();
+
+      expect(find.text('@room'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('composer.input')), '@ro');
+      await tester.pump();
+
+      expect(find.text('@room'), findsOneWidget);
+      await tester.tap(find.text('@room'));
+      await tester.pump();
+
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(tf.controller!.text, '@room ');
+      expect(find.byType(MentionList), findsNothing);
+      expect(tf.focusNode!.hasFocus, isTrue);
+    });
+
+    testWidgets('権限があっても空クエリ @ では @room を候補に出さず Enter/Tab で先頭ユーザーを挿入する', (
+      tester,
+    ) async {
+      final alice = mockUser('@alice:example.org', 'Alice');
+      final bob = mockUser('@bob:example.org', 'Bob');
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn([alice, bob]);
+      when(
+        () => room.canSendNotification(
+          const UserId('@me:example.org'),
+          notificationType: any(named: 'notificationType'),
+        ),
+      ).thenReturn(true);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byKey(const Key('composer.input')));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@');
+      await tester.pump();
+
+      expect(find.byType(MentionList), findsOneWidget);
+      expect(find.text('@room'), findsNothing);
+      expect(find.text('Alice'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(tf.controller!.text, '@alice:example.org ');
+
+      // Tab でも先頭ユーザーが挿入される（@room にはならない）。
+      await tester.tap(find.byKey(const Key('composer.input')));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@');
+      await tester.pump();
+      expect(find.text('@room'), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+
+      expect(tf.controller!.text, '@alice:example.org ');
+    });
+
+    testWidgets('権限がないときは @room が候補に出ない', (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@ro');
+      await tester.pump();
+
+      expect(find.text('@room'), findsNothing);
+    });
+
+    testWidgets('候補選択中に lazy-load が完了しても選択中インデックスを維持し、Tab で確定できる', (
+      tester,
+    ) async {
+      final alice = mockUser('@alice:example.org', 'Alice');
+      final bob = mockUser('@bob:example.org', 'Bob');
+      final carol = mockUser('@carol:example.org', 'Carol');
+      final completer = Completer<List<User>>();
+
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn([alice, bob]);
+      when(() => room.requestParticipants(const [Membership.join], true))
+          .thenAnswer((_) => completer.future);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.tap(find.byKey(const Key('composer.input')));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@');
+      await tester.pump();
+
+      // ↓ で 2 番目の Bob を選択。
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+
+      // 裏の取得が完了して Carol が増えても Bob の選択が維持される。
+      completer.complete([carol, alice, bob]);
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      expect(tf.controller!.text, '@bob:example.org ');
+    });
+
+    testWidgets('selection が無効な状態で候補を選択してもクラッシュしない', (tester) async {
+      final alice = mockUser('@alice:example.org', 'Alice');
+      when(() => room.getParticipants(const [Membership.join]))
+          .thenReturn([alice]);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildApp(container));
+      await tester.enterText(find.byKey(const Key('composer.input')), '@al');
+      await tester.pump();
+      expect(find.byType(MentionList), findsOneWidget);
+
+      final mentionList = tester.widget<MentionList>(find.byType(MentionList));
+      final tf = tester.widget<TextField>(
+        find.byKey(const Key('composer.input')),
+      );
+      tf.controller!.selection = const TextSelection.collapsed(offset: -1);
+      await tester.pump();
+
+      // 直接 onSelect を呼んでも RangeError にならない。
+      expect(
+        () => mentionList.onSelect(UserMentionCandidate(alice)),
+        returnsNormally,
+      );
+    });
   });
 }

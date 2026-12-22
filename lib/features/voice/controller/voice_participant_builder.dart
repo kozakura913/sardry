@@ -121,6 +121,10 @@ class VoiceParticipantBuilder {
 
   VoiceParticipantBuildOutput build(VoiceParticipantBuildInput input) {
     final identityMap = buildIdentityKeyMap(input.memberships);
+    final membershipByKey = <String, RtcCallMembership>{};
+    for (final m in input.memberships) {
+      membershipByKey.putIfAbsent(m.key, () => m);
+    }
     final lkRoom = input.primaryLkRoom;
     final me = input.ownUserId;
     final myDevice = input.ownDeviceId;
@@ -129,6 +133,7 @@ class VoiceParticipantBuilder {
     final videoMetaByStreamId =
         <String, ({String participantKey, VoiceVideoSource source})>{};
     final screenShareAudioKeys = <String>{};
+    final livekitStreamingKeys = <String>{};
     for (final r in input.lkRooms) {
       for (final p in r.remoteParticipants.values) {
         final key = lookupIdentityKey(p.identity, identityMap);
@@ -149,6 +154,7 @@ class VoiceParticipantBuilder {
             _ => null,
           };
           if (source == null) continue;
+          livekitStreamingKeys.add(key);
           final streamId = '$key|${source.name}';
           videoMetaByStreamId[streamId] = (participantKey: key, source: source);
           final track = pub.track;
@@ -187,13 +193,20 @@ class VoiceParticipantBuilder {
           isSpeaking: speaking,
           isMuted: input.selfMuted || input.deafened,
           isDeafened: input.deafened,
+          isStreaming:
+              (localScreenShare != null && localScreenShareId != null) ||
+              (localCamera != null && localCameraId != null),
           quality: _quality(local?.connectionQuality),
         );
       }
       final p = remoteByKey[key];
+      final m = membershipByKey[key];
       final ns = input.effectiveNoiseSuppression(userId);
       if (p == null) {
         return base.copyWith(
+          isMuted: m?.isMuted ?? false,
+          isDeafened: m?.isDeafened ?? false,
+          isStreaming: m?.isStreaming ?? false,
           volume: input.participantVolume(key) ?? base.volume,
           noiseSuppression: ns,
         );
@@ -201,7 +214,10 @@ class VoiceParticipantBuilder {
       return base.copyWith(
         isSpeaking: p.isSpeaking,
         isMuted: p.isMuted,
-        isDeafened: p.attributes[input.deafenedAttributeValue] == 'true',
+        isDeafened:
+            p.attributes[input.deafenedAttributeValue] == 'true' ||
+            (m?.isDeafened ?? false),
+        isStreaming: livekitStreamingKeys.contains(key),
         quality: _quality(p.connectionQuality),
         volume: input.participantVolume(key) ?? base.volume,
         noiseSuppression: ns,
@@ -362,6 +378,10 @@ class VoiceParticipantBuilder {
             isLocal: m.userId == ownUserId && m.deviceId == ownDeviceId,
             participantVolume: participantVolume,
             effectiveNoiseSuppression: effectiveNoiseSuppression,
+          ).copyWith(
+            isMuted: m.isMuted,
+            isDeafened: m.isDeafened,
+            isStreaming: m.isStreaming,
           ),
     ];
   }

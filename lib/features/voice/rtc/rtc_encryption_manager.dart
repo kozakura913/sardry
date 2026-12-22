@@ -1,5 +1,12 @@
 // メディア E2EE の鍵のローテーション管理（matrix-js-sdk RTCEncryptionManager の移植）。
 //
+// Portions of this file are derived from matrix-js-sdk
+// (https://github.com/matrix-org/matrix-js-sdk), licensed under the
+// Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt).
+// Copyright 2025-2026 The Matrix.org Foundation C.I.C.
+// Modified for Sardry: ported from TypeScript to Dart and adapted.
+// See NOTICE for full third-party attribution.
+//
 // 鍵は 32 バイトの乱数、インデックスは 0〜255 を循環する。
 // - 新しい参加者: 鍵が 10 秒以内に作られたものならそのまま配る。古ければ新しい鍵にする。
 // - 退出者がいる: 必ず新しい鍵にして全員に配り、1 秒待ってから自分の送信に使う。

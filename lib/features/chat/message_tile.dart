@@ -13,6 +13,7 @@ import '../../app/widgets/mv_avatar.dart';
 import '../../app/widgets/mv_card.dart';
 import 'emoji_packs.dart';
 import 'emoji_packs_provider.dart';
+import 'mention_view.dart';
 import 'message_actions.dart';
 import 'message_body.dart';
 import 'message_grouping.dart';
@@ -62,6 +63,10 @@ class _MessageTileState extends ConsumerState<MessageTile> {
   bool _hover = false;
   String? _senderEmotesText;
   SenderEmoteSet? _senderEmotes;
+  String? _mentionsFormattedText;
+  bool? _mentionsRoom;
+  List<String>? _mentionsUserIds;
+  EventMentionSet? _mentions;
 
   Event get event => widget.event;
 
@@ -70,6 +75,34 @@ class _MessageTileState extends ConsumerState<MessageTile> {
     if (cached != null && _senderEmotesText == formattedText) return cached;
     _senderEmotesText = formattedText;
     return _senderEmotes = parseSenderEmotes(formattedText);
+  }
+
+  EventMentionSet _mentionsOf(Event display) {
+    final formattedText = display.formattedText;
+    final rawMentions = display.mentions;
+    final cached = _mentions;
+    if (cached != null &&
+        _mentionsFormattedText == formattedText &&
+        _mentionsRoom == rawMentions.room &&
+        _sameStringList(_mentionsUserIds, rawMentions.userIds)) {
+      return cached;
+    }
+    _mentionsFormattedText = formattedText;
+    _mentionsRoom = rawMentions.room;
+    _mentionsUserIds = List<String>.of(rawMentions.userIds);
+    return _mentions = parseEventMentions(
+      formattedBody: formattedText,
+      mentionedUserIds: rawMentions.userIds,
+      roomMention: rawMentions.room,
+    );
+  }
+
+  static bool _sameStringList(List<String>? a, List<String> b) {
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   @override
@@ -97,6 +130,11 @@ class _MessageTileState extends ConsumerState<MessageTile> {
     final emojiCatalog = ref.watch(emojiCatalogProvider(event.room.id));
     // 送信者が formatted_body の img[data-mx-emoticon] で指定した画像を優先する。
     final senderEmotes = _senderEmotesOf(display.formattedText);
+    final myUserId = event.room.client.userID;
+    final mentions = _mentionsOf(display);
+    final mentionHighlighted =
+        !event.redacted &&
+        isHighlightedForUser(display, myUserId, mentions: mentions);
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -131,6 +169,7 @@ class _MessageTileState extends ConsumerState<MessageTile> {
           display: display,
           catalog: emojiCatalog,
           senderEmotes: senderEmotes,
+          mentions: mentions,
         ),
         if (!widget.isGroupStart && edited)
           Text(l10n.chatEditedMarker, style: MvText.time),
@@ -191,16 +230,36 @@ class _MessageTileState extends ConsumerState<MessageTile> {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 80),
+            Container(
               margin: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(
-                color: highlighted ? MvColors.cardRaised : Colors.transparent,
+              child: ClipRRect(
                 borderRadius: MvRadius.brLg,
-              ),
-              child: Opacity(
-                opacity: event.status.isSending ? 0.55 : 1,
-                child: row,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 80),
+                  decoration: BoxDecoration(
+                    color: mentionHighlighted
+                        ? MvColors.accentSurface.withValues(
+                            alpha: highlighted ? 0.72 : 0.45,
+                          )
+                        : highlighted
+                        ? MvColors.cardRaised
+                        : Colors.transparent,
+                  ),
+                  foregroundDecoration: mentionHighlighted
+                      ? const BoxDecoration(
+                          border: Border(
+                            left: BorderSide(
+                              color: MvColors.accentBright,
+                              width: 3.5,
+                            ),
+                          ),
+                        )
+                      : null,
+                  child: Opacity(
+                    opacity: event.status.isSending ? 0.55 : 1,
+                    child: row,
+                  ),
+                ),
               ),
             ),
             if (highlighted && !event.redacted && event.status.isSent)

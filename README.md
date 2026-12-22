@@ -83,3 +83,9 @@ WebRTC は、送信トラックがすべて無効になると、マイクの録�
 - 通話のメンバーシップは、Element Call と同じレガシー形式（`org.matrix.msc3401.call.member`）で送ります。新しい `m.rtc.member`（sticky events）は受信だけに対応しています。
 - LiveKit の JWT は `/sfu/get` を先に試し、だめなら `/get_token` を使います。Element Call の参加者を `user:device` の形で識別するためです。
 - OAuth のリダイレクトは、ループバックアドレス（`http://127.0.0.1:<port>`、RFC 8252）で受け取ります。
+
+## ライセンス
+
+Sardry は [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0）で配布しています。
+
+`lib/features/voice/rtc/` の一部は [matrix-js-sdk](https://github.com/matrix-org/matrix-js-sdk)（Apache License 2.0）や [Element Call](https://github.com/element-hq/element-call)（AGPL-3.0-only または商用ライセンス）を Dart に移植・参考にしたコードを含みます。Apache License 2.0 の全文は [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)、帰属表示と移植元ファイルの一覧は [NOTICE](NOTICE) を参照してください。

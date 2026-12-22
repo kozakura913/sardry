@@ -1,5 +1,18 @@
 // MatrixRTC のトランスポート（LiveKit SFU）の探索。
 //
+// Portions of this file are derived from matrix-js-sdk
+// (https://github.com/matrix-org/matrix-js-sdk), licensed under the
+// Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt).
+// Copyright 2015-2023 The Matrix.org Foundation C.I.C.
+// Transport selection is based on Element Call
+// (https://github.com/element-hq/element-call)
+// sdk/src/matrixrtc/TransportAutoDiscovery.ts,
+// Copyright 2026 Element Creations Ltd.,
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+// (see NOTICE and LICENSE for the AGPL-3.0 text).
+// Modified for Sardry: ported from TypeScript to Dart and adapted.
+// See NOTICE for full third-party attribution.
+//
 // 1. `GET /_matrix/client/v1/rtc/transports`（MSC4143 stable。応答は `transports`）
 // 2. `GET /_matrix/client/unstable/org.matrix.msc4143/rtc/transports`（応答は `rtc_transports`）
 // 3. `/.well-known/matrix/client` の `org.matrix.msc4143.rtc_foci`

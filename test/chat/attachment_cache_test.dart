@@ -401,7 +401,8 @@ void main() {
       throwsA(isA<FileSystemException>()),
     );
     final file = await fs.createFile('a.png');
-    expect(file.path, contains('retry-dir'));
+    final normalized = file.path.replaceAll('\\', '/');
+    expect(normalized, contains('SardryCachedData/retry-dir/a.png'));
     expect(calls, 2);
   });
 

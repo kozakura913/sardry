@@ -29,6 +29,7 @@ class VoiceStatusBar extends ConsumerWidget {
         ref.watch(audioSettingsProvider).value ?? const AudioSettings();
     final controller = ref.read(voiceControllerProvider);
     final client = ref.watch(clientProvider);
+    ref.watch(syncTickProvider);
     final l10n = context.l10n;
     final room = call.roomId == null
         ? null

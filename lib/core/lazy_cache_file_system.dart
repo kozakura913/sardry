@@ -8,17 +8,39 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+/// アプリ固有キャッシュのルートディレクトリ名。
+///
+/// 画像・添付画像・カスタム絵文字など、将来の動画キャッシュも含めて
+/// このディレクトリ配下に種類別サブディレクトリを作る。
+const appCacheRootDirectoryName = 'SardryCachedData';
+
+/// `<baseDirectory>/SardryCachedData` のパスを返す。
+String appCacheRootDirectoryPath(Directory baseDirectory) =>
+    p.join(baseDirectory.path, appCacheRootDirectoryName);
+
+/// `<baseDirectory>/SardryCachedData/<subdirectory>` のパスを返す。
+///
+/// [baseDirectory] を省略すると `getApplicationCacheDirectory()` を使う。
+Future<String> appCacheSubdirectory(
+  String subdirectory, {
+  Future<Directory> Function()? baseDirectory,
+}) async {
+  final baseDir = await (baseDirectory ?? getApplicationCacheDirectory)();
+  return p.join(appCacheRootDirectoryPath(baseDir), subdirectory);
+}
+
 /// キャッシュディレクトリを遅延作成する FileSystem。
 ///
-/// テストなどで path_provider が使えない環境でも、`Config` の生成時に
-/// ディレクトリ作成を開始して未処理の例外にならないようにする。
+/// `<baseDirectory>/SardryCachedData/<subdirectory>` を使う。テストなどで
+/// path_provider が使えない環境でも、`Config` の生成時にディレクトリ作成を
+/// 開始して未処理の例外にならないようにする。
 class LazyCacheFileSystem implements FileSystem {
   LazyCacheFileSystem(
-    this.cacheKey, {
+    this.subdirectory, {
     Future<Directory> Function()? baseDirectory,
-  }) : _baseDirectory = baseDirectory ?? getTemporaryDirectory;
+  }) : _baseDirectory = baseDirectory ?? getApplicationCacheDirectory;
 
-  final String cacheKey;
+  final String subdirectory;
   final Future<Directory> Function() _baseDirectory;
   Future<Directory>? _directory;
 
@@ -43,8 +65,11 @@ class LazyCacheFileSystem implements FileSystem {
   }
 
   Future<Directory> _createDirectory() async {
-    final baseDir = await _baseDirectory();
-    final directory = Directory(p.join(baseDir.path, cacheKey));
+    final path = await appCacheSubdirectory(
+      subdirectory,
+      baseDirectory: _baseDirectory,
+    );
+    final directory = Directory(path);
     await directory.create(recursive: true);
     return directory;
   }

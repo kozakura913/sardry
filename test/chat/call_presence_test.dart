@@ -98,6 +98,22 @@ void main() {
       );
     });
 
+    test('ミュート・配信フラグ更新の送り直し（created_ts 付き）は出さない', () {
+      final first = _session(_alice);
+      final updated = {
+        ..._session(_alice, createdTs: 1000, expires: 1200000),
+        ...const RtcVoiceMemberFlags(
+          isMuted: true,
+          isDeafened: true,
+          isStreaming: true,
+        ).toApplicationData(),
+      };
+      expect(
+        callMemberStateChange(_state(r'$1', updated, prev: first)),
+        isNull,
+      );
+    });
+
     test('退出済みに重ねて {} を送っても出さない', () {
       expect(callMemberStateChange(_state(r'$1', {}, prev: {})), isNull);
       expect(callMemberStateChange(_state(r'$1', {})), isNull);

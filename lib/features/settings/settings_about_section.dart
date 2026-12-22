@@ -8,17 +8,85 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/mv_card.dart';
+import '../../core/app_cache.dart';
 import '../../core/app_config.dart';
+import '../../core/logging.dart';
+import '../chat/attachments.dart';
 import '../update/update_banner.dart';
 import '../update/update_checker.dart';
 import '../update/update_providers.dart';
 
-class SettingsAboutSection extends StatelessWidget {
+class SettingsAboutSection extends ConsumerStatefulWidget {
   const SettingsAboutSection({super.key});
+
+  @override
+  ConsumerState<SettingsAboutSection> createState() =>
+      _SettingsAboutSectionState();
+}
+
+class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
+  int? _usageBytes;
+  bool _calculating = false;
+  bool _clearing = false;
+
+  bool get _busy => _calculating || _clearing;
+
+  Future<void> _calculateUsage() async {
+    if (_busy) return;
+    setState(() => _calculating = true);
+    try {
+      final bytes = await ref.read(appCacheProvider).usageBytes();
+      if (!mounted) return;
+      setState(() {
+        _usageBytes = bytes;
+        _calculating = false;
+      });
+    } catch (e, s) {
+      log('settings').warning('キャッシュの使用量を計算できませんでした', e, s);
+      if (!mounted) return;
+      setState(() => _calculating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.settingsAboutCacheCalculateFailed('$e')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _clearCache() async {
+    if (_busy) return;
+    setState(() => _clearing = true);
+    try {
+      await ref.read(appCacheProvider).clear();
+      if (!mounted) return;
+      setState(() {
+        _usageBytes = 0;
+        _clearing = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.settingsAboutCacheCleared)),
+      );
+    } catch (e, s) {
+      log('settings').warning('キャッシュをクリアできませんでした', e, s);
+      if (!mounted) return;
+      setState(() {
+        _usageBytes = null;
+        _clearing = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.settingsAboutCacheFailed('$e'))),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final usageText = _calculating
+        ? l10n.settingsAboutCacheUsageCalculating
+        : _usageBytes == null
+        ? l10n.settingsAboutCacheUsageUncalculated
+        : formatBytes(_usageBytes);
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -30,6 +98,55 @@ class SettingsAboutSection extends StatelessWidget {
         Text(l10n.settingsAboutDescription, style: MvText.dim),
         const SizedBox(height: 16),
         const SettingsUpdateCard(),
+        const SizedBox(height: 16),
+        MvCard(
+          shadow: false,
+          color: MvColors.cardRaised,
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.settingsAboutCacheTitle,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(l10n.settingsAboutCacheDescription, style: MvText.handle),
+              const SizedBox(height: 8),
+              Text(
+                usageText,
+                key: const Key('settings.cache.usage'),
+                style: MvText.dim,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    key: const Key('settings.cache.calculate'),
+                    onPressed: _busy
+                        ? null
+                        : () => unawaited(_calculateUsage()),
+                    child: Text(l10n.settingsAboutCacheCalculate),
+                  ),
+                  OutlinedButton(
+                    key: const Key('settings.cache.clear'),
+                    onPressed: _busy ? null : () => unawaited(_clearCache()),
+                    child: Text(
+                      _clearing
+                          ? l10n.settingsAboutCacheClearing
+                          : l10n.settingsAboutCacheClear,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 16),
         Text(l10n.settingsAboutLicense, style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 4),

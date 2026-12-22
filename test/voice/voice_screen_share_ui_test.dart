@@ -1097,6 +1097,18 @@ void main() {
         ScreenShareCodec.vp9,
       );
 
+      final autoBitrate = find.byKey(
+        const Key('screenSharePicker.bitrateAutoButton'),
+      );
+      await reveal(tester, autoBitrate);
+      await tester.tap(autoBitrate);
+      await tester.pumpAndSettle();
+      // 現時点の設定は 720p / 5fps / VP9 -> 700 kbps。
+      expect(
+        container.read(broadcastSettingsProvider).value?.screenShareBitrateKbps,
+        700,
+      );
+
       final audioSwitch = find.descendant(
         of: find.byKey(const Key('screenSharePicker.audioToggle')),
         matching: find.byType(Switch),
@@ -1821,6 +1833,97 @@ void main() {
       expect(
         container.read(broadcastSettingsProvider).value?.screenShareCodec,
         ScreenShareCodec.h264,
+      );
+    });
+
+    testWidgets('おまかせボタンで解像度・FPS・コーデックに応じた推奨ビットレートが設定される', (tester) async {
+      final container = await pumpSettingsPage(
+        tester,
+        screenShareUiSupported: true,
+      );
+      await tester.tap(find.text(l10n.settingsSectionScreenShare));
+      await tester.pumpAndSettle();
+
+      // 既定は 1080p / 30fps / VP8。まず H.264 を選んでおまかせ -> 5000 kbps。
+      final h264 = find.byKey(const Key('screenShareSettings.codec.h264'));
+      await tester.scrollUntilVisible(
+        h264,
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      await tester.tap(h264);
+      await tester.pumpAndSettle();
+
+      final autoButton = find.byKey(
+        const Key('screenShareSettings.bitrateAutoButton'),
+      );
+      await tester.scrollUntilVisible(
+        autoButton,
+        -200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      final autoTooltip = find.ancestor(
+        of: autoButton,
+        matching: find.byType(Tooltip),
+      );
+      expect(
+        tester.widget<Tooltip>(autoTooltip).message,
+        l10n.voiceScreenShareBitrateAutoTooltip(5000),
+      );
+      await tester.tap(autoButton);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(broadcastSettingsProvider).value?.screenShareBitrateKbps,
+        5000,
+      );
+      // 推奨値と一致していてもボタンは引き続き押下可能で、再押下しても値が維持される。
+      expect(tester.widget<ButtonStyleButton>(autoButton).onPressed, isNotNull);
+      await tester.tap(autoButton);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(broadcastSettingsProvider).value?.screenShareBitrateKbps,
+        5000,
+      );
+
+      // 1440p / 60fps / VP9 にしておまかせ -> 8400 kbps。
+      final p1440 = find.byKey(
+        const Key('screenShareSettings.resolution.p1440'),
+      );
+      await tester.scrollUntilVisible(
+        p1440,
+        -200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      await tester.tap(p1440);
+      await tester.pumpAndSettle();
+
+      final fps60 = find.byKey(const Key('screenShareSettings.fps.60'));
+      await tester.tap(fps60);
+      await tester.pumpAndSettle();
+
+      final vp9 = find.byKey(const Key('screenShareSettings.codec.vp9'));
+      await tester.scrollUntilVisible(
+        vp9,
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      await tester.tap(vp9);
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        autoButton,
+        -200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      expect(
+        tester.widget<Tooltip>(autoTooltip).message,
+        l10n.voiceScreenShareBitrateAutoTooltip(8400),
+      );
+      await tester.tap(autoButton);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(broadcastSettingsProvider).value?.screenShareBitrateKbps,
+        8400,
       );
     });
 

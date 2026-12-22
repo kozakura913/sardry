@@ -5,12 +5,14 @@ import 'dart:typed_data';
 
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
+import 'package:meta/meta.dart';
 
 import '../../../core/logging.dart';
 import '../rtc/call_membership.dart';
 import '../rtc/key_transport.dart';
 import '../rtc/livekit_token.dart';
 import '../rtc/matrix_key_provider.dart';
+import 'voice_audio_output_controller.dart';
 import 'voice_track_utils.dart';
 
 // コンストラクタの引数名を読みやすい公開名に保つため、private フィールドへの
@@ -44,8 +46,7 @@ class VoiceSubscriberSfuManager {
     required String? Function() ownDeviceId,
     required RtcEncryptionManager? Function() encryption,
     required String? Function() outputDeviceId,
-    required Future<lk.MediaDevice?> Function(String id, {required bool input})
-    findDevice,
+    required VoiceAudioOutputController audioOutput,
     required Future<void> Function(
       String identity,
       lk.RemoteAudioTrack track, {
@@ -65,6 +66,9 @@ class VoiceSubscriberSfuManager {
     required void Function() syncAllSubscriptions,
     required void Function() rebuildParticipants,
     SubscriberRoomFactory? roomFactory,
+    @visibleForTesting
+    Future<void> Function(lk.Room room, String url, String jwt)? connectRoom,
+    @visibleForTesting Duration Function(int retryCount)? retryDelay,
   }) : _generation = generation,
        _matrixRoom = matrixRoom,
        _tokenProvider = tokenProvider,
@@ -73,7 +77,7 @@ class VoiceSubscriberSfuManager {
        _ownDeviceId = ownDeviceId,
        _encryption = encryption,
        _outputDeviceId = outputDeviceId,
-       _findDevice = findDevice,
+       _audioOutput = audioOutput,
        _applyRemoteAudio = applyRemoteAudio,
        _forgetPendingSid = forgetPendingSid,
        _clearPendingForRoom = clearPendingForRoom,
@@ -82,7 +86,9 @@ class VoiceSubscriberSfuManager {
        _syncAllSubscriptions = syncAllSubscriptions,
        _rebuildParticipants = rebuildParticipants,
        _roomFactory =
-           roomFactory ?? ((options) => lk.Room(roomOptions: options));
+           roomFactory ?? ((options) => lk.Room(roomOptions: options)),
+       _connectRoom = connectRoom,
+       _retryDelay = retryDelay;
 
   final int Function() _generation;
   final Room? Function() _matrixRoom;
@@ -92,8 +98,7 @@ class VoiceSubscriberSfuManager {
   final String? Function() _ownDeviceId;
   final RtcEncryptionManager? Function() _encryption;
   final String? Function() _outputDeviceId;
-  final Future<lk.MediaDevice?> Function(String id, {required bool input})
-  _findDevice;
+  final VoiceAudioOutputController _audioOutput;
   final Future<void> Function(
     String identity,
     lk.RemoteAudioTrack track, {
@@ -112,6 +117,9 @@ class VoiceSubscriberSfuManager {
   final void Function() _syncAllSubscriptions;
   final void Function() _rebuildParticipants;
   final SubscriberRoomFactory _roomFactory;
+  final Future<void> Function(lk.Room room, String url, String jwt)?
+  _connectRoom;
+  final Duration Function(int retryCount)? _retryDelay;
 
   final Map<String, _SubscriberSfu> _subscriberSfus = {};
 
@@ -331,11 +339,15 @@ class VoiceSubscriberSfuManager {
       sub.listener = listener;
       listener.listen((event) => _onSubscriberLivekitEvent(gen, sub, event));
 
-      await lkRoom.connect(
-        sfu.url,
-        sfu.jwt,
-        connectOptions: const lk.ConnectOptions(autoSubscribe: false),
-      );
+      if (_connectRoom != null) {
+        await _connectRoom(lkRoom, sfu.url, sfu.jwt);
+      } else {
+        await lkRoom.connect(
+          sfu.url,
+          sfu.jwt,
+          connectOptions: const lk.ConnectOptions(autoSubscribe: false),
+        );
+      }
       if (gen != _generation() || sub.disposed) {
         await _disposeSubscriberRoom(sub);
         await disposeLivekitPair(localListener, localRoom);
@@ -361,14 +373,11 @@ class VoiceSubscriberSfuManager {
       }
       _syncAllSubscriptions();
       if (gen != _generation() || sub.disposed) return;
-      final outputId = _outputDeviceId();
-      if (outputId != null) {
-        final out = await _findDevice(outputId, input: false);
-        if (gen != _generation() || sub.disposed) return;
-        if (out != null) {
-          await lkRoom.setAudioOutputDevice(out);
-        }
-      }
+      await _audioOutput.applyToRoom(
+        lkRoom,
+        _outputDeviceId(),
+        isCancelled: () => gen != _generation() || sub.disposed,
+      );
       if (gen != _generation() || sub.disposed) return;
       log('voice').info('リモート SFU にサブスクライブ接続完了: ${sub.key}');
       _rebuildParticipants();
@@ -401,9 +410,11 @@ class VoiceSubscriberSfuManager {
     if (gen != _generation() || sub.disposed) return;
     final shift = sub.retryCount < 4 ? sub.retryCount : 4;
     final delaySec = (2 << shift).clamp(2, 30);
+    final delay =
+        _retryDelay?.call(sub.retryCount) ?? Duration(seconds: delaySec);
     sub.retryCount++;
     sub.retryTimer?.cancel();
-    sub.retryTimer = Timer(Duration(seconds: delaySec), () {
+    sub.retryTimer = Timer(delay, () {
       if (gen != _generation() || sub.disposed) return;
       unawaited(
         _connectSubscriberSfu(gen, sub, room, tokens, userId, deviceId),

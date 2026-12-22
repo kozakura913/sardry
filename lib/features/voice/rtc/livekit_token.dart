@@ -15,6 +15,17 @@
 //   sdk/src/media-backend/livekit/auth/csApi.ts
 // と matrix-js-sdk src/matrixrtc/LivekitTransport.ts（LivekitGetTokenRequest）に合わせた。
 //
+// 参考にした実装とライセンス:
+// - matrix-js-sdk src/matrixrtc/LivekitTransport.ts
+//   Copyright 2025 New Vector Ltd.
+//   Apache License 2.0（LICENSES/Apache-2.0.txt、帰属表示は NOTICE）
+// - Element Call sdk/src/media-backend/livekit/auth/{openID,csApi}.ts
+//   Copyright 2023, 2024 New Vector Ltd. (openID.ts)
+//   Copyright 2026 Element Creations Ltd. (openID.ts, csApi.ts)
+//   SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+//   （Element Call の LICENSE-AGPL-3.0 / LICENSE-COMMERCIAL。
+//     AGPL-3.0 の全文は LICENSE、帰属表示は NOTICE）
+//
 // 注意（相互運用）: Element Call は「送信者（publisher）」としては `/sfu/get` を使う。
 // 従来方式のメンバーシップ（`livekit_service_url` だけのトランスポート）を見た
 // 他のクライアントは、LiveKit 上の参加者を `<user_id>:<device_id>` で探すため、

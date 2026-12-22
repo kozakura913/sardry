@@ -257,6 +257,7 @@ class ScreenShareSettingSlider extends StatelessWidget {
     required this.onChangeEnd,
     this.titleStyle,
     this.headerPadding = EdgeInsets.zero,
+    this.headerAction,
   });
 
   final Key sliderKey;
@@ -271,6 +272,7 @@ class ScreenShareSettingSlider extends StatelessWidget {
   final ValueChanged<int> onChangeEnd;
   final TextStyle? titleStyle;
   final EdgeInsetsGeometry headerPadding;
+  final Widget? headerAction;
 
   @override
   Widget build(BuildContext context) {
@@ -288,6 +290,10 @@ class ScreenShareSettingSlider extends StatelessWidget {
                   style: titleStyle ?? const TextStyle(fontSize: 13),
                 ),
               ),
+              if (headerAction != null) ...[
+                headerAction!,
+                const SizedBox(width: 8),
+              ],
               Text(
                 formatValue(rounded),
                 style: const TextStyle(

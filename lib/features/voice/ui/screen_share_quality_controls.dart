@@ -13,9 +13,9 @@ import 'voice_settings_widgets.dart';
 /// 解像度・フレームレート・ビットレートの操作部品。
 ///
 /// 解像度はプリセットのチップ、フレームレートは 5 / 30 / 60 fps のチップ、
-/// ビットレートはスライダーで選ぶ。
+/// ビットレートはスライダーと「おまかせ」ボタンで選ぶ。
 /// テスト用キーは `'$keyPrefix.resolution.<name>'` / `'$keyPrefix.fps.<fps>'` /
-/// `'$keyPrefix.bitrateSlider'`。
+/// `'$keyPrefix.bitrateSlider'` / `'$keyPrefix.bitrateAutoButton'`。
 class ScreenShareQualityControls extends StatefulWidget {
   const ScreenShareQualityControls({
     super.key,
@@ -60,6 +60,11 @@ class _ScreenShareQualityControlsState
           kMinScreenShareBitrateKbps.toDouble(),
           kMaxScreenShareBitrateKbps.toDouble(),
         );
+    final recommendedBitrate = recommendedScreenShareBitrateKbps(
+      resolution: settings.screenShareResolution,
+      fps: settings.screenShareFps,
+      codec: settings.screenShareCodec,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -90,12 +95,48 @@ class _ScreenShareQualityControlsState
           title: l10n.voiceScreenShareBitrateTitle,
           titleStyle: widget.labelStyle,
           headerPadding: widget.sliderHeaderPadding,
+          headerAction: Tooltip(
+            message: l10n.voiceScreenShareBitrateAutoTooltip(
+              recommendedBitrate,
+            ),
+            child: OutlinedButton.icon(
+              key: Key('$prefix.bitrateAutoButton'),
+              onPressed: () {
+                if (_draggingBitrate != null) {
+                  setState(() => _draggingBitrate = null);
+                }
+                widget.onBitrateChanged(recommendedBitrate);
+              },
+              icon: const Icon(Icons.auto_awesome, size: 14),
+              label: Text(l10n.voiceScreenShareBitrateAutoAction),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: MvColors.accentText,
+                backgroundColor: MvColors.accentSurface,
+                side: const BorderSide(color: MvColors.accent),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: MvRadius.brPill,
+                ),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
           formatValue: l10n.voiceScreenShareBitrateValue,
           min: kMinScreenShareBitrateKbps,
           max: kMaxScreenShareBitrateKbps,
           // 100 kbps 刻み。
           divisions:
-              (kMaxScreenShareBitrateKbps - kMinScreenShareBitrateKbps) ~/ 100,
+              (kMaxScreenShareBitrateKbps - kMinScreenShareBitrateKbps) ~/
+              kScreenShareBitrateStepKbps,
           value: bitrate,
           clampValue: clampScreenShareBitrateKbps,
           onChanged: (v) => setState(() => _draggingBitrate = v),

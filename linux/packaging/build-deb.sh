@@ -187,6 +187,8 @@ sed \
 chmod 0644 "$pkgroot/usr/share/applications/${app_id}.desktop"
 
 install -m 0644 "$template_dir/copyright" "$doc_dir/copyright"
+install -m 0644 "$repo_root/NOTICE" "$doc_dir/NOTICE"
+install -m 0644 "$repo_root/LICENSES/Apache-2.0.txt" "$doc_dir/Apache-2.0.txt"
 
 changelog_date="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
 cat > "$tmp/changelog" <<EOF

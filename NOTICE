@@ -1,0 +1,93 @@
+Sardry Third-Party Notices
+==========================
+
+Sardry is licensed under the GNU Affero General Public License v3.0
+(see LICENSE). Portions of the MatrixRTC implementation are derived from
+matrix-js-sdk, which is licensed under the Apache License, Version 2.0.
+The full Apache License 2.0 text is provided in LICENSES/Apache-2.0.txt
+in the source tree and bundled app archives. In the .deb package it is
+installed alongside this NOTICE as Apache-2.0.txt.
+
+matrix-js-sdk
+-------------
+
+Project: matrix-js-sdk
+Source:  https://github.com/matrix-org/matrix-js-sdk
+License: Apache License, Version 2.0 (LICENSES/Apache-2.0.txt; also
+         Apache-2.0.txt alongside this NOTICE in the .deb package)
+Author:  matrix.org (package.json)
+
+Copyright notices from the upstream source files used:
+  Copyright 2015-2023 The Matrix.org Foundation C.I.C.
+    (src/client.ts)
+  Copyright 2023-2026 The Matrix.org Foundation C.I.C.
+    (src/matrixrtc/CallMembership.ts, MatrixRTCSession.ts,
+     MatrixRTCSessionManager.ts, types.ts)
+  Copyright 2025 The Matrix.org Foundation C.I.C.
+    (src/matrixrtc/ToDeviceKeyTransport.ts)
+  Copyright 2025-2026 The Matrix.org Foundation C.I.C.
+    (src/matrixrtc/MembershipManager.ts, RTCEncryptionManager.ts, utils.ts)
+  Copyright 2026 The Matrix.org Foundation C.I.C.
+    (src/matrixrtc/membershipData/common.ts, rtc.ts, session.ts)
+  Copyright 2025 New Vector Ltd. (src/matrixrtc/LivekitTransport.ts)
+
+matrix-js-sdk does not include a NOTICE file in its repository or npm
+package; the attribution above is taken from the copyright and license
+headers of its source files and from package.json. The copyright lines
+above are a union of the notices in the listed upstream files; individual
+upstream files carry their own copyright years.
+
+Files in this repository derived from matrix-js-sdk (ported from
+TypeScript to Dart and modified for Sardry):
+  lib/features/voice/rtc/call_membership.dart
+  lib/features/voice/rtc/call_membership_codec.dart
+  lib/features/voice/rtc/call_membership_json.dart
+  lib/features/voice/rtc/call_membership_models.dart
+  lib/features/voice/rtc/call_membership_parser.dart
+  lib/features/voice/rtc/call_membership_subscriber.dart
+  lib/features/voice/rtc/livekit_token.dart (request formats)
+  lib/features/voice/rtc/matrix_rtc_session.dart
+  lib/features/voice/rtc/membership_manager.dart
+  lib/features/voice/rtc/rtc_encryption_manager.dart
+  lib/features/voice/rtc/rtc_key_transport.dart
+  lib/features/voice/rtc/transport_discovery.dart
+  test/voice/call_membership_test.dart (test fixtures)
+
+Upstream source files:
+  src/client.ts (getRTCTransports)
+  src/matrixrtc/CallMembership.ts
+  src/matrixrtc/LivekitTransport.ts
+  src/matrixrtc/MatrixRTCSession.ts
+  src/matrixrtc/MatrixRTCSessionManager.ts
+  src/matrixrtc/MembershipManager.ts
+  src/matrixrtc/RTCEncryptionManager.ts
+  src/matrixrtc/ToDeviceKeyTransport.ts
+  src/matrixrtc/membershipData/{common,rtc,session}.ts
+  src/matrixrtc/types.ts
+  src/matrixrtc/utils.ts
+  spec/unit/matrixrtc/{mocks.ts,CallMembership.spec.ts} (test fixtures)
+
+Element Call
+------------
+
+Some code is based on Element Call (https://github.com/element-hq/element-call),
+which is licensed under AGPL-3.0-only or a commercial license
+(SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial;
+see LICENSE-AGPL-3.0 and LICENSE-COMMERCIAL in the Element Call repository,
+and LICENSE in this repository for the AGPL-3.0 text).
+
+Copyright notices from the upstream source files used:
+  Copyright 2023, 2024 New Vector Ltd.
+    (sdk/src/media-backend/livekit/MatrixKeyProvider.ts,
+     sdk/src/media-backend/livekit/auth/openID.ts)
+  Copyright 2026 Element Creations Ltd.
+    (sdk/src/media-backend/livekit/auth/openID.ts, csApi.ts,
+     sdk/src/matrixrtc/TransportAutoDiscovery.ts)
+
+Files in this repository based on Element Call:
+  lib/features/voice/rtc/matrix_key_provider.dart
+    (sdk/src/media-backend/livekit/MatrixKeyProvider.ts)
+  lib/features/voice/rtc/livekit_token.dart
+    (sdk/src/media-backend/livekit/auth/openID.ts, csApi.ts)
+  lib/features/voice/rtc/transport_discovery.dart
+    (sdk/src/matrixrtc/TransportAutoDiscovery.ts)

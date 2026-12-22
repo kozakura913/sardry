@@ -67,10 +67,12 @@ import 'package:meta/meta.dart';
 
 import '../../core/logging.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../platform/android_bluetooth_permission.dart';
 import 'audio_backend.dart';
 import 'audio_settings.dart';
 import 'broadcast_settings.dart';
 import 'controller/voice_audio_control_controller.dart';
+import 'controller/voice_audio_output_controller.dart';
 import 'controller/voice_audio_preferences.dart';
 import 'controller/voice_camera_controller.dart';
 import 'controller/voice_capture.dart';
@@ -113,12 +115,16 @@ export 'controller/voice_screen_share_controller.dart'
         desktopCaptureSourceTypes;
 
 /// リモート音声トラックの音量適用関数（テスト差し替え用）。
+///
+/// [volume] には知覚音量から変換済みのリニア振幅倍率（0.0〜2.0）が渡される。
 typedef RemoteAudioVolumeApplier = Future<void> Function(
   double volume,
   rtc.MediaStreamTrack track,
 );
 
 /// リモート音声トラックのノイズ除去適用関数（テスト差し替え用）。
+///
+/// [volume] には知覚音量から変換済みのリニア振幅倍率（0.0〜2.0）が渡される。
 typedef RemoteAudioNoiseSuppressionApplier = Future<bool> Function(
   bool enabled,
   rtc.MediaStreamTrack track, {
@@ -148,6 +154,10 @@ class VoiceController {
     DesktopSourcesFetcher? desktopSourcesFetcher,
     VoiceSoundEffectPlayer? soundEffects,
     AppLocalizations Function()? l10n,
+    VoiceAudioOutputController? audioOutput,
+    Future<bool> Function()? requestBluetoothPermission,
+    bool Function()? isAudioBackendAvailable,
+    @visibleForTesting lk.Room Function(lk.RoomOptions options)? lkRoomFactory,
   }) : _settings = settings,
        // 公開引数名を broadcastSettings に保つため、フィールドは非公開のまま初期化する。
        // ignore: prefer_initializing_formals
@@ -161,9 +171,17 @@ class VoiceController {
        _applyRemoteNoiseSuppression =
            applyRemoteNoiseSuppression ??
            rtc.Helper.setRemoteAudioNoiseSuppression,
+       _requestBluetoothPermission =
+           requestBluetoothPermission ?? androidBluetoothPermission.request,
+       _isAudioBackendAvailable =
+           isAudioBackendAvailable ?? (() => audioBackendAvailable),
        sessions = sessionManager ?? MatrixRtcSessionManager(client),
-       _ownsSessions = sessionManager == null {
+       _ownsSessions = sessionManager == null,
+       // ignore: prefer_initializing_formals
+       _lkRoomFactory = lkRoomFactory {
     _state = VoiceCallState(inputMode: settings.inputMode);
+    _audioOutput =
+        audioOutput ?? VoiceAudioOutputController(findDevice: _findDevice);
     _participantBuilder = const VoiceParticipantBuilder();
     _subscriptions = voice_track_subscriptions.VoiceTrackSubscriptionController(
       allRooms: () => _allLkRooms,
@@ -191,6 +209,9 @@ class VoiceController {
             cameraFacing: facing ?? current.cameraFacing,
           ),
         );
+        // トラック状態の再構築が先に _state を更新している場合があるため、
+        // ここでは常に同期する（updateVoiceFlags 側で同一値は無視される）。
+        _syncMembershipVoiceFlags();
       },
       onStreamStarted: _subscriptions.addLocalWatch,
       onStreamStopped: _subscriptions.removeLocalWatch,
@@ -218,6 +239,9 @@ class VoiceController {
                     : (sourceName ?? current.screenShareSourceName),
               ),
             );
+            // トラック状態の再構築が先に _state を更新している場合があるため、
+            // ここでは常に同期する（updateVoiceFlags 側で同一値は無視される）。
+            _syncMembershipVoiceFlags();
           },
       onLocalStreamStarted: _subscriptions.addLocalWatch,
       onLocalStreamStopped: _subscriptions.removeLocalWatch,
@@ -232,7 +256,7 @@ class VoiceController {
       ownDeviceId: () => client.deviceID,
       encryption: () => _encryption,
       outputDeviceId: () => _settings.outputDeviceId,
-      findDevice: _findDevice,
+      audioOutput: _audioOutput,
       applyRemoteAudio: (identity, track, {required source}) =>
           _audioControl.applyRemoteAudio(identity, track, source: source),
       forgetPendingSid: (pub) => _subscriptions.forgetPendingSid(pub.sid),
@@ -279,6 +303,7 @@ class VoiceController {
       applyOwnKeyIndex: _applyOwnKeyIndex,
       syncTrackSubscriptions: _syncTrackSubscriptions,
       rebuildParticipants: _rebuildParticipants,
+      onVoiceFlagsChanged: _syncMembershipVoiceFlags,
       applyRemoteVolume: _applyRemoteVolume,
       applyRemoteNoiseSuppression: _applyRemoteNoiseSuppression,
     );
@@ -311,6 +336,8 @@ class VoiceController {
       applyCameraEncoding: _camera.applyEncoding,
       screenShareSharing: () => _screenShare.isSharing,
       applyScreenShareEncoding: _screenShare.applyEncoding,
+      audioOutput: _audioOutput,
+      isAudioBackendAvailable: _isAudioBackendAvailable,
     );
     _participants = VoiceParticipantSyncController(
       builder: _participantBuilder,
@@ -395,6 +422,8 @@ class VoiceController {
   final bool _ownsHttp;
   final RemoteAudioVolumeApplier _applyRemoteVolume;
   final RemoteAudioNoiseSuppressionApplier _applyRemoteNoiseSuppression;
+  final Future<bool> Function() _requestBluetoothPermission;
+  final bool Function() _isAudioBackendAvailable;
 
   AudioSettings _settings;
   AudioSettings get settings => _settings;
@@ -465,6 +494,10 @@ class VoiceController {
   /// ローカルカメラ配信の配信 ID（ログイン情報が無ければ null）。
   String? get _localCameraStreamId =>
       _localStreamIdFor(VoiceVideoSource.camera);
+
+  // ---- 出力デバイス ----
+  late final VoiceAudioOutputController _audioOutput;
+  final lk.Room Function(lk.RoomOptions options)? _lkRoomFactory;
 
   // ---- ローカル画面共有 ----
   late final VoiceScreenShareController _screenShare;
@@ -566,7 +599,14 @@ class VoiceController {
   }
 
   Future<void> _connect(int gen, Room room) async {
-    if (!audioBackendAvailable) throw const NoAudioBackendException();
+    // Android 12+ では BLUETOOTH_CONNECT がないと Bluetooth ヘッドセットを
+    // 列挙できず、SCO も開始できない。拒否されても Bluetooth なしで続行する。
+    final bluetoothGranted = await _requestBluetoothPermission();
+    _checkGen(gen);
+    if (!bluetoothGranted) {
+      log('voice').info('BLUETOOTH_CONNECT が許可されていません。Bluetooth なしで続行します');
+    }
+    if (!_isAudioBackendAvailable()) throw const NoAudioBackendException();
     final userId = client.userID;
     final deviceId = client.deviceID;
     final homeserver = client.homeserver;
@@ -622,18 +662,19 @@ class VoiceController {
     final keyProvider = e2ee ? await MatrixKeyProvider.create() : null;
     _checkGen(gen);
     _keyProvider = keyProvider;
-    final lkRoom = lk.Room(
-      roomOptions: lk.RoomOptions(
-        adaptiveStream: true,
-        defaultAudioCaptureOptions: _settingsController.captureOptions(),
-        defaultAudioPublishOptions: const lk.AudioPublishOptions(red: false),
-        // フレームだけを暗号化する（Element Call と同じ。データチャネルは暗号化しない）。
-        // ignore: deprecated_member_use
-        e2eeOptions: keyProvider == null
-            ? null
-            : lk.E2EEOptions(keyProvider: keyProvider.keyProvider),
-      ),
+    final roomOptions = lk.RoomOptions(
+      adaptiveStream: true,
+      defaultAudioCaptureOptions: _settingsController.captureOptions(),
+      defaultAudioPublishOptions: const lk.AudioPublishOptions(red: false),
+      // フレームだけを暗号化する（Element Call と同じ。データチャネルは暗号化しない）。
+      // ignore: deprecated_member_use
+      e2eeOptions: keyProvider == null
+          ? null
+          : lk.E2EEOptions(keyProvider: keyProvider.keyProvider),
     );
+    final lkRoom = _lkRoomFactory != null
+        ? _lkRoomFactory(roomOptions)
+        : lk.Room(roomOptions: roomOptions);
     _lkRoom = lkRoom;
     final listener = lkRoom.createListener();
     _lkListener = listener;
@@ -668,11 +709,12 @@ class VoiceController {
     }
     _syncTrackSubscriptions();
     _checkGen(gen);
-    final outputId = _settings.outputDeviceId;
-    if (outputId != null) {
-      final out = await _findDevice(outputId, input: false);
-      if (out != null) await lkRoom.setAudioOutputDevice(out);
-    }
+    await _audioOutput.applyToRoom(
+      lkRoom,
+      _settings.outputDeviceId,
+      isCancelled: () => gen != _generation,
+    );
+    _checkGen(gen);
     await _audioControl.publishDeafenedAttribute();
 
     // 4. メンバーシップの監視と E2EE の準備
@@ -750,6 +792,7 @@ class VoiceController {
             membershipConfig.useDelayedEvents &&
             await serverSupportsDelayedEvents(client),
       ),
+      initialVoiceFlags: _currentVoiceFlags(),
     );
     _membership = membership;
     _checkGen(gen);
@@ -1065,6 +1108,16 @@ class VoiceController {
   // ===================================================================
 
   void _rebuildParticipants() => _participants.rebuild();
+
+  RtcVoiceMemberFlags _currentVoiceFlags() => RtcVoiceMemberFlags(
+    isMuted: _selfMuted || _deafened,
+    isDeafened: _deafened,
+    isStreaming: _state.screenShareEnabled || _state.cameraEnabled,
+  );
+
+  void _syncMembershipVoiceFlags() {
+    _membership?.updateVoiceFlags(_currentVoiceFlags());
+  }
 
   /// サイドバー用: [room] の通話参加者。
   ///

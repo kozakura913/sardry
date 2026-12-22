@@ -256,5 +256,171 @@ void main() {
       expect(loaded.imageAutoLoadMode, ImageAutoLoadMode.never);
       expect(loaded.autoWatchVideoStreams, isTrue);
     });
+
+    test(
+      '旧バージョン JSON（autoResizeUploadImages 欠落）は他の設定を保持しつつ既定で true になる',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'general_settings.v1':
+              '{"imageAutoLoadMode": "never", "autoWatchVideoStreams": true}',
+        });
+        final c = ProviderContainer();
+        addTearDown(c.dispose);
+        final loaded = await c.read(generalSettingsProvider.future);
+        expect(loaded.imageAutoLoadMode, ImageAutoLoadMode.never);
+        expect(loaded.autoWatchVideoStreams, isTrue);
+        expect(loaded.autoResizeUploadImages, isTrue);
+      },
+    );
+
+    test(
+      'autoResizeUploadImages は既定で true、JSON 往復でき、欠落・型不正は true になる',
+      () async {
+        const d = GeneralSettings();
+        expect(d.autoResizeUploadImages, isTrue);
+
+        final disabled = d.copyWith(autoResizeUploadImages: false);
+        expect(disabled.toJson()['autoResizeUploadImages'], isFalse);
+        expect(
+          GeneralSettings.fromJson(disabled.toJson()).autoResizeUploadImages,
+          isFalse,
+        );
+        expect(
+          GeneralSettings.fromJson(const {'autoResizeUploadImages': true})
+              .autoResizeUploadImages,
+          isTrue,
+        );
+
+        for (final raw in [
+          '{}',
+          '{"imageAutoLoadMode": "never"}',
+          '{"autoResizeUploadImages": "false"}',
+          '{"autoResizeUploadImages": 0}',
+          '{"autoResizeUploadImages": null}',
+        ]) {
+          SharedPreferences.setMockInitialValues({'general_settings.v1': raw});
+          final c = ProviderContainer();
+          addTearDown(c.dispose);
+          expect(
+            (await c.read(generalSettingsProvider.future))
+                .autoResizeUploadImages,
+            isTrue,
+            reason: raw,
+          );
+        }
+      },
+    );
+
+    test('GeneralSettingsNotifier が autoResizeUploadImages を SharedPreferences へ保存・復元する', () async {
+      SharedPreferences.setMockInitialValues({});
+      final c1 = ProviderContainer();
+      addTearDown(c1.dispose);
+      expect(
+        (await c1.read(generalSettingsProvider.future)).autoResizeUploadImages,
+        isTrue,
+      );
+
+      await c1
+          .read(generalSettingsProvider.notifier)
+          .change((s) => s.copyWith(autoResizeUploadImages: false));
+      expect(
+        c1.read(generalSettingsProvider).value?.autoResizeUploadImages,
+        isFalse,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('general_settings.v1'),
+        contains('"autoResizeUploadImages":false'),
+      );
+
+      final c2 = ProviderContainer();
+      addTearDown(c2.dispose);
+      expect(
+        (await c2.read(generalSettingsProvider.future)).autoResizeUploadImages,
+        isFalse,
+      );
+    });
+
+    test(
+      'convertUploadImagesToWebp は既定で false、JSON 往復でき、欠落・型不正は false になる',
+      () async {
+        const d = GeneralSettings();
+        expect(d.convertUploadImagesToWebp, isFalse);
+
+        final enabled = d.copyWith(convertUploadImagesToWebp: true);
+        expect(enabled.toJson()['convertUploadImagesToWebp'], isTrue);
+        expect(
+          GeneralSettings.fromJson(enabled.toJson()).convertUploadImagesToWebp,
+          isTrue,
+        );
+        expect(
+          GeneralSettings.fromJson(const {'convertUploadImagesToWebp': false})
+              .convertUploadImagesToWebp,
+          isFalse,
+        );
+
+        for (final raw in [
+          '{}',
+          '{"imageAutoLoadMode": "never"}',
+          '{"convertUploadImagesToWebp": "true"}',
+          '{"convertUploadImagesToWebp": 1}',
+          '{"convertUploadImagesToWebp": null}',
+        ]) {
+          SharedPreferences.setMockInitialValues({'general_settings.v1': raw});
+          final c = ProviderContainer();
+          addTearDown(c.dispose);
+          expect(
+            (await c.read(generalSettingsProvider.future))
+                .convertUploadImagesToWebp,
+            isFalse,
+            reason: raw,
+          );
+        }
+
+        SharedPreferences.setMockInitialValues({
+          'general_settings.v1':
+              '{"imageAutoLoadMode": "never", "autoWatchVideoStreams": true}',
+        });
+        final c = ProviderContainer();
+        addTearDown(c.dispose);
+        final loaded = await c.read(generalSettingsProvider.future);
+        expect(loaded.imageAutoLoadMode, ImageAutoLoadMode.never);
+        expect(loaded.autoWatchVideoStreams, isTrue);
+        expect(loaded.autoResizeUploadImages, isTrue);
+        expect(loaded.convertUploadImagesToWebp, isFalse);
+      },
+    );
+
+    test('GeneralSettingsNotifier が convertUploadImagesToWebp を SharedPreferences へ保存・復元する', () async {
+      SharedPreferences.setMockInitialValues({});
+      final c1 = ProviderContainer();
+      addTearDown(c1.dispose);
+      expect(
+        (await c1.read(generalSettingsProvider.future))
+            .convertUploadImagesToWebp,
+        isFalse,
+      );
+
+      await c1
+          .read(generalSettingsProvider.notifier)
+          .change((s) => s.copyWith(convertUploadImagesToWebp: true));
+      expect(
+        c1.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
+        isTrue,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('general_settings.v1'),
+        contains('"convertUploadImagesToWebp":true'),
+      );
+
+      final c2 = ProviderContainer();
+      addTearDown(c2.dispose);
+      expect(
+        (await c2.read(generalSettingsProvider.future))
+            .convertUploadImagesToWebp,
+        isTrue,
+      );
+    });
   });
 }

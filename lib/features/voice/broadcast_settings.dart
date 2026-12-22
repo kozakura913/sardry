@@ -108,6 +108,12 @@ const int kDefaultScreenShareBitrateKbps = 3000;
 /// 画面共有のビットレートの最大値（kbps）。
 const int kMaxScreenShareBitrateKbps = 20000;
 
+/// 画面共有の推奨ビットレートの基準値（1080p / 30fps / H.264 相当、kbps）。
+const int kRecommendedScreenShareBaseBitrateKbps = 5000;
+
+/// 画面共有ビットレートスライダーの刻み幅（kbps）。
+const int kScreenShareBitrateStepKbps = 100;
+
 /// 画面共有のフレームレートを 5 / 30 / 60 fps のいずれかに正規化する。
 ///
 /// 最も近い値へ丸め、距離が同じときは小さい方を選ぶ。
@@ -127,6 +133,45 @@ int clampScreenShareFps(int fps) {
 /// 画面共有のビットレートを許容範囲（500〜20000 kbps）に丸める。
 int clampScreenShareBitrateKbps(int kbps) =>
     kbps.clamp(kMinScreenShareBitrateKbps, kMaxScreenShareBitrateKbps).toInt();
+
+/// 選択中の解像度・フレームレート・コーデックから、
+/// 1080p / 30fps / H.264 で 5000 kbps 相当の画質になる推奨ビットレート（kbps）を返す。
+///
+/// [ScreenShareResolution.source] は設定時点でキャプチャ元の実解像度が不明なため
+/// 1080p 相当として算出する。結果は [kScreenShareBitrateStepKbps] 単位に丸め、
+/// [kMinScreenShareBitrateKbps]〜[kMaxScreenShareBitrateKbps] に収める。
+int recommendedScreenShareBitrateKbps({
+  required ScreenShareResolution resolution,
+  required int fps,
+  required ScreenShareCodec codec,
+}) {
+  final resolutionFactor = switch (resolution) {
+    ScreenShareResolution.p480 => 0.30,
+    ScreenShareResolution.p720 => 0.50,
+    ScreenShareResolution.source || ScreenShareResolution.p1080 => 1.00,
+    ScreenShareResolution.p1440 => 1.60,
+    ScreenShareResolution.p2160 => 2.80,
+  };
+  final fpsFactor = switch (clampScreenShareFps(fps)) {
+    kMinScreenShareFps => 0.40,
+    kDefaultScreenShareFps => 1.00,
+    kMaxScreenShareFps => 1.50,
+    _ => 1.00,
+  };
+  final codecFactor = switch (codec) {
+    ScreenShareCodec.h264 => 1.00,
+    ScreenShareCodec.vp8 => 0.90,
+    ScreenShareCodec.vp9 => 0.70,
+  };
+  final raw =
+      kRecommendedScreenShareBaseBitrateKbps *
+      resolutionFactor *
+      fpsFactor *
+      codecFactor;
+  final stepped =
+      (raw / kScreenShareBitrateStepKbps).round() * kScreenShareBitrateStepKbps;
+  return clampScreenShareBitrateKbps(stepped);
+}
 
 @Freezed(copyWith: false)
 class BroadcastSettings with _$BroadcastSettings {

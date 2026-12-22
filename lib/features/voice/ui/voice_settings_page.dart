@@ -1,7 +1,6 @@
 // 音声設定（入出力デバイス・VAD 入力感度・プッシュトゥトーク・ノイズ抑制・入力ゲイン）。
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,13 +45,29 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
     super.initState();
     _controller = ref.read(voiceControllerProvider);
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_loadDevices());
     _devSub = _controller.audioDevicesChanged.listen(
       (_) => unawaited(_loadDevices()),
     );
+    if (ref.read(voiceSettingsAndroidProvider)) {
+      unawaited(_loadBatteryOptimizations());
+    }
+    unawaited(_startInitialLoad());
+  }
+
+  /// 初回の権限要求・デバイス読み込み・マイクテスト開始を直列化する。
+  ///
+  /// Android は実行時権限ダイアログを同時に 1 つしか表示できないため、
+  /// デバイス列挙（BLUETOOTH_CONNECT）の要求が終わってから
+  /// マイクテスト（RECORD_AUDIO）を開始する。
+  Future<void> _startInitialLoad() async {
+    if (ref.read(voiceSettingsAndroidProvider)) {
+      await ref.read(voiceBluetoothPermissionRequestProvider)();
+      if (!mounted) return;
+    }
+    await _loadDevices();
+    if (!mounted) return;
     // 設定画面を開いている間はマイクのレベルを測る（通話中でなくても使える）。
-    unawaited(_controller.startMicTest());
-    if (Platform.isAndroid) unawaited(_loadBatteryOptimizations());
+    await _controller.startMicTest();
   }
 
   @override
@@ -66,7 +81,8 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // OS の設定画面から戻ったときに除外状態を読み直す。
-    if (state == AppLifecycleState.resumed && Platform.isAndroid) {
+    if (state == AppLifecycleState.resumed &&
+        ref.read(voiceSettingsAndroidProvider)) {
       unawaited(_loadBatteryOptimizations());
     }
   }
@@ -391,7 +407,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
             },
           ),
         ),
-        if (Platform.isAndroid) ...[
+        if (ref.watch(voiceSettingsAndroidProvider)) ...[
           const SizedBox(height: 24),
           Text(
             context.l10n.voiceSettingsBackgroundCallTitle,

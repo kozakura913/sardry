@@ -18,3 +18,90 @@ License: AGPL-3.0-or-later
  .
  On Debian systems, the complete text of the GNU Affero General Public
  License version 3 can be found in /usr/share/common-licenses/AGPL-3.
+
+Files: lib/features/voice/rtc/call_membership.dart
+ lib/features/voice/rtc/call_membership_codec.dart
+ lib/features/voice/rtc/call_membership_json.dart
+ lib/features/voice/rtc/call_membership_models.dart
+ lib/features/voice/rtc/call_membership_parser.dart
+ lib/features/voice/rtc/call_membership_subscriber.dart
+ lib/features/voice/rtc/matrix_rtc_session.dart
+ lib/features/voice/rtc/membership_manager.dart
+ lib/features/voice/rtc/rtc_encryption_manager.dart
+ lib/features/voice/rtc/rtc_key_transport.dart
+ test/voice/call_membership_test.dart
+Copyright: 2015-2026 The Matrix.org Foundation C.I.C.
+ 2025 New Vector Ltd.
+License: AGPL-3.0-or-later and Apache-2.0
+ Portions of these files are derived from matrix-js-sdk
+ (https://github.com/matrix-org/matrix-js-sdk) and are licensed under the
+ Apache License, Version 2.0. See LICENSES/Apache-2.0.txt and NOTICE in
+ the source distribution for details.
+ .
+ On Debian systems, the complete text of the Apache License 2.0 can be
+ found in /usr/share/common-licenses/Apache-2.0 and in Apache-2.0.txt
+ installed alongside this copyright file.
+
+Files: lib/features/voice/rtc/livekit_token.dart
+Copyright: 2025 New Vector Ltd.
+ 2023, 2024 New Vector Ltd.
+ 2026 Element Creations Ltd.
+License: AGPL-3.0-only and Apache-2.0
+ Portions of this file are derived from matrix-js-sdk
+ (https://github.com/matrix-org/matrix-js-sdk), licensed under the
+ Apache License, Version 2.0.
+ .
+ This file also contains portions derived from Element Call
+ (https://github.com/element-hq/element-call)
+ sdk/src/media-backend/livekit/auth/{openID,csApi}.ts,
+ Copyright 2023, 2024 New Vector Ltd. and 2026 Element Creations Ltd.
+ The Element Call code is dual-licensed upstream under AGPL-3.0-only or
+ a commercial license (SPDX-License-Identifier: AGPL-3.0-only OR
+ LicenseRef-Element-Commercial); Sardry distributes it under AGPL-3.0-only.
+ See NOTICE and the Element Call LICENSE-COMMERCIAL for the commercial
+ license option.
+ .
+ On Debian systems, the complete text of the GNU Affero General Public
+ License version 3 can be found in /usr/share/common-licenses/AGPL-3 and in
+ LICENSE in the source distribution. The Apache License 2.0 text can be
+ found in /usr/share/common-licenses/Apache-2.0 and in Apache-2.0.txt
+ installed alongside this copyright file.
+
+Files: lib/features/voice/rtc/transport_discovery.dart
+Copyright: 2015-2023 The Matrix.org Foundation C.I.C.
+ 2026 Element Creations Ltd.
+License: AGPL-3.0-only and Apache-2.0
+ Portions of this file are derived from matrix-js-sdk
+ (https://github.com/matrix-org/matrix-js-sdk) src/client.ts
+ (getRTCTransports), licensed under the Apache License, Version 2.0.
+ .
+ Transport selection is based on Element Call
+ (https://github.com/element-hq/element-call)
+ sdk/src/matrixrtc/TransportAutoDiscovery.ts,
+ Copyright 2026 Element Creations Ltd.
+ The Element Call code is dual-licensed upstream under AGPL-3.0-only or
+ a commercial license (SPDX-License-Identifier: AGPL-3.0-only OR
+ LicenseRef-Element-Commercial); Sardry distributes it under AGPL-3.0-only.
+ See NOTICE and the Element Call LICENSE-COMMERCIAL for the commercial
+ license option.
+ .
+ On Debian systems, the complete text of the GNU Affero General Public
+ License version 3 can be found in /usr/share/common-licenses/AGPL-3 and in
+ LICENSE in the source distribution. The Apache License 2.0 text can be
+ found in /usr/share/common-licenses/Apache-2.0 and in Apache-2.0.txt
+ installed alongside this copyright file.
+
+Files: lib/features/voice/rtc/matrix_key_provider.dart
+Copyright: 2023, 2024 New Vector Ltd.
+License: AGPL-3.0-only
+ Ported from Element Call (sdk/src/media-backend/livekit/MatrixKeyProvider.ts),
+ Copyright 2023, 2024 New Vector Ltd.
+ The Element Call code is dual-licensed upstream under AGPL-3.0-only or
+ a commercial license (SPDX-License-Identifier: AGPL-3.0-only OR
+ LicenseRef-Element-Commercial); Sardry distributes it under AGPL-3.0-only.
+ See NOTICE and the Element Call LICENSE-COMMERCIAL for the commercial
+ license option.
+ .
+ On Debian systems, the complete text of the GNU Affero General Public
+ License version 3 can be found in /usr/share/common-licenses/AGPL-3 and in
+ LICENSE in the source distribution.

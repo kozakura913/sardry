@@ -1,5 +1,12 @@
 // メディア E2EE の鍵の配送（暗号化 to-device）と、鍵のローテーション管理。
 //
+// Portions of this file are derived from matrix-js-sdk
+// (https://github.com/matrix-org/matrix-js-sdk), licensed under the
+// Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt).
+// Copyright 2023-2026 The Matrix.org Foundation C.I.C.
+// Modified for Sardry: ported from TypeScript to Dart and adapted.
+// See NOTICE for full third-party attribution.
+//
 // 移植元（Apache-2.0）:
 // - matrix-js-sdk src/matrixrtc/ToDeviceKeyTransport.ts（送受信・検証）
 // - matrix-js-sdk src/matrixrtc/RTCEncryptionManager.ts（鍵の生成・配布・ローテーション）

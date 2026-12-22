@@ -179,6 +179,69 @@ void main() {
       verifyNever(() => voiceController.join(any()));
     });
 
+    testWidgets('未参加ルームでも配信中・マイクミュート・スピーカーミュートを表示する', (tester) async {
+      const streaming = VoiceParticipant(
+        userId: '@alice:example.org',
+        deviceId: 'DEV1',
+        displayName: 'Alice',
+        isStreaming: true,
+      );
+      const muted = VoiceParticipant(
+        userId: '@bob:example.org',
+        deviceId: 'DEV2',
+        displayName: 'Bob',
+        isMuted: true,
+      );
+      const deafened = VoiceParticipant(
+        userId: '@carol:example.org',
+        deviceId: 'DEV3',
+        displayName: 'Carol',
+        isDeafened: true,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          clientProvider.overrideWithValue(client),
+          voiceControllerProvider.overrideWithValue(voiceController),
+          voiceCallStateProvider.overrideWith(
+            (ref) => Stream.value(const VoiceCallState()),
+          ),
+          roomVoiceParticipantsProvider(roomId).overrideWith(
+            (ref) => Stream.value(const [streaming, muted, deafened]),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      const entry = ChannelEntry(
+        roomId: roomId,
+        name: '雑談ボイス',
+        kind: ChannelKind.voice,
+        joined: true,
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            locale: Locale('ja'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 240,
+                child: VoiceChannelTile(entry: entry, selected: false),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('LIVE'), findsOneWidget);
+      expect(find.byIcon(Icons.mic_off), findsOneWidget);
+      expect(find.byIcon(Icons.headset_off), findsOneWidget);
+    });
+
     testWidgets('未参加の Matrix ルームでもルーム参加のみ行い通話には自動参加しない', (tester) async {
       // join 前に登録する同期購読用（参加後はローカルで参加済みになり待たない）。
       final syncClient = Client('voice-preview-test', database: _FakeDb());
@@ -330,6 +393,37 @@ void main() {
       await tester.tap(joinButton);
       await tester.pump();
       verify(() => voiceController.join(room)).called(1);
+    });
+
+    testWidgets('未参加・参加者あり: LIVE バッジ・ミュートアイコン・ヘッダーの配信件数を表示する', (tester) async {
+      const streaming = VoiceParticipant(
+        userId: '@alice:example.org',
+        deviceId: 'DEV1',
+        displayName: 'Alice',
+        isStreaming: true,
+      );
+      const muted = VoiceParticipant(
+        userId: '@bob:example.org',
+        deviceId: 'DEV2',
+        displayName: 'Bob',
+        isMuted: true,
+      );
+      const deafened = VoiceParticipant(
+        userId: '@carol:example.org',
+        deviceId: 'DEV3',
+        displayName: 'Carol',
+        isDeafened: true,
+      );
+      await pumpVoiceView(
+        tester,
+        callState: const VoiceCallState(),
+        participants: const [streaming, muted, deafened],
+      );
+
+      expect(find.text('LIVE'), findsOneWidget);
+      expect(find.byIcon(Icons.mic_off), findsOneWidget);
+      expect(find.byIcon(Icons.headset_off), findsOneWidget);
+      expect(find.text('3人が参加中 ・ 配信 1件'), findsOneWidget);
     });
 
     testWidgets('未参加・参加者なし: 空状態メッセージを表示し「通話に参加」ボタンは下部に 1 つだけ表示する', (

@@ -1,14 +1,24 @@
 // 参加者ごとの音量（0〜200% ゲイン調整）の単体テストおよびウィジェットテスト。
 
+import 'dart:collection';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
+import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/theme.dart';
+import 'package:sardry/features/voice/audio_settings.dart';
+import 'package:sardry/features/voice/controller/voice_audio_control_controller.dart';
+import 'package:sardry/features/voice/controller/voice_audio_preferences.dart';
+import 'package:sardry/features/voice/controller/voice_mic_meter_controller.dart';
+import 'package:sardry/features/voice/participant_audio_settings.dart';
 import 'package:sardry/features/voice/rtc/call_membership.dart';
 import 'package:sardry/features/voice/rtc/matrix_rtc_session.dart';
+import 'package:sardry/features/voice/stream_audio_settings.dart';
 import 'package:sardry/features/voice/ui/participant_tile.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
@@ -17,6 +27,91 @@ import 'package:sardry/l10n/generated/app_localizations.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _MockVoiceController extends Mock implements VoiceController {}
+
+class _FakeMicMeterController extends Fake implements VoiceMicMeterController {}
+
+class _FakeMediaStreamTrack extends Fake implements rtc.MediaStreamTrack {
+  _FakeMediaStreamTrack(this.id);
+
+  @override
+  final String id;
+
+  @override
+  bool enabled = true;
+}
+
+class _FakeRemoteAudioTrack extends Fake implements lk.RemoteAudioTrack {
+  _FakeRemoteAudioTrack(this._mediaStreamTrack);
+
+  final _FakeMediaStreamTrack _mediaStreamTrack;
+
+  @override
+  rtc.MediaStreamTrack get mediaStreamTrack => _mediaStreamTrack;
+
+  @override
+  Future<void> disable() async {}
+
+  @override
+  Future<void> enable() async {}
+}
+
+class _FakeRemoteAudioPublication extends Fake
+    implements lk.RemoteTrackPublication<lk.RemoteAudioTrack> {
+  _FakeRemoteAudioPublication({required this.source, required this.track});
+
+  @override
+  final lk.TrackSource source;
+
+  @override
+  final lk.RemoteAudioTrack? track;
+}
+
+class _FakeRemoteParticipant extends Fake implements lk.RemoteParticipant {
+  _FakeRemoteParticipant({
+    required this.identity,
+    required this.audioTrackPublications,
+  });
+
+  @override
+  final String identity;
+
+  @override
+  final List<lk.RemoteTrackPublication<lk.RemoteAudioTrack>>
+  audioTrackPublications;
+}
+
+class _FakeRoom extends Fake implements lk.Room {
+  _FakeRoom(Map<String, lk.RemoteParticipant> participants)
+    : remoteParticipants = UnmodifiableMapView(participants);
+
+  @override
+  final UnmodifiableMapView<String, lk.RemoteParticipant> remoteParticipants;
+}
+
+class _InMemoryStreamAudioSettingsStore extends StreamAudioSettingsStore {
+  Map<String, StreamAudioSettings> saved = const {};
+
+  @override
+  Future<Map<String, StreamAudioSettings>> load() async => saved;
+
+  @override
+  Future<void> save(Map<String, StreamAudioSettings> settings) async {
+    saved = Map<String, StreamAudioSettings>.from(settings);
+  }
+}
+
+class _InMemoryParticipantNoiseSuppressionStore
+    extends ParticipantNoiseSuppressionStore {
+  Map<String, bool> saved = const {};
+
+  @override
+  Future<Map<String, bool>> load() async => saved;
+
+  @override
+  Future<void> save(Map<String, bool> overrides) async {
+    saved = Map<String, bool>.from(overrides);
+  }
+}
 
 const _roomId = '!voice:example.org';
 
@@ -83,6 +178,23 @@ void main() {
       expect(clampParticipantVolume(2.0), kMaxParticipantVolume);
       expect(clampParticipantVolume(3.5), kMaxParticipantVolume);
       expect(clampParticipantVolume(double.nan), kDefaultParticipantVolume);
+    });
+  });
+
+  group('participantVolumeToLinearGain', () {
+    test('減衰域は 3 乗カーブ、ブースト域は線形に変換し境界外はクランプする', () {
+      expect(participantVolumeToLinearGain(-0.5), 0.0);
+      expect(participantVolumeToLinearGain(0.0), 0.0);
+      expect(participantVolumeToLinearGain(0.1), closeTo(0.001, 1e-9));
+      expect(participantVolumeToLinearGain(0.25), closeTo(0.015625, 1e-9));
+      expect(participantVolumeToLinearGain(0.5), closeTo(0.125, 1e-9));
+      expect(participantVolumeToLinearGain(1.0), 1.0);
+      expect(participantVolumeToLinearGain(1.5), 1.5);
+      expect(participantVolumeToLinearGain(2.0), 2.0);
+      expect(participantVolumeToLinearGain(3.0), 2.0);
+      expect(participantVolumeToLinearGain(double.infinity), 2.0);
+      expect(participantVolumeToLinearGain(double.negativeInfinity), 0.0);
+      expect(participantVolumeToLinearGain(double.nan), 1.0);
     });
   });
 
@@ -155,6 +267,150 @@ void main() {
 
       await vc.setParticipantVolume('@alice:example.org', 'AAA', -0.2);
       expect(vc.roomParticipants(room).single.volume, 0.0);
+    });
+
+    test('リモート音声適用時に知覚音量をリニアゲインへ変換して渡す', () async {
+      final appliedVolumes = <double>[];
+      final appliedNsVolumes = <({bool enabled, double volume})>[];
+      final vc = VoiceController(
+        client,
+        settings: const AudioSettings(joinMuteMode: VoiceJoinMuteMode.none),
+        applyRemoteVolume: (volume, _) async => appliedVolumes.add(volume),
+        applyRemoteNoiseSuppression: (enabled, _, {double volume = 1.0}) async {
+          appliedNsVolumes.add((enabled: enabled, volume: volume));
+          return enabled;
+        },
+      );
+      addTearDown(vc.dispose);
+
+      // マイク音声（50% = 0.5 → リニア 0.125）、RNNoise OFF。
+      await vc.setParticipantVolume('@bob:example.org', 'BBB', 0.5);
+      final micTrack = _FakeRemoteAudioTrack(_FakeMediaStreamTrack('mic'));
+      await vc.applyRemoteAudioForTest(
+        '@bob:example.org:BBB',
+        micTrack,
+        source: lk.TrackSource.microphone,
+      );
+      expect(appliedNsVolumes, [(enabled: false, volume: 0.125)]);
+      expect(appliedVolumes, [0.125]);
+
+      // マイク音声（150% = 1.5 → リニア 1.5）、RNNoise ON。
+      appliedVolumes.clear();
+      appliedNsVolumes.clear();
+      await vc.setParticipantVolume('@bob:example.org', 'BBB', 1.5);
+      await vc.setParticipantNoiseSuppression('@bob:example.org', 'BBB', true);
+      await vc.applyRemoteAudioForTest(
+        '@bob:example.org:BBB',
+        micTrack,
+        source: lk.TrackSource.microphone,
+      );
+      expect(appliedNsVolumes, [(enabled: true, volume: 1.5)]);
+      expect(appliedVolumes, isEmpty);
+
+      // ルーム内の実トラックに対して setParticipantVolume / setStreamAudioVolume /
+      // setParticipantNoiseSuppression が直接リニアゲインを適用し、
+      // 永続化には知覚音量がそのまま保存されることを検証する。
+      final directVolumes = <({String? trackId, double volume})>[];
+      final directNs = <({String? trackId, bool enabled, double volume})>[];
+      const streamId = '@bob:example.org|BBB|screenShare';
+      final streamStore = _InMemoryStreamAudioSettingsStore();
+      final nsStore = _InMemoryParticipantNoiseSuppressionStore();
+      final roomMicTrack = _FakeRemoteAudioTrack(
+        _FakeMediaStreamTrack('room-mic'),
+      );
+      final roomScreenTrack = _FakeRemoteAudioTrack(
+        _FakeMediaStreamTrack('room-screen'),
+      );
+      final fakeRoom = _FakeRoom({
+        '@bob:example.org:BBB': _FakeRemoteParticipant(
+          identity: '@bob:example.org:BBB',
+          audioTrackPublications: [
+            _FakeRemoteAudioPublication(
+              source: lk.TrackSource.microphone,
+              track: roomMicTrack,
+            ),
+            _FakeRemoteAudioPublication(
+              source: lk.TrackSource.screenShareAudio,
+              track: roomScreenTrack,
+            ),
+          ],
+        ),
+      });
+      final prefs = VoiceAudioPreferences(
+        streamAudioSettingsStore: streamStore,
+        participantNoiseSuppressionStore: nsStore,
+        applyStreamAudioToRooms: (_) async {},
+        syncTrackSubscriptions: () {},
+        rebuildParticipants: () {},
+        isDeafened: () => false,
+        applyNoiseSuppressionToUserRooms: (_) async {},
+      );
+      final audioControl = VoiceAudioControlController(
+        audioPreferences: prefs,
+        micMeter: _FakeMicMeterController(),
+        deafenedAttribute: 'deafened',
+        settings: () =>
+            const AudioSettings(joinMuteMode: VoiceJoinMuteMode.none),
+        state: () => const VoiceCallState(),
+        emit: (_) {},
+        allLkRooms: () => [fakeRoom],
+        lkRoom: () => fakeRoom,
+        micTrack: () => null,
+        keyForIdentity: (id) => id.replaceFirst(':BBB', '|BBB'),
+        watchedStreamIds: () => const {streamId},
+        generation: () => 0,
+        applyOwnKeyIndex: () async {},
+        syncTrackSubscriptions: () {},
+        rebuildParticipants: () {},
+        applyRemoteVolume: (volume, track) async =>
+            directVolumes.add((trackId: track.id, volume: volume)),
+        applyRemoteNoiseSuppression:
+            (enabled, track, {double volume = 1.0}) async {
+              directNs.add((
+                trackId: track.id,
+                enabled: enabled,
+                volume: volume,
+              ));
+              return enabled;
+            },
+      );
+
+      // setParticipantVolume はマイクのみにリニアゲインを適用し、配信音声へは影響しない。
+      await audioControl.setParticipantVolume('@bob:example.org', 'BBB', 0.5);
+      await audioControl.setParticipantVolume('@bob:example.org', 'BBB', 1.5);
+      await audioControl.setParticipantVolume('@bob:example.org', 'BBB', 0.0);
+      expect(directVolumes, [
+        (trackId: 'room-mic', volume: 0.125),
+        (trackId: 'room-mic', volume: 1.5),
+        (trackId: 'room-mic', volume: 0.0),
+      ]);
+
+      // ノイズ除去切替時も変換済みリニアゲインで再適用される。
+      directVolumes.clear();
+      directNs.clear();
+      await audioControl.setParticipantVolume('@bob:example.org', 'BBB', 0.5);
+      directVolumes.clear();
+      await audioControl.setParticipantNoiseSuppression(
+        '@bob:example.org',
+        'BBB',
+        true,
+      );
+      expect(directNs, [(trackId: 'room-mic', enabled: true, volume: 0.125)]);
+      expect(directVolumes, isEmpty);
+
+      // setStreamAudioVolume は配信音声のみにリニアゲインを適用し、知覚音量を永続化する。
+      directVolumes.clear();
+      await audioControl.setStreamAudioVolume(streamId, 0.5);
+      await prefs.flushStreamAudioSave();
+      expect(directVolumes, [(trackId: 'room-screen', volume: 0.125)]);
+      expect(streamStore.saved[streamId]?.volume, 0.5);
+
+      directVolumes.clear();
+      await audioControl.setStreamAudioVolume(streamId, 1.5);
+      await prefs.flushStreamAudioSave();
+      expect(directVolumes, [(trackId: 'room-screen', volume: 1.5)]);
+      expect(streamStore.saved[streamId]?.volume, 1.5);
+      await prefs.flushParticipantNoiseSuppressionSave();
     });
   });
 

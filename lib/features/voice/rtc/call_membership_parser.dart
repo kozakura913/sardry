@@ -1,4 +1,11 @@
 // MatrixRTC のメンバーシップの解析（state event / sticky event）。
+//
+// Portions of this file are derived from matrix-js-sdk
+// (https://github.com/matrix-org/matrix-js-sdk), licensed under the
+// Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt).
+// Copyright 2023-2026 The Matrix.org Foundation C.I.C.
+// Modified for Sardry: ported from TypeScript to Dart and adapted.
+// See NOTICE for full third-party attribution.
 
 import 'call_membership_models.dart';
 
@@ -108,6 +115,8 @@ List<RtcTransport> _parseTransports(
 
 int? _int(Object? v) => v is int ? v : (v is num ? v.toInt() : null);
 
+bool _boolFlag(Map<String, Object?> data, String key) => data[key] == true;
+
 /// membershipData/session.ts の checkSessionsMembershipData。
 RtcCallMembership _parseSession(
   Map<String, Object?> data, {
@@ -165,6 +174,9 @@ RtcCallMembership _parseSession(
     callIntent: data['m.call.intent'] is String
         ? data['m.call.intent'] as String
         : null,
+    isMuted: _boolFlag(data, kSardryMutedField),
+    isDeafened: _boolFlag(data, kSableDeafenedField),
+    isStreaming: _boolFlag(data, kSableScreenSharingField),
   );
 }
 
@@ -223,6 +235,9 @@ List<RtcCallMembership> _parseLegacyArray(
         transports: List.unmodifiable(transports),
         membershipIdField: data['membershipID'] as String?,
         scope: data['scope'] is String ? data['scope'] as String : null,
+        isMuted: _boolFlag(data, kSardryMutedField),
+        isDeafened: _boolFlag(data, kSableDeafenedField),
+        isStreaming: _boolFlag(data, kSableScreenSharingField),
       ),
     );
   }
@@ -325,5 +340,8 @@ RtcCallMembership _parseRtc(
     transports: List.unmodifiable(transports),
     membershipIdField: m['id'] as String?,
     callIntent: intent is String ? intent : null,
+    isMuted: _boolFlag(data, kSardryMutedField),
+    isDeafened: _boolFlag(data, kSableDeafenedField),
+    isStreaming: _boolFlag(data, kSableScreenSharingField),
   );
 }

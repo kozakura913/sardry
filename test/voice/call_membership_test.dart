@@ -4,6 +4,9 @@
 // - spec/unit/matrixrtc/mocks.ts（sessionMembershipTemplate / rtcMembershipTemplate）
 // - spec/unit/matrixrtc/CallMembership.spec.ts（membershipTemplate）
 // - v34.0.0 spec/unit/matrixrtc/CallMembership.spec.ts（CallMembershipDataLegacy）
+//
+// matrix-js-sdk は Apache License 2.0。Copyright 2023-2026 The Matrix.org Foundation C.I.C.
+// ライセンス全文は LICENSES/Apache-2.0.txt、帰属表示は NOTICE を参照。
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sardry/features/voice/rtc/call_membership.dart';
@@ -433,6 +436,136 @@ void main() {
       expect(m.memberId, 'IDIDID');
       expect(m.transport?.type, 'm.livekit');
       expect(m.callIntent, 'm.audio');
+    });
+  });
+
+  group('音声・配信状態フラグ', () {
+    test('RtcVoiceMemberFlags は true のキーだけを出力し、false は省略する', () {
+      expect(const RtcVoiceMemberFlags().toApplicationData(), isEmpty);
+      expect(const RtcVoiceMemberFlags(isMuted: true).toApplicationData(), {
+        kSardryMutedField: true,
+      });
+      expect(const RtcVoiceMemberFlags(isDeafened: true).toApplicationData(), {
+        kSableDeafenedField: true,
+      });
+      expect(const RtcVoiceMemberFlags(isStreaming: true).toApplicationData(), {
+        kSableScreenSharingField: true,
+      });
+      expect(
+        const RtcVoiceMemberFlags(
+          isMuted: true,
+          isDeafened: true,
+          isStreaming: true,
+        ).toApplicationData(),
+        {
+          kSardryMutedField: true,
+          kSableDeafenedField: true,
+          kSableScreenSharingField: true,
+        },
+      );
+      expect(kSableScreenSharingField, 'org.sable.screen_sharing');
+      expect(kSableDeafenedField, 'org.sable.deafened');
+      expect(kSardryMutedField, 'com.tomadoi.app.sardry.muted');
+    });
+
+    test('RtcVoiceMemberFlags の等価性', () {
+      const a = RtcVoiceMemberFlags(isMuted: true);
+      const b = RtcVoiceMemberFlags(isMuted: true);
+      const c = RtcVoiceMemberFlags(isMuted: true, isStreaming: true);
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(a, isNot(c));
+    });
+
+    test('session 形式でフラグを読み書きできる', () {
+      const flags = RtcVoiceMemberFlags(
+        isMuted: true,
+        isDeafened: true,
+        isStreaming: true,
+      );
+      final content = buildSessionMembershipContent(
+        userId: '@alice:example.org',
+        deviceId: 'AAAAAAA',
+        transports: const [],
+        expires: 600000,
+        applicationData: flags.toApplicationData(),
+      );
+      expect(content[kSardryMutedField], isTrue);
+      expect(content[kSableDeafenedField], isTrue);
+      expect(content[kSableScreenSharingField], isTrue);
+      final m = parseSession(content).single;
+      expect(m.isMuted, isTrue);
+      expect(m.isDeafened, isTrue);
+      expect(m.isStreaming, isTrue);
+    });
+
+    test('session 形式でフラグが無ければ false', () {
+      final m = parseSession(sessionMembershipTemplate()).single;
+      expect(m.isMuted, isFalse);
+      expect(m.isDeafened, isFalse);
+      expect(m.isStreaming, isFalse);
+    });
+
+    test('m.rtc.member 形式でフラグを読み書きできる', () {
+      const flags = RtcVoiceMemberFlags(isMuted: true, isStreaming: true);
+      final content = buildRtcMembershipContent(
+        userId: '@mock:user.example',
+        deviceId: 'AAAAAAA',
+        memberId: 'IDIDID',
+        transports: [
+          RtcTransport({
+            'type': 'livekit',
+            'url': 'wss://livekit.something.io',
+          }),
+        ],
+        applicationData: flags.toApplicationData(),
+      );
+      expect(content[kSardryMutedField], isTrue);
+      expect(content.containsKey(kSableDeafenedField), isFalse);
+      expect(content[kSableScreenSharingField], isTrue);
+      final m = parseRtcMembershipsStrict(
+        type: kRtcMemberEventType,
+        content: content,
+        sender: '@mock:user.example',
+        originServerTs: 0,
+      ).single;
+      expect(m.isMuted, isTrue);
+      expect(m.isDeafened, isFalse);
+      expect(m.isStreaming, isTrue);
+    });
+
+    test('旧形式（memberships 配列）でもフラグを読み取れる', () {
+      final entry = legacyArrayEntryTemplate()
+        ..[kSardryMutedField] = true
+        ..[kSableDeafenedField] = true
+        ..[kSableScreenSharingField] = true;
+      final m = parseRtcMemberships(
+        type: kCallMemberEventType,
+        content: {
+          'memberships': [entry],
+        },
+        sender: '@mock:user.example',
+        originServerTs: 1000,
+        stateKey: '@mock:user.example',
+      ).single;
+      expect(m.isMuted, isTrue);
+      expect(m.isDeafened, isTrue);
+      expect(m.isStreaming, isTrue);
+    });
+
+    test('フラグが変わると RtcCallMembership が非等価になり変更検知される', () {
+      final base = {
+        ...sessionMembershipTemplate(),
+        ...const RtcVoiceMemberFlags().toApplicationData(),
+      };
+      final muted = {
+        ...sessionMembershipTemplate(),
+        ...const RtcVoiceMemberFlags(isMuted: true).toApplicationData(),
+      };
+      final a = parseSession(base, ts: 1000).single;
+      final b = parseSession(muted, ts: 1000).single;
+      expect(a, isNot(b));
+      expect(b.isMuted, isTrue);
     });
   });
 

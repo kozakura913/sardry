@@ -2,18 +2,16 @@
 // 右クリック（モバイルは長押し）で参加者ごとの音量調整。
 
 import 'dart:async';
-import 'dart:math' as math;
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/l10n.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets/mv_avatar.dart';
 import '../voice_models.dart';
-import '../voice_providers.dart';
+import 'participant_volume_popover.dart';
 
-class ParticipantTile extends ConsumerWidget {
+class ParticipantTile extends StatelessWidget {
   const ParticipantTile({
     super.key,
     required this.participant,
@@ -25,7 +23,7 @@ class ParticipantTile extends ConsumerWidget {
   final bool enableAudioMenu;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final p = participant;
     final speaking = p.isSpeaking;
     final avatarSize = compact ? 64.0 : 72.0;
@@ -83,6 +81,27 @@ class ParticipantTile extends ConsumerWidget {
             ),
           ),
           Positioned(right: 10, bottom: 10, child: _StatusIcon(p: p)),
+          if (p.isStreaming)
+            Positioned(
+              left: 10,
+              top: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: const BoxDecoration(
+                  color: MvColors.danger,
+                  borderRadius: MvRadius.brPill,
+                ),
+                child: const Text(
+                  'LIVE',
+                  style: TextStyle(
+                    fontSize: 9,
+                    height: 1.1,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
           if (p.quality == VoiceQuality.poor)
             Positioned(
               right: 10,
@@ -115,37 +134,21 @@ class ParticipantTile extends ConsumerWidget {
 
     if (p.isLocal || !enableAudioMenu) return tile;
     return GestureDetector(
-      onSecondaryTapDown: (d) =>
-          unawaited(_showVolume(context, ref, d.globalPosition)),
-      onLongPressStart: (d) =>
-          unawaited(_showVolume(context, ref, d.globalPosition)),
+      onSecondaryTapDown: (d) => unawaited(
+        showParticipantVolumePopover(
+          context,
+          participant: p,
+          position: d.globalPosition,
+        ),
+      ),
+      onLongPressStart: (d) => unawaited(
+        showParticipantVolumePopover(
+          context,
+          participant: p,
+          position: d.globalPosition,
+        ),
+      ),
       child: tile,
-    );
-  }
-
-  Future<void> _showVolume(
-    BuildContext context,
-    WidgetRef ref,
-    Offset position,
-  ) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: Colors.transparent,
-      builder: (context) {
-        final size = MediaQuery.sizeOf(context);
-        return Stack(
-          children: [
-            Positioned(
-              left: position.dx.clamp(8.0, math.max(8.0, size.width - 268)),
-              top: position.dy.clamp(8.0, math.max(8.0, size.height - 230)),
-              child: Material(
-                color: Colors.transparent,
-                child: _VolumePopover(participant: participant),
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 }
@@ -211,161 +214,4 @@ class _StatusBadge extends StatelessWidget {
     decoration: BoxDecoration(color: background, shape: BoxShape.circle),
     child: Icon(icon, size: 14, color: foreground),
   );
-}
-
-class _VolumePopover extends ConsumerStatefulWidget {
-  const _VolumePopover({required this.participant});
-  final VoiceParticipant participant;
-
-  @override
-  ConsumerState<_VolumePopover> createState() => _VolumePopoverState();
-}
-
-class _VolumePopoverState extends ConsumerState<_VolumePopover> {
-  late double _volume = widget.participant.volume == 0
-      ? kDefaultParticipantVolume
-      : clampParticipantVolume(widget.participant.volume);
-  late bool _muted = widget.participant.volume == 0;
-  late bool _noiseSuppression = widget.participant.noiseSuppression;
-
-  Future<void> _apply() => ref
-      .read(voiceControllerProvider)
-      .setParticipantVolume(
-        widget.participant.userId,
-        widget.participant.deviceId,
-        _muted ? 0 : _volume,
-      );
-
-  Future<void> _applyNoiseSuppression(bool enabled) => ref
-      .read(voiceControllerProvider)
-      .setParticipantNoiseSuppression(
-        widget.participant.userId,
-        widget.participant.deviceId,
-        enabled,
-      );
-
-  void _setVolume(double v) {
-    final rounded = clampParticipantVolume((v * 100).round() / 100);
-    setState(() => _volume = rounded);
-    unawaited(_apply());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final boosted = !_muted && _volume > kDefaultParticipantVolume;
-    return Container(
-      width: 260,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-      decoration: BoxDecoration(
-        color: MvColors.cardRaised,
-        borderRadius: MvRadius.brLg,
-        border: Border.all(color: MvColors.accent.withValues(alpha: 0.6)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 18,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.l10n.voiceUserVolume(
-                      widget.participant.displayName,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                    style: MvText.user,
-                  ),
-                ),
-                Text(
-                  '${(_volume * 100).round()}%',
-                  style: boosted
-                      ? MvText.code.copyWith(color: MvColors.warning)
-                      : MvText.code,
-                ),
-              ],
-            ),
-            Slider(
-              min: kMinParticipantVolume,
-              max: kMaxParticipantVolume,
-              value: _volume,
-              activeColor: boosted ? MvColors.warning : null,
-              onChanged: _muted ? null : _setVolume,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('0%', style: MvText.handle),
-                  InkWell(
-                    borderRadius: MvRadius.brSm,
-                    onTap: _muted
-                        ? null
-                        : () => _setVolume(kDefaultParticipantVolume),
-                    child: Tooltip(
-                      message: context.l10n.voiceReset100,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        child: Text(
-                          '100%',
-                          style: _muted
-                              ? MvText.handle
-                              : MvText.handle.copyWith(
-                                  color: MvColors.textMuted,
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Text('200%', style: MvText.handle),
-                ],
-              ),
-            ),
-            CheckboxListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _muted,
-              onChanged: (v) {
-                setState(() => _muted = v ?? false);
-                unawaited(_apply());
-              },
-              title: Text(
-                context.l10n.voiceLocalMute,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            ),
-            CheckboxListTile(
-              key: const Key('participantPopover.noiseSuppression'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _noiseSuppression,
-              onChanged: (v) {
-                final next = v ?? false;
-                setState(() => _noiseSuppression = next);
-                unawaited(_applyNoiseSuppression(next));
-              },
-              title: Text(
-                context.l10n.voiceNoiseRemoval,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

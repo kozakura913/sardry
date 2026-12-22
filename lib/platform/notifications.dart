@@ -9,6 +9,7 @@ import 'dart:ui' show Locale;
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:matrix/matrix.dart';
+import 'package:meta/meta.dart';
 
 import '../core/app_config.dart';
 import '../core/logging.dart';
@@ -30,6 +31,35 @@ bool shouldNotify({
   return true;
 }
 
+/// アプリの起動が通知タップによるものなら、その通知の payload（ルーム ID）を返す。
+String? notificationLaunchRoomId(NotificationAppLaunchDetails? details) {
+  if (details == null || !details.didNotificationLaunchApp) return null;
+  final payload = details.notificationResponse?.payload;
+  if (payload == null || payload.isEmpty) return null;
+  return payload;
+}
+
+/// 通知から開く対象のルームを、起動直後のルーム一覧読み込みを待って解決する。
+///
+/// 未ログイン・ルーム一覧の読み込み失敗・退出済み/招待中/存在しないルームなら null。
+Future<Room?> resolveNotificationRoom(Client client, String roomId) async {
+  if (roomId.isEmpty || !client.isLogged()) return null;
+  final loading = client.roomsLoading;
+  if (loading != null) {
+    try {
+      await loading;
+    } on Object catch (e, s) {
+      _log.warning('通知から開くルーム一覧を読み込めませんでした', e, s);
+      return null;
+    }
+  }
+  final room = client.getRoomById(RoomId(roomId));
+  if (room == null || room.membership != Membership.join || room.isSpace) {
+    return null;
+  }
+  return room;
+}
+
 class NotificationService {
   NotificationService({
     required this.client,
@@ -37,7 +67,17 @@ class NotificationService {
     required this.isRoomVisible,
     required this.onOpenRoom,
     AppLocalizations Function()? l10n,
-  }) : _l10n = l10n ?? (() => lookupAppLocalizations(const Locale('ja')));
+    @visibleForTesting FlutterLocalNotificationsPlugin? plugin,
+    @visibleForTesting bool? supportsLaunchDetails,
+    @visibleForTesting bool? dedupeLaunchResponse,
+    @visibleForTesting Duration? launchEchoTimeout,
+  }) : _l10n = l10n ?? (() => lookupAppLocalizations(const Locale('ja'))),
+       _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+       // Linux 実装は getNotificationAppLaunchDetails が未実装。
+       _supportsLaunchDetails = supportsLaunchDetails ?? !Platform.isLinux,
+       // Windows は起動通知が launch details と応答コールバックの両方に来る。
+       _dedupeLaunchResponse = dedupeLaunchResponse ?? Platform.isWindows,
+       _launchEchoTimeout = launchEchoTimeout ?? const Duration(seconds: 2);
 
   final Client client;
   final NotificationSettings Function() settings;
@@ -46,8 +86,14 @@ class NotificationService {
   final bool Function(String roomId) isRoomVisible;
   final void Function(String roomId) onOpenRoom;
   final AppLocalizations Function() _l10n;
-
-  final _plugin = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _plugin;
+  final bool _supportsLaunchDetails;
+  final bool _dedupeLaunchResponse;
+  final Duration _launchEchoTimeout;
+  final _earlyResponsePayloads = <String>{};
+  bool _checkingLaunchDetails = false;
+  String? _launchPayloadAwaitingEcho;
+  Timer? _launchEchoTimer;
   StreamSubscription<Event>? _sub;
   bool _ready = false;
 
@@ -55,6 +101,9 @@ class NotificationService {
   int _idFor(String roomId) => roomId.hashCode & 0x7fffffff;
 
   Future<void> start() async {
+    _clearLaunchEcho();
+    _earlyResponsePayloads.clear();
+    _checkingLaunchDetails = _supportsLaunchDetails;
     try {
       _ready =
           await _plugin.initialize(
@@ -72,12 +121,13 @@ class NotificationService {
                 guid: AppConfig.windowsNotificationGuid,
               ),
             ),
-            onDidReceiveNotificationResponse: (r) {
-              final roomId = r.payload;
-              if (roomId != null && roomId.isNotEmpty) onOpenRoom(roomId);
-            },
+            onDidReceiveNotificationResponse: _onNotificationResponse,
           ) ??
           false;
+      // Windows は initialize 後でないと getNotificationAppLaunchDetails が使えない。
+      if (_ready && _supportsLaunchDetails) {
+        await _deliverLaunchNotification();
+      }
       if (Platform.isAndroid) {
         await _plugin
             .resolvePlatformSpecificImplementation<
@@ -89,8 +139,56 @@ class NotificationService {
       // 通知デーモンがない環境などでは通知なしで続ける
       _log.warning('通知を初期化できませんでした', e, s);
       _ready = false;
+    } finally {
+      _checkingLaunchDetails = false;
+      _earlyResponsePayloads.clear();
     }
     _sub = client.onNotification.stream.listen((e) => unawaited(_handle(e)));
+  }
+
+  void _onNotificationResponse(NotificationResponse response) {
+    final roomId = response.payload;
+    if (roomId == null || roomId.isEmpty) return;
+    if (_checkingLaunchDetails) _earlyResponsePayloads.add(roomId);
+    if (_dedupeLaunchResponse &&
+        _launchPayloadAwaitingEcho != null &&
+        _launchPayloadAwaitingEcho == roomId) {
+      // Windows の起動通知エコー。起動通知で開いた分なので重複して開かない。
+      _clearLaunchEcho();
+      return;
+    }
+    // 別ルームの応答が先に来ても起動通知のエコー待ちは残す。遅れて届いた
+    // 起動通知のエコーを新しいタップとして起動ルームを開き直さないため。
+    onOpenRoom(roomId);
+  }
+
+  Future<void> _deliverLaunchNotification() async {
+    try {
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      final roomId = notificationLaunchRoomId(details);
+      if (roomId == null) return;
+      // 起動中に応答コールバックで既に処理した通知なら重複して開かない。
+      if (_earlyResponsePayloads.remove(roomId)) return;
+      if (_dedupeLaunchResponse) {
+        _launchPayloadAwaitingEcho = roomId;
+        _launchEchoTimer?.cancel();
+        _launchEchoTimer = Timer(_launchEchoTimeout, () {
+          if (_launchPayloadAwaitingEcho == roomId) {
+            _launchPayloadAwaitingEcho = null;
+          }
+          _launchEchoTimer = null;
+        });
+      }
+      onOpenRoom(roomId);
+    } on Object catch (e, s) {
+      _log.warning('通知からの起動情報を取得できませんでした', e, s);
+    }
+  }
+
+  void _clearLaunchEcho() {
+    _launchEchoTimer?.cancel();
+    _launchEchoTimer = null;
+    _launchPayloadAwaitingEcho = null;
   }
 
   Future<void> _handle(Event event) async {
@@ -161,6 +259,7 @@ class NotificationService {
   }
 
   Future<void> dispose() async {
+    _clearLaunchEcho();
     await _sub?.cancel();
   }
 }

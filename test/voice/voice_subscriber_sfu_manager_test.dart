@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/features/voice/controller/voice_audio_output_controller.dart';
 import 'package:sardry/features/voice/controller/voice_subscriber_sfu_manager.dart';
 import 'package:sardry/features/voice/controller/voice_track_subscriptions.dart';
 import 'package:sardry/features/voice/rtc/call_membership.dart';
@@ -201,7 +202,10 @@ void main() {
       ownDeviceId: () => 'DEV1',
       encryption: () => null,
       outputDeviceId: () => 'out-1',
-      findDevice: (_, {required input}) => outputDeviceCompleter.future,
+      audioOutput: VoiceAudioOutputController(
+        findDevice: (_, {required input}) => outputDeviceCompleter.future,
+        audioOutputs: () async => const [],
+      ),
       applyRemoteAudio: (_, _, {required source}) async {},
       forgetPendingSid: (_) {},
       clearPendingForRoom: (_) {},
@@ -289,7 +293,10 @@ void main() {
       ownDeviceId: () => 'DEV1',
       encryption: () => null,
       outputDeviceId: () => null,
-      findDevice: (_, {required input}) async => null,
+      audioOutput: VoiceAudioOutputController(
+        findDevice: (_, {required input}) async => null,
+        audioOutputs: () async => const [],
+      ),
       applyRemoteAudio: (_, _, {required source}) async {},
       forgetPendingSid: (_) {},
       clearPendingForRoom: (_) {},
@@ -352,7 +359,10 @@ void main() {
         ownDeviceId: () => 'DEV1',
         encryption: () => null,
         outputDeviceId: () => null,
-        findDevice: (_, {required input}) async => null,
+        audioOutput: VoiceAudioOutputController(
+          findDevice: (_, {required input}) async => null,
+          audioOutputs: () async => const [],
+        ),
         applyRemoteAudio: (_, _, {required source}) async {},
         forgetPendingSid: (_) {},
         clearPendingForRoom: (_) {},

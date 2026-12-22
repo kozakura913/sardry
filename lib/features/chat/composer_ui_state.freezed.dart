@@ -51,7 +51,7 @@ abstract mixin class $ComposerUiStateCopyWith<$Res>  {
   factory $ComposerUiStateCopyWith(ComposerUiState value, $Res Function(ComposerUiState) _then) = _$ComposerUiStateCopyWithImpl;
 @useResult
 $Res call({
- List<PendingFile> pending, bool dragging, bool sending, List<User> mentionCandidates, int mentionIndex
+ List<PendingFile> pending, bool dragging, bool sending, List<MentionCandidate> mentionCandidates, int mentionIndex
 });
 
 
@@ -74,7 +74,7 @@ pending: null == pending ? _self.pending : pending // ignore: cast_nullable_to_n
 as List<PendingFile>,dragging: null == dragging ? _self.dragging : dragging // ignore: cast_nullable_to_non_nullable
 as bool,sending: null == sending ? _self.sending : sending // ignore: cast_nullable_to_non_nullable
 as bool,mentionCandidates: null == mentionCandidates ? _self.mentionCandidates : mentionCandidates // ignore: cast_nullable_to_non_nullable
-as List<User>,mentionIndex: null == mentionIndex ? _self.mentionIndex : mentionIndex // ignore: cast_nullable_to_non_nullable
+as List<MentionCandidate>,mentionIndex: null == mentionIndex ? _self.mentionIndex : mentionIndex // ignore: cast_nullable_to_non_nullable
 as int,
   ));
 }

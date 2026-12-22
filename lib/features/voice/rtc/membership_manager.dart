@@ -1,5 +1,12 @@
 // 自分の通話メンバーシップ（state event）の送信・更新・退出。
 //
+// Portions of this file are derived from matrix-js-sdk
+// (https://github.com/matrix-org/matrix-js-sdk), licensed under the
+// Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt).
+// Copyright 2025-2026 The Matrix.org Foundation C.I.C.
+// Modified for Sardry: ported from TypeScript to Dart and adapted.
+// See NOTICE for full third-party attribution.
+//
 // 移植元（Apache-2.0）: matrix-js-sdk src/matrixrtc/MembershipManager.ts
 // js-sdk はアクションスケジューラ（MembershipManagerActionScheduler.ts）で
 // 状態遷移を管理しているが、ここでは同じ遷移を async/await とタイマーで書いている。
@@ -26,6 +33,7 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix_api_lite.dart' show MatrixException;
 
+import '../../../core/logging.dart';
 import 'call_membership.dart';
 
 /// メンバーシップの送信に使う API。本番は matrix_rtc_api.dart の実装を使う。
@@ -72,6 +80,7 @@ class RtcMembershipConfig {
     this.defaultRateLimitRetryMs = 5000,
     this.ownMembershipMissingGraceMs = 10000,
     this.callIntent = 'audio',
+    this.voiceFlagsDebounce = const Duration(milliseconds: 500),
   });
 
   /// `expires` の 1 期間（ミリ秒）。delayed events がない matrix.org では
@@ -97,9 +106,15 @@ class RtcMembershipConfig {
   /// `m.call.intent`。
   final String? callIntent;
 
+  /// 音声・配信状態フラグの変更をまとめて送るまでの待ち時間。
+  final Duration voiceFlagsDebounce;
+
   int get headroomMs => (membershipExpiryMs * (1 - refreshFraction)).round();
 
-  RtcMembershipConfig copyWith({bool? useDelayedEvents}) => RtcMembershipConfig(
+  RtcMembershipConfig copyWith({
+    bool? useDelayedEvents,
+    Duration? voiceFlagsDebounce,
+  }) => RtcMembershipConfig(
     membershipExpiryMs: membershipExpiryMs,
     refreshFraction: refreshFraction,
     useDelayedEvents: useDelayedEvents ?? this.useDelayedEvents,
@@ -111,6 +126,7 @@ class RtcMembershipConfig {
     defaultRateLimitRetryMs: defaultRateLimitRetryMs,
     ownMembershipMissingGraceMs: ownMembershipMissingGraceMs,
     callIntent: callIntent,
+    voiceFlagsDebounce: voiceFlagsDebounce ?? this.voiceFlagsDebounce,
   );
 }
 
@@ -176,8 +192,11 @@ class RtcMembershipManager {
     String? roomVersion,
     this.config = const RtcMembershipConfig(),
     int Function()? nowMs,
+    RtcVoiceMemberFlags initialVoiceFlags = const RtcVoiceMemberFlags(),
   }) : _transports = List.unmodifiable(transports),
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
+       _voiceFlags = initialVoiceFlags,
+       _sentVoiceFlags = initialVoiceFlags,
        stateKey = buildCallMemberStateKey(
          userId: userId,
          deviceId: deviceId,
@@ -231,6 +250,9 @@ class RtcMembershipManager {
   int? _expectedDelayedLeaveTs;
   int? _nextRefreshAt;
   bool _rejoining = false;
+  RtcVoiceMemberFlags _voiceFlags;
+  RtcVoiceMemberFlags _sentVoiceFlags;
+  Timer? _flagsDebounceTimer;
 
   /// 次に `expires` を更新する時刻（テスト・デバッグ用）。
   int? get nextRefreshAtMs => _nextRefreshAt;
@@ -314,6 +336,8 @@ class RtcMembershipManager {
 
   /// js-sdk の sendJoinEvent。
   Future<void> _sendJoinEvent(int gen) async {
+    _flagsDebounceTimer?.cancel();
+    final sentFlags = _voiceFlags;
     final content = _makeContent(config.membershipExpiryMs);
     await _withRetry(gen, 'SendJoinEvent', () async {
       await api.sendStateEvent(roomId, kCallMemberEventType, stateKey, content);
@@ -325,6 +349,7 @@ class RtcMembershipManager {
     _startTime = _nowMs();
     _lastSentTs = _startTime;
     _iterations = 1;
+    _sentVoiceFlags = sentFlags;
     _setStatus(RtcMembershipStatus.connected);
     _scheduleRefresh(gen);
     if (_delayedEventsUsable && _delayId != null) {
@@ -332,17 +357,84 @@ class RtcMembershipManager {
       // （synapse#17810 未適用）もあるので、すぐに再始動して確認する。
       _scheduleRestart(gen, 0);
     }
+    // 参加中に変わったフラグがあれば送り直す。
+    if (_voiceFlags != _sentVoiceFlags) _scheduleVoiceFlagsFlush(gen);
   }
 
-  Map<String, Object?> _makeContent(int expires) =>
-      buildSessionMembershipContent(
-        userId: userId,
-        deviceId: deviceId,
-        transports: _transports,
-        expires: expires,
-        createdTs: _hasMemberEvent ? (_ownCreatedTs ?? _startTime) : null,
-        callIntent: config.callIntent,
-      );
+  /// 音声・配信状態フラグ（ミュート・スピーカーミュート・配信）を更新する。
+  ///
+  /// 連続した切り替えを 500ms にまとめてから state event を送る。
+  void updateVoiceFlags(RtcVoiceMemberFlags next) {
+    if (next == _voiceFlags) return;
+    _voiceFlags = next;
+    if (!_active || !_hasMemberEvent) return;
+    _scheduleVoiceFlagsFlush(_generation);
+  }
+
+  void _scheduleVoiceFlagsFlush(int gen) {
+    _flagsDebounceTimer?.cancel();
+    _flagsDebounceTimer = Timer(
+      config.voiceFlagsDebounce,
+      () => unawaited(_flushVoiceFlags(gen)),
+    );
+  }
+
+  Future<void> _flushVoiceFlags(int gen) async {
+    if (gen != _generation || !_active || !_hasMemberEvent) return;
+    if (_voiceFlags == _sentVoiceFlags) return;
+    final epoch = _joinEpoch;
+    try {
+      await _withRetry(gen, 'UpdateVoiceFlags', () async {
+        if (epoch != _joinEpoch || !_active) throw const _Cancelled();
+        // 送信直前に最新のフラグと expires（更新回数）で content を作る。
+        // リトライ中に別の送信が最新値を送っていたら重複して送らない。
+        final flags = _voiceFlags;
+        if (flags == _sentVoiceFlags) throw const _Cancelled();
+        final content = _makeContent(
+          config.membershipExpiryMs * _iterations,
+          flags: flags,
+        );
+        await api.sendStateEvent(
+          roomId,
+          kCallMemberEventType,
+          stateKey,
+          content,
+        );
+        // 直列化された送信の中で記録し、後続の _refresh が最新状態を見られるようにする。
+        if (epoch == _joinEpoch && gen == _generation && _active) {
+          _sentVoiceFlags = flags;
+          _lastSentTs = _nowMs();
+        }
+      });
+      _checkGen(gen);
+      if (epoch != _joinEpoch || !_active) return;
+      if (_delayedEventsUsable && _delayId != null) {
+        // 状態イベントの送信で delayed leave が取り消されるサーバー
+        // （synapse#17810 未適用）があるので、すぐに再始動して確認する。
+        _scheduleRestart(gen, 0);
+      }
+      // 送信中にフラグが変わっていたら送り直す。
+      if (_voiceFlags != _sentVoiceFlags) _scheduleVoiceFlagsFlush(gen);
+    } on _Cancelled {
+      return;
+    } on Object catch (e) {
+      // フラグ更新の失敗で通話は切らない。次の定期更新か次の操作で再同期する。
+      log('voice').warning('音声・配信フラグの更新に失敗しました: $e');
+    }
+  }
+
+  Map<String, Object?> _makeContent(
+    int expires, {
+    RtcVoiceMemberFlags? flags,
+  }) => buildSessionMembershipContent(
+    userId: userId,
+    deviceId: deviceId,
+    transports: _transports,
+    expires: expires,
+    createdTs: _hasMemberEvent ? (_ownCreatedTs ?? _startTime) : null,
+    callIntent: config.callIntent,
+    applicationData: (flags ?? _voiceFlags).toApplicationData(),
+  );
 
   void _scheduleRefresh(int gen) {
     _refreshTimer?.cancel();
@@ -363,23 +455,32 @@ class RtcMembershipManager {
   Future<void> _refresh(int gen) async {
     if (gen != _generation || !_active) return;
     final epoch = _joinEpoch;
-    final next = _iterations + 1;
-    final content = _makeContent(config.membershipExpiryMs * next);
     try {
-      await _withRetry(gen, 'UpdateExpiry', () {
+      await _withRetry(gen, 'UpdateExpiry', () async {
         // 待っている間に参加し直していたら、古い内容で上書きしない。
-        if (epoch != _joinEpoch) throw const _Cancelled();
-        return api.sendStateEvent(
+        if (epoch != _joinEpoch || !_active) throw const _Cancelled();
+        // 待っている間にフラグが変わっていたら最新の値を載せる。
+        final flags = _voiceFlags;
+        final next = _iterations + 1;
+        final content = _makeContent(
+          config.membershipExpiryMs * next,
+          flags: flags,
+        );
+        await api.sendStateEvent(
           roomId,
           kCallMemberEventType,
           stateKey,
           content,
         );
+        // 直列化された送信の中で記録し、後続のフラグ送信が新しい expires を使えるようにする。
+        if (epoch == _joinEpoch && gen == _generation && _active) {
+          _iterations = next;
+          _lastSentTs = _nowMs();
+          _sentVoiceFlags = flags;
+        }
       });
       _checkGen(gen);
-      if (epoch != _joinEpoch) return;
-      _iterations = next;
-      _lastSentTs = _nowMs();
+      if (epoch != _joinEpoch || !_active) return;
       _scheduleRefresh(gen);
     } on _Cancelled {
       return;
@@ -488,6 +589,7 @@ class RtcMembershipManager {
   ///
   /// [timeout] を過ぎたら false で完了する（送信自体は裏で続く）。
   Future<bool> leave({Duration? timeout}) {
+    _flagsDebounceTimer?.cancel();
     if (!_active && !_hasMemberEvent && _delayId == null) {
       _setStatus(RtcMembershipStatus.disconnected);
       return Future.value(true);
@@ -557,8 +659,14 @@ class RtcMembershipManager {
   void _fail(int gen, Object error) {
     if (gen != _generation) return;
     _active = false;
+    // 進行中のリトライ待機やフラグ送信を無効化する（失敗後に state を送らない）。
+    _generation++;
+    _flagsDebounceTimer?.cancel();
     _refreshTimer?.cancel();
     _restartTimer?.cancel();
+    for (final s in _sleeps.toList()) {
+      s.cancel();
+    }
     _nextRefreshAt = null;
     _setStatus(RtcMembershipStatus.failed);
     if (!_errorController.isClosed) _errorController.add(error);
@@ -631,6 +739,7 @@ class RtcMembershipManager {
   Future<void> dispose() async {
     _generation++;
     _active = false;
+    _flagsDebounceTimer?.cancel();
     _refreshTimer?.cancel();
     _restartTimer?.cancel();
     for (final s in _sleeps.toList()) {

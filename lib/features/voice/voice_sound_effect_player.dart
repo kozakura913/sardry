@@ -5,13 +5,14 @@ import 'dart:async';
 import 'package:flutter_soloud/flutter_soloud.dart';
 
 import '../../core/logging.dart';
+import 'audio_settings.dart';
 import 'voice_sound_effect.dart';
 
 /// 効果音を再生するバックエンド。
 ///
 /// 再生失敗は通話・配信処理を壊さないよう実装側で握りつぶしてログに残す。
 abstract class VoiceSoundEffectPlayer {
-  /// [effect] を [volume]（0.0〜1.0）で再生する。
+  /// [effect] を知覚音量 [volume]（0.0〜1.0）で再生する。
   Future<void> play(VoiceSoundEffect effect, {required double volume});
 
   /// 保持している音源を解放する。
@@ -34,6 +35,8 @@ abstract class VoiceSoundEffectAudioBackend {
   bool get isInitialized;
   Future<void> init();
   Future<Object> loadAsset(String assetPath);
+
+  /// ロード済み音源をリニア振幅倍率 [volume]（変換済み、0.0〜1.0）で再生する。
   void play(Object source, {required double volume});
   Future<void> disposeSource(Object source);
 }
@@ -147,12 +150,14 @@ class SoLoudVoiceSoundEffectPlayer implements VoiceSoundEffectPlayer {
   @override
   Future<void> play(VoiceSoundEffect effect, {required double volume}) async {
     if (_disposed || !volume.isFinite || volume <= 0) return;
+    final gain = soundEffectVolumeToLinearGain(volume);
+    if (gain <= 0) return;
     try {
       await _ensureInitialized();
       if (_disposed) return;
       final source = _sources[effect];
       if (source == null) return;
-      _backend.play(source, volume: volume.clamp(0.0, 1.0).toDouble());
+      _backend.play(source, volume: gain);
     } on Object catch (e, st) {
       log('voice').warning('効果音の再生に失敗しました (${effect.name})', e, st);
     }

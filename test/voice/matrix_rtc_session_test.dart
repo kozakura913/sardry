@@ -182,6 +182,52 @@ void main() {
     await manager.dispose();
   });
 
+  test('未参加ルームの参加者にメンバーシップの音声・配信フラグが反映される', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final manager = MatrixRtcSessionManager(client);
+    final content = buildSessionMembershipContent(
+      userId: '@alice:example.org',
+      deviceId: 'AAA',
+      transports: [
+        RtcTransport.livekit(
+          livekitServiceUrl: 'https://livekit-jwt.call.matrix.org',
+        ),
+      ],
+      expires: 600000,
+      applicationData: const RtcVoiceMemberFlags(
+        isMuted: true,
+        isDeafened: true,
+        isStreaming: true,
+      ).toApplicationData(),
+    );
+    await client.handleSync(
+      sync('1', {
+        roomId: [
+          {
+            'type': 'm.room.create',
+            'state_key': '',
+            'sender': '@alice:example.org',
+            'event_id': r'$create',
+            'origin_server_ts': 1,
+            'content': {'type': kCallRoomType, 'room_version': '10'},
+          },
+          member('@alice:example.org', 'Alice'),
+          callMember('@alice:example.org', 'AAA', content, ts: now),
+        ],
+      }),
+    );
+    manager.start();
+    await pumpEventQueue();
+    final room = client.getRoomById(const RoomId(roomId))!;
+    final vc = VoiceController(client, sessionManager: manager);
+    final p = vc.roomParticipants(room).single;
+    expect(p.isMuted, isTrue);
+    expect(p.isDeafened, isTrue);
+    expect(p.isStreaming, isTrue);
+    await vc.dispose();
+    await manager.dispose();
+  });
+
   test('期限切れのメンバーシップは数えない', () async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final manager = MatrixRtcSessionManager(client);

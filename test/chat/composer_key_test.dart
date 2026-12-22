@@ -39,7 +39,15 @@ void main() {
     when(() => room.canSendDefaultMessages).thenReturn(true);
     when(() => room.encrypted).thenReturn(false);
     when(() => room.getLocalizedDisplayname()).thenReturn('general');
-    when(() => room.getParticipants()).thenReturn([]);
+    when(() => room.getParticipants(any())).thenReturn([]);
+    when(() => room.requestParticipants(any(), any()))
+        .thenAnswer((_) async => []);
+    when(
+      () => room.canSendNotification(
+        any(),
+        notificationType: any(named: 'notificationType'),
+      ),
+    ).thenReturn(false);
     when(() => client.userID).thenReturn(const UserId('@me:example.org'));
     when(() => client.encryptionEnabled).thenReturn(true);
     when(

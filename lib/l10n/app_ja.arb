@@ -70,6 +70,11 @@
   "imageAutoLoadWifiOnlyMobileOnly": "モバイル端末（Android / iOS）でのみ選択できます",
   "imageAutoLoadNeverLabel": "自動で読み込まない",
   "imageAutoLoadNeverDescription": "すべての回線で画像を自動で読み込まず、ボタンから表示します",
+  "settingsGeneralImageUploadTitle": "画像のアップロード",
+  "settingsGeneralAutoResizeUploadImages": "大きい画像を自動でリサイズする",
+  "settingsGeneralAutoResizeUploadImagesSub": "長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします",
+  "settingsGeneralConvertUploadImagesToWebp": "JPEG・PNG を WebP に変換してアップロードする",
+  "settingsGeneralConvertUploadImagesToWebpSub": "送信時に JPEG・PNG の静止画を WebP 形式へ変換してアップロードします（アニメーション画像はそのまま送信します）",
   "settingsGeneralVoiceTitle": "ボイスチャット",
   "settingsGeneralAutoWatchVideoStreams": "映像配信が開始されたら自動で再生する",
   "settingsGeneralAutoWatchVideoStreamsSub": "通話中に他の参加者が画面共有やカメラ配信を開始したときに、手動操作なしで視聴を開始します",
@@ -92,6 +97,32 @@
   "settingsAboutLicense": "ライセンス: AGPL-3.0-or-later",
   "settingsAboutCredits": "matrix Dart SDK（AGPL-3.0）、livekit_client（Apache-2.0）ほかを使用しています。",
   "settingsAboutOpenSourceLicenses": "オープンソースライセンス",
+  "settingsAboutCacheTitle": "キャッシュ",
+  "settingsAboutCacheDescription": "画像などのキャッシュを保存しています。使用量は「使用量を計算」を押したときに計算します。",
+  "settingsAboutCacheUsageUncalculated": "まだ計算していません",
+  "settingsAboutCacheUsageCalculating": "計算中…",
+  "settingsAboutCacheCalculate": "使用量を計算",
+  "settingsAboutCacheClear": "キャッシュをクリア",
+  "settingsAboutCacheClearing": "クリアしています…",
+  "settingsAboutCacheCleared": "キャッシュをクリアしました",
+  "settingsAboutCacheFailed": "キャッシュをクリアできませんでした: {error}",
+  "@settingsAboutCacheFailed": {
+    "description": "設定画面でキャッシュのクリアに失敗したときのスナックバー",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAboutCacheCalculateFailed": "キャッシュの使用量を計算できませんでした: {error}",
+  "@settingsAboutCacheCalculateFailed": {
+    "description": "設定画面でキャッシュ使用量の計算に失敗したときのスナックバー",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "shellWelcomeTitle": "チャンネルを選んでください",
   "shellWelcomeBody": "左のサイドバーからチャンネルまたは DM を開きます",
   "authTagline": "Matrix のチャットと音声通話",
@@ -607,6 +638,78 @@
       }
     }
   },
+  "chatAttachPrepareFailed": "添付ファイルを処理できませんでした: {error}",
+  "@chatAttachPrepareFailed": {
+    "description": "添付ファイルの前処理に失敗したときの通知",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "chatHeicAttachConfirmTitle": "HEIC 画像をそのまま添付しますか？",
+  "chatHeicAttachConfirmMessageSingle": "この端末では「{name}」を JPEG に変換できないため、位置情報（GPS）などの EXIF 情報を削除できません。そのまま添付すると、位置情報などが含まれたまま送信される可能性があります。",
+  "@chatHeicAttachConfirmMessageSingle": {
+    "description": "未変換 HEIC が 1 件のときの添付確認ダイアログ本文",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatHeicAttachConfirmMessageMultiple": "この端末では位置情報（GPS）などの EXIF 情報を削除できない HEIC 画像が {count} 件含まれています（{names}）。そのまま添付すると、位置情報などが含まれたまま送信される可能性があります。",
+  "@chatHeicAttachConfirmMessageMultiple": {
+    "description": "未変換 HEIC が複数件のときの添付確認ダイアログ本文",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "chatHeicAttachExcludeAction": "HEIC を除外",
+  "chatMetadataStripConfirmTitle": "画像をそのまま添付しますか？",
+  "chatMetadataStripConfirmMessageSingle": "「{name}」から位置情報（GPS）などの EXIF 情報を削除できませんでした。そのまま添付すると、位置情報などが含まれたまま送信される可能性があります。",
+  "@chatMetadataStripConfirmMessageSingle": {
+    "description": "メタデータ除去に失敗した画像が 1 件のときの添付確認ダイアログ本文",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMetadataStripConfirmMessageMultiple": "位置情報（GPS）などの EXIF 情報を削除できない画像が {count} 件含まれています（{names}）。そのまま添付すると、位置情報などが含まれたまま送信される可能性があります。",
+  "@chatMetadataStripConfirmMessageMultiple": {
+    "description": "メタデータ除去に失敗した画像が複数件のときの添付確認ダイアログ本文",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "chatMetadataStripExcludeAction": "画像を除外",
+  "chatAttachConfirmNamesOverflow": "{names} ほか {remaining} 件",
+  "@chatAttachConfirmNamesOverflow": {
+    "description": "添付確認ダイアログで表示するファイル名が 3 件を超える場合の省略表示",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "chatAttachConfirmNamesSeparator": "、",
+  "@chatAttachConfirmNamesSeparator": {
+    "description": "添付確認ダイアログでファイル名を区切る文字"
+  },
+  "chatAttachConfirmAction": "そのまま添付",
   "chatSendFailedWithError": "送信できませんでした: {error}",
   "@chatSendFailedWithError": {
     "description": "メッセージ送信の失敗",
@@ -630,6 +733,7 @@
   "chatAttachFile": "ファイルを添付",
   "chatEmoji": "絵文字",
   "chatEmojiNoRecents": "最近使った絵文字はありません",
+  "chatMentionRoomDescription": "ルーム内の全員に通知",
   "chatSend": "送信",
   "chatSendWithShortcut": "送信 ({shortcut})",
   "@chatSendWithShortcut": {
@@ -1057,6 +1161,16 @@
   "voiceScreenShareBitrateValue": "{value} kbps",
   "@voiceScreenShareBitrateValue": {
     "description": "画面共有のビットレートの現在値（ピッカー・設定画面）",
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceScreenShareBitrateAutoAction": "おまかせ",
+  "voiceScreenShareBitrateAutoTooltip": "解像度・フレームレート・コーデックに合わせた推奨値（{value} kbps）に設定します",
+  "@voiceScreenShareBitrateAutoTooltip": {
+    "description": "画面共有のビットレートおまかせボタンのツールチップ",
     "placeholders": {
       "value": {
         "type": "int"

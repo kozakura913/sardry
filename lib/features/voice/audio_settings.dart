@@ -24,6 +24,14 @@ double clampSoundEffectVolume(double volume) => volume.isNaN
     ? kDefaultSoundEffectVolume
     : volume.clamp(kMinSoundEffectVolume, kMaxSoundEffectVolume).toDouble();
 
+/// 効果音の知覚音量（0.0〜1.0）を、SoLoud に渡すリニア振幅倍率（0.0〜1.0）へ変換する。
+///
+/// 参加者・配信音量と同じく、人間の聴覚特性に合わせた 3 乗カーブ（50% ≒ -18 dB）を用いる。
+double soundEffectVolumeToLinearGain(double volume) {
+  final v = clampSoundEffectVolume(volume);
+  return v * v * v;
+}
+
 @Freezed(copyWith: false)
 class AudioSettings with _$AudioSettings {
   const AudioSettings({
