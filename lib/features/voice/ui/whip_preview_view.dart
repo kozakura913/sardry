@@ -131,7 +131,11 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
                 ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover
                 : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
           ),
-          if (!value.renderVideo) _overlay(l10n.voiceWhipPreviewStarting),
+          // ストリームなし (trackId のみ) のアタッチでは srcObject が設定され
+          // ないため、フレームが到着してサイズイベントが出ても renderVideo は
+          // false のまま。報告されたフレームサイズでデコード済みかを判定する。
+          if (value.width <= 0 || value.height <= 0)
+            _overlay(l10n.voiceWhipPreviewStarting),
         ],
       ),
     );
