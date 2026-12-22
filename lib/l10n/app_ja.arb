@@ -1200,6 +1200,18 @@
   },
   "voiceWhipStatCodec": "コーデック",
   "voiceWhipStatAudio": "音声",
+  "voiceWhipStatSendCodec": "配信コーデック",
+  "@voiceWhipStatSendCodec": {
+    "description": "LiveKit への配信で実際に使われているコーデック"
+  },
+  "voiceWhipStatSendEncoder": "配信エンコーダー",
+  "@voiceWhipStatSendEncoder": {
+    "description": "LiveKit 配信側の libwebrtc エンコーダー実装名"
+  },
+  "voiceWhipStatSendFrames": "送信フレーム",
+  "@voiceWhipStatSendFrames": {
+    "description": "LiveKit へ送信済みの映像フレーム数"
+  },
   "voiceWhipAudioYes": "あり",
   "voiceWhipAudioNo": "なし",
   "voiceWhipNoAudioNote": "音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）",

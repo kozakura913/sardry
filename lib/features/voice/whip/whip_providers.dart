@@ -10,8 +10,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
+import 'package:logger/logger.dart' as pkglg;
 import 'package:meta/meta.dart';
 
 import '../../../core/logging.dart';
@@ -420,8 +422,41 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     state = state.copyWith(server: const WhipServerStopped());
   }
 
+  /// libwebrtc ネイティブログの中継をプロセスで 1 回だけ有効にしたか。
+  static bool _nativeLogsEnabled = false;
+
+  /// WHIP 診断のため、libwebrtc のネイティブ警告をアプリログへ流す。
+  ///
+  /// 「Can't encode frame」「dependency descriptor 失敗」など、パススルーの
+  /// 故障原因はネイティブログにしか出ない。debug ビルドの WHIP セッションで
+  /// だけ有効にする (一般共有のノイズを避ける)。
+  /// flutter_webrtc は `package:logger` の Logger を要求するので、受け口は
+  /// そちらの Output にし、実体はアプリ共通ログ (`log('webrtc')`) へ流す。
+  static void _enableNativeLogs() {
+    if (_nativeLogsEnabled) return;
+    // flutter_test は binding を初期化しないテストもあるため、テスト実行時は
+    // 中継しない (EventChannel の購読が zone 例外になる)。
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
+    _nativeLogsEnabled = true;
+    try {
+      rtc.Helper.setLogger(
+        pkglg.Logger(
+          filter: _NativeLogPassFilter(),
+          printer: pkglg.SimplePrinter(colors: false),
+          output: _NativeLogOutput(),
+        ),
+        'warning',
+      );
+    } on Object catch (e) {
+      // テスト環境など、flutter_webrtc のイベントチャネルが使えない場合は
+      // 中継なしで続行する。
+      log('voice').fine('WHIP のネイティブログ中継を有効にできませんでした', e);
+    }
+  }
+
   /// セッションが作られたときの受け口 (`_RuntimeSessionFactory` から呼ぶ)。
   void _adoptSession(WhipObservableSession session) {
+    if (kDebugMode) _enableNativeLogs();
     _session = session;
     // セッションのリレーはプレビュー無効で始まるため、既定の false は
     // 適用済みとして扱い、要求が変わるまでネイティブへ触らない。
@@ -535,3 +570,18 @@ class _WhipShareHandle implements WhipScreenShareSource {
 final whipRuntimeProvider = NotifierProvider<WhipRuntime, WhipRuntimeState>(
   WhipRuntime.new,
 );
+
+/// ネイティブログのフィルタ (深刻度は libwebrtc 側で `warning` 以上に絞済み)。
+class _NativeLogPassFilter extends pkglg.LogFilter {
+  @override
+  bool shouldLog(pkglg.LogEvent event) => true;
+}
+
+/// flutter_webrtc が要求する `package:logger` の受け口。実体はアプリ共通ログ
+/// (`log('webrtc')`) へ流す。
+class _NativeLogOutput extends pkglg.LogOutput {
+  @override
+  void output(pkglg.OutputEvent event) {
+    log('webrtc').warning(event.lines.join('\n'));
+  }
+}

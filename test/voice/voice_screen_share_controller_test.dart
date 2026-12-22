@@ -11,6 +11,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/features/voice/broadcast_settings.dart';
+import 'package:sardry/features/voice/controller/voice_screen_share_controller.dart';
 import 'package:sardry/features/voice/screen_share_options.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_error_format.dart';
@@ -1473,12 +1474,11 @@ void main() {
       expect(vc.state.screenShareEnabled, isTrue);
     });
 
-    test('サーバーが配信コーデックを書き換えていたらエラーで公開を取り消す', () async {
-      final sender = _MockRtpSender();
-      when(() => sender.parameters).thenReturn(
-        rtc.RTCRtpParameters(codecs: [rtc.RTCRTPCodec(name: 'VP8')]),
-      );
-      final video = screenShareVideoTrack(sender: sender);
+    test('サーバーが配信コーデックを書き換えた検査は配信側統計で行う（公開はそのまま始まる）', () async {
+      // flutter_webrtc の sender.parameters はアテにできないため、書き換え
+      // 検査は publish 完了後の配信側統計 (_checkWhipPublish) で行う。
+      // ここでは公開そのものが成功することだけを確認する。
+      final video = screenShareVideoTrack();
       final videoPub = videoPublication('TR_W', track: video);
 
       final vc = createController(tracksFactory: (_) async => [video]);
@@ -1486,50 +1486,12 @@ void main() {
       vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
       stubPublishVideo(videoPub);
 
-      await expectLater(
-        vc.startWhipScreenShare(_FakeWhipSource(codec: WhipVideoCodec.h264)),
-        throwsA(
-          isA<VoiceScreenShareException>().having(
-            (e) => e.code,
-            'code',
-            VoiceScreenShareErrorCode.codecUnsupported,
-          ),
-        ),
+      await vc.startWhipScreenShare(
+        _FakeWhipSource(codec: WhipVideoCodec.h264),
       );
-
-      verify(() => participant.removePublishedTrack('TR_W')).called(1);
-      verify(() => video.dispose()).called(1);
-      expect(vc.state.screenShareEnabled, isFalse);
-      expect(vc.state.screenShareSourceName, isNull);
-    });
-
-    test('AV1 は publish 直後に scalabilityMode を L1T1 へ補正する', () async {
-      final encoding = rtc.RTCRtpEncoding(scalabilityMode: 'L1T3');
-      final sender = _MockRtpSender();
-      when(() => sender.parameters).thenReturn(
-        rtc.RTCRtpParameters(
-          codecs: [rtc.RTCRTPCodec(name: 'AV1')],
-          encodings: [encoding],
-        ),
-      );
-      rtc.RTCRtpParameters? applied;
-      when(() => sender.setParameters(any())).thenAnswer((inv) async {
-        applied = inv.positionalArguments.first as rtc.RTCRtpParameters;
-        return true;
-      });
-      final video = screenShareVideoTrack(sender: sender);
-      final videoPub = videoPublication('TR_W', track: video);
-
-      final vc = createController(tracksFactory: (_) async => [video]);
-      addTearDown(vc.dispose);
-      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
-      stubPublishVideo(videoPub);
-
-      await vc.startWhipScreenShare(_FakeWhipSource(codec: WhipVideoCodec.av1));
 
       expect(vc.state.screenShareEnabled, isTrue);
-      expect(applied, isNotNull);
-      expect(applied!.encodings!.single.scalabilityMode, 'L1T1');
+      expect(vc.whipSendStats, isNull); // 検査完了前は未取得
     });
 
     test('WHIP 共有中は配信設定の即時反映 (applyEncoding) を無視する', () async {
@@ -1587,43 +1549,107 @@ void main() {
     });
   });
 
-  group('whipNegotiatedCodecMismatch', () {
-    test('ネゴシエーション前は検証しない', () {
-      expect(whipNegotiatedCodecMismatch(null, WhipVideoCodec.h264), isNull);
+  group('WHIP 配信側統計の読み取り', () {
+    rtc.StatsReport report(
+      String id,
+      String type,
+      Map<String, Object?> values,
+    ) => rtc.StatsReport(id, type, 0, values);
+
+    test('映像の outbound-rtp が無ければ null', () {
       expect(
-        whipNegotiatedCodecMismatch(
-          rtc.RTCRtpParameters(codecs: const []),
-          WhipVideoCodec.h264,
+        parseWhipSendStats([
+          report('out-audio', 'outbound-rtp', {
+            'kind': 'audio',
+            'framesSent': 9,
+          }),
+        ]),
+        isNull,
+      );
+    });
+
+    test('outbound-rtp と codec-stats からコーデック・実装・フレーム数を求める', () {
+      final stats = parseWhipSendStats([
+        report('codec-1', 'codec', {'mimeType': 'video/AV1'}),
+        report('out-vid', 'outbound-rtp', {
+          'kind': 'video',
+          'codecId': 'codec-1',
+          'encoderImplementation': 'PassthroughAV1',
+          'framesSent': 120,
+          'framesPerSecond': 29.5,
+        }),
+      ]);
+      expect(stats, isNotNull);
+      expect(stats!.codecName, 'av1');
+      expect(stats.encoderImplementation, 'PassthroughAV1');
+      expect(stats.framesSent, 120);
+      expect(stats.framesPerSecond, 29.5);
+    });
+
+    test('mediaType が video の古い形式も映像として扱う', () {
+      final stats = parseWhipSendStats([
+        report('out-vid', 'outbound-rtp', {
+          'mediaType': 'video',
+          'framesSent': 3,
+        }),
+      ]);
+      expect(stats, isNotNull);
+      expect(stats!.codecName, isNull);
+      expect(stats.framesSent, 3);
+    });
+
+    test('whipCodecMismatch: 実際のコーデックが読めなければ検証しない', () {
+      expect(
+        whipCodecMismatch(
+          trackCodec: null,
+          statsCodecName: null,
+          requested: WhipVideoCodec.av1,
+        ),
+        isNull,
+      );
+      expect(
+        whipCodecMismatch(
+          trackCodec: '',
+          statsCodecName: '',
+          requested: WhipVideoCodec.av1,
         ),
         isNull,
       );
     });
 
-    test('要求どおりの場合は null', () {
+    test('whipCodecMismatch: 一致なら null（publication を優先）', () {
       expect(
-        whipNegotiatedCodecMismatch(
-          rtc.RTCRtpParameters(
-            codecs: [
-              rtc.RTCRTPCodec(name: 'H264'),
-              rtc.RTCRTPCodec(name: 'rtx'),
-            ],
-          ),
-          WhipVideoCodec.h264,
+        whipCodecMismatch(
+          trackCodec: 'AV1',
+          statsCodecName: 'vp8',
+          requested: WhipVideoCodec.av1,
+        ),
+        isNull,
+      );
+      expect(
+        whipCodecMismatch(
+          trackCodec: null,
+          statsCodecName: 'h264',
+          requested: WhipVideoCodec.h264,
         ),
         isNull,
       );
     });
 
-    test('書き換えられている場合は実際の候補名を返す', () {
+    test('whipCodecMismatch: 書き換えられていれば実際の値を返す', () {
       expect(
-        whipNegotiatedCodecMismatch(
-          rtc.RTCRtpParameters(
-            codecs: [
-              rtc.RTCRTPCodec(name: 'VP8'),
-              rtc.RTCRTPCodec(name: 'rtx'),
-            ],
-          ),
-          WhipVideoCodec.av1,
+        whipCodecMismatch(
+          trackCodec: 'vp8',
+          statsCodecName: 'av1',
+          requested: WhipVideoCodec.av1,
+        ),
+        'vp8',
+      );
+      expect(
+        whipCodecMismatch(
+          trackCodec: null,
+          statsCodecName: 'vp8',
+          requested: WhipVideoCodec.av1,
         ),
         'vp8',
       );

@@ -3265,6 +3265,24 @@ abstract class AppLocalizations {
   /// **'音声'**
   String get voiceWhipStatAudio;
 
+  /// LiveKit への配信で実際に使われているコーデック
+  ///
+  /// In ja, this message translates to:
+  /// **'配信コーデック'**
+  String get voiceWhipStatSendCodec;
+
+  /// LiveKit 配信側の libwebrtc エンコーダー実装名
+  ///
+  /// In ja, this message translates to:
+  /// **'配信エンコーダー'**
+  String get voiceWhipStatSendEncoder;
+
+  /// LiveKit へ送信済みの映像フレーム数
+  ///
+  /// In ja, this message translates to:
+  /// **'送信フレーム'**
+  String get voiceWhipStatSendFrames;
+
   /// No description provided for @voiceWhipAudioYes.
   ///
   /// In ja, this message translates to:

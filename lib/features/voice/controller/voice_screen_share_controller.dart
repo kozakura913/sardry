@@ -61,60 +61,83 @@ abstract interface class WhipScreenShareSource {
   bool get hasAudio;
 }
 
-/// WHIP パススルー配信で、実際にネゴシエートされたコーデックを求める。
+/// WHIP パススルー配信の、配信側 (LiveKit への送信) で実際に起きていること。
 ///
-/// サーバーが配信コーデックを書き換えた場合（`enabledPublishCodecs` の
-/// フォールバック）、パススルーが黙って壊れるため検知してエラーにする。
-/// ネゴシエーション前などでコーデックが読めない場合は null（検証しない）。
-@visibleForTesting
-String? whipNegotiatedCodecMismatch(
-  rtc.RTCRtpParameters? params,
-  WhipVideoCodec codec,
-) {
-  final codecs = params?.codecs;
-  if (codecs == null || codecs.isEmpty) return null;
-  final names = <String>{};
-  for (final c in codecs) {
-    final name = (c.name ?? '').toLowerCase();
-    // rtx は再送拡張で本体コーデックではない。
-    if (name.isEmpty || name == 'rtx') continue;
-    names.add(name);
+/// 配信コーデックとエンコーダー実装はサーバーが書き換えた結果を、
+/// フレーム数はパススルーが実際に流せているかを表す。
+@immutable
+class WhipSendStats {
+  const WhipSendStats({
+    required this.codecMime,
+    required this.encoderImplementation,
+    required this.framesSent,
+    required this.framesPerSecond,
+  });
+
+  /// outbound-rtp が参照する codec-stats の mimeType（例 `video/AV1`）。
+  final String? codecMime;
+
+  /// libwebrtc が報告するエンコーダー実装（フォークは `PassthroughH264` /
+  /// `PassthroughAV1` を報告する）。
+  final String? encoderImplementation;
+
+  /// 配信側に送信済みの映像フレーム数。
+  final int framesSent;
+
+  /// 直近の送信フレームレート。
+  final double framesPerSecond;
+
+  /// codec-stats の mimeType から短いコーデック名（小文字）を求める。
+  String? get codecName {
+    final mime = codecMime;
+    if (mime == null || mime.isEmpty) return null;
+    return mime.split('/').last.toLowerCase();
   }
-  if (names.isEmpty) return null;
-  if (names.contains(codec.name)) return null;
-  return names.join(', ');
 }
 
-/// AV1 の publish 直後に `scalabilityMode` を L1T1 へ補正する。
+/// 配信側ピア接続の統計から映像 outbound-rtp（送信側）を抜き出す。
 ///
-/// livekit_client は AV1 の画面共有で常に L1T3 を指定するが、パススルー
-/// エンコーダーは L1T1 以外を拒否する。`setParameters` が失敗・拒否された
-/// 場合はログに残すだけ（実機での確認材料）。
+/// flutter_webrtc の `RTCRtpSender.parameters` は addTransceiver 時点の
+/// スナップショットでコーデック一覧が空のまま更新されないため、実際に
+/// ネゴシエートされたコーデックは配信側の統計から読むしかない。
+/// 映像の outbound-rtp が見つからなければ null。
 @visibleForTesting
-Future<void> fixWhipAv1ScalabilityMode(rtc.RTCRtpSender? sender) async {
-  if (sender == null) return;
-  try {
-    final params = sender.parameters;
-    final encodings = params.encodings;
-    if (encodings == null || encodings.isEmpty) return;
-    var changed = false;
-    for (final encoding in encodings) {
-      if (encoding.scalabilityMode != kWhipPassthroughScalabilityMode) {
-        encoding.scalabilityMode = kWhipPassthroughScalabilityMode;
-        changed = true;
-      }
-    }
-    if (!changed) return;
-    final ok = await sender.setParameters(params);
-    if (!ok) {
-      log('voice').warning(
-        'WHIP AV1 の scalabilityMode を '
-        '$kWhipPassthroughScalabilityMode に変更できませんでした',
-      );
-    }
-  } on Object catch (e) {
-    log('voice').warning('WHIP AV1 の scalabilityMode の補正に失敗しました', e);
+WhipSendStats? parseWhipSendStats(List<rtc.StatsReport> reports) {
+  final mimeByCodecId = <String, String>{
+    for (final r in reports)
+      if (r.type == 'codec') r.id: (r.values['mimeType'] as String? ?? ''),
+  };
+  for (final r in reports) {
+    if (r.type != 'outbound-rtp') continue;
+    final v = r.values;
+    if (v['kind'] != 'video' && v['mediaType'] != 'video') continue;
+    final codecId = v['codecId'];
+    return WhipSendStats(
+      codecMime: codecId == null ? null : mimeByCodecId[codecId],
+      encoderImplementation: v['encoderImplementation'] as String?,
+      framesSent: (v['framesSent'] as num?)?.toInt() ?? 0,
+      framesPerSecond: (v['framesPerSecond'] as num?)?.toDouble() ?? 0,
+    );
   }
+  return null;
+}
+
+/// WHIP で要求したコーデックと、配信側で実際に使われているコーデックを比べる。
+///
+/// 実際のコーデックは publication（サーバーが確定させた値）を優先し、
+/// 未取得のときだけ統計の mimeType を使う。どちらも読めない場合は
+/// null（検証しない）。一致時も null、書き換えられていれば実際の値を返す。
+@visibleForTesting
+String? whipCodecMismatch({
+  required String? trackCodec,
+  required String? statsCodecName,
+  required WhipVideoCodec requested,
+}) {
+  final actual = trackCodec?.isNotEmpty == true
+      ? trackCodec!.toLowerCase()
+      : (statsCodecName?.isNotEmpty == true ? statsCodecName! : null);
+  if (actual == null) return null;
+  return actual == requested.name ? null : actual;
 }
 
 /// 既定の画面共有トラック生成。
@@ -398,8 +421,8 @@ class VoiceScreenShareController {
   ///
   /// 映像と音声（`screenShareAudio`）はエンコード済みリレー由来のトラックを
   /// そのままパススルー配信する。開始条件（接続済み・未共有・非処理中）は
-  /// [start] と同じ。配信コーデックがサーバー側で書き換えられた場合は
-  /// [VoiceScreenShareErrorCode.codecUnsupported] を投げる。
+  /// [start] と同じ。配信コーデックがサーバー側で書き換えられていた場合は、
+  /// 開始後の配信側検査で検知して共有を停止する。
   Future<void> startWhip({
     required WhipScreenShareSource source,
     String? sourceName,
@@ -661,41 +684,10 @@ class VoiceScreenShareController {
     // 直前の shouldAbort() で unpublish・破棄してここへ到達しない。ここから先は
     // 共有状態を確定させるだけでよい。
     //
-    // WHIP パススルー: 実際にネゴシエートされたコーデックが要求と一致するかを
-    // 確認し、AV1 なら scalabilityMode を L1T1 へ補正する。サーバーが配信コーデックを
-    // 書き換えていた場合はパススルーが壊れるため、公開を取り消してエラーにする。
-    if (whipCodec != null) {
-      final mismatch = whipNegotiatedCodecMismatch(
-        video.sender?.parameters,
-        whipCodec,
-      );
-      if (mismatch != null) {
-        log('voice').warning(
-          'WHIP の配信コーデックがサーバー側で書き換えられました '
-          '(要求: ${whipCodec.name}, 実際の候補: $mismatch)',
-        );
-        try {
-          await local.removePublishedTrack(publication.sid);
-        } on Object {
-          // 既に外れている。
-        }
-        if (audioPublication != null) {
-          try {
-            await local.removePublishedTrack(audioPublication.sid);
-          } on Object {
-            // 既に外れている。
-          }
-        }
-        await discardTracks();
-        throw VoiceScreenShareException(
-          VoiceScreenShareErrorCode.codecUnsupported,
-          mismatch,
-        );
-      }
-      if (whipCodec == WhipVideoCodec.av1) {
-        await fixWhipAv1ScalabilityMode(video.sender);
-      }
-    }
+    // WHIP パススルー: サーバーが配信コーデックを書き換えると (livekit_client の
+    // `enabledPublishCodecs` フォールバック) パススルーは黙って 0 フレームになる。
+    // 実際に使われたコーデックは publish 完了後も確定待ちなので、少し遅れて
+    // 配信側の統計と publication を検査する。
     _track = video;
     _publication = publication;
     _audioTrack = activeAudioTrack;
@@ -707,10 +699,122 @@ class VoiceScreenShareController {
     // E2EE ルームでは自分の鍵インデックスを画面共有の送信側にも適用する。
     if (_isE2ee()) await _applyOwnKeyIndex();
     _onRebuildParticipants();
+    if (whipCodec != null) _scheduleWhipPublishCheck(gen);
+  }
+
+  // ---------------------------------------------------------------- WHIP 配信側検査
+
+  /// 配信側検査を走らせる間隔（共有開始からの経過時間）。
+  static const List<Duration> _whipCheckDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 6),
+  ];
+
+  Timer? _whipCheckTimer;
+
+  /// 進行済みの検査回数。
+  int _whipCheckRound = 0;
+
+  /// 直近の配信側統計（WHIP 共有中・未取得なら null）。
+  WhipSendStats? _whipSendStats;
+
+  /// 共有中の WHIP 配信の、配信側統計の最新スナップショット。
+  WhipSendStats? get whipSendStats =>
+      _whipCodec == null ? null : _whipSendStats;
+
+  void _cancelWhipPublishCheck() {
+    _whipCheckTimer?.cancel();
+    _whipCheckTimer = null;
+    _whipCheckRound = 0;
+    _whipSendStats = null;
+  }
+
+  /// WHIP 共有開始後の配信側検査を予約する。
+  void _scheduleWhipPublishCheck(int gen) {
+    _cancelWhipPublishCheck();
+    _whipCheckTimer = Timer(_whipCheckDelays.first, () {
+      _whipCheckTimer = null;
+      unawaited(_checkWhipPublish(gen));
+    });
+  }
+
+  /// WHIP 共有の配信側（LiveKit 送信）を検査し、問題があればログへ残す。
+  ///
+  /// サーバーが配信コーデックを書き換えていた場合はパススルーが壊れている
+  /// ので共有を停止する。コーデック一致でもエンコーダーがパススルーでは
+  /// ない・フレームが 1 も送れていない場合は警告だけ出す。
+  Future<void> _checkWhipPublish(int gen) async {
+    if (gen != _generation() || _track == null || _whipCodec == null) return;
+    final round = _whipCheckRound;
+    WhipSendStats? stats;
+    try {
+      // `engine` / `publisher` は LiveKit が internal 指定しているが、配信側の
+      // 統計はここ以外に読めないため意図的に参照する (読み取り専用)。
+      // ignore: invalid_use_of_internal_member
+      final pc = _room()?.engine.publisher?.pc;
+      if (pc != null) {
+        stats = parseWhipSendStats(await pc.getStats());
+      }
+    } on Object catch (e) {
+      log('voice').fine('WHIP の配信側統計の取得に失敗しました', e);
+    }
+    if (gen != _generation() || _track == null || _whipCodec == null) return;
+    _whipCheckRound = round + 1;
+    _whipSendStats = stats;
+    final codec = _whipCodec!;
+    final trackCodec = _publication?.track?.codec;
+    log('voice').info(
+      'WHIP 配信側 (${_whipCheckDelays[round].inSeconds}s): '
+      'codec=${trackCodec ?? stats?.codecName ?? 'unknown'}, '
+      'encoder=${stats?.encoderImplementation ?? 'unknown'}, '
+      'framesSent=${stats?.framesSent ?? -1}, '
+      'fps=${stats?.framesPerSecond ?? -1}',
+    );
+    final mismatch = whipCodecMismatch(
+      trackCodec: trackCodec,
+      statsCodecName: stats?.codecName,
+      requested: codec,
+    );
+    if (mismatch != null) {
+      log('voice').warning(
+        'WHIP の配信コーデックがサーバー側で書き換えられました '
+        '(要求: ${codec.name}, 実際: $mismatch)。'
+        'パススルーは映像を送れないため共有を停止します',
+      );
+      await stop();
+      return;
+    }
+    final encoder = stats?.encoderImplementation;
+    if (encoder != null && !encoder.startsWith('Passthrough')) {
+      log('voice').warning(
+        'WHIP の配信エンコーダーがパススルーではありません '
+        '(encoder: $encoder)',
+      );
+    }
+    // 最終ラウンドで 1 フレームも送れていなければ、エンコーダーが
+    // リレーされたフレームを全て拒否している（コーデック不一致と同様の症状）。
+    if (_whipCheckRound == _whipCheckDelays.length &&
+        stats != null &&
+        stats.framesSent == 0) {
+      log('voice').warning(
+        'WHIP は LiveKit へ映像フレームを 1 も送れていません '
+        '(エンコーダーがフレームを拒否している可能性)',
+      );
+    }
+    if (_whipCheckRound < _whipCheckDelays.length) {
+      _whipCheckTimer = Timer(
+        _whipCheckDelays[_whipCheckRound] - _whipCheckDelays[round],
+        () {
+          _whipCheckTimer = null;
+          unawaited(_checkWhipPublish(gen));
+        },
+      );
+    }
   }
 
   Future<void> _stopScreenShare() async {
     final gen = _generation();
+    _cancelWhipPublishCheck();
     // 先にフィールドを空にし、停止待ちの間に再開始・参照されないようにする。
     final track = _track;
     final audioTrack = _audioTrack;
@@ -917,6 +1021,7 @@ class VoiceScreenShareController {
   ({lk.LocalVideoTrack? video, lk.LocalAudioTrack? audio}) beginTeardown() {
     _stopRequested = true;
     _busy = false;
+    _cancelWhipPublishCheck();
     final video = _track;
     final audio = _audioTrack;
     _track = null;

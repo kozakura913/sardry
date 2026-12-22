@@ -15,7 +15,9 @@ import '../../../app/theme.dart';
 import '../../../app/widgets/mv_card.dart';
 import '../../../core/logging.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../controller/voice_screen_share_controller.dart' show WhipSendStats;
 import '../voice_error_format.dart';
+import '../voice_providers.dart';
 import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
 import 'whip_preview_view.dart';
@@ -35,6 +37,9 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
   /// 直近のリレー統計 (まだ未取得なら null)。
   WhipRelayStats? _stats;
 
+  /// 直近の配信側 (LiveKit 送信) 統計。WHIP 共有を開始するまで null。
+  WhipSendStats? _sendStats;
+
   Timer? _statsTimer;
   bool _statsBusy = false;
 
@@ -53,6 +58,7 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
       _statsTimer?.cancel();
       _statsTimer = null;
       _stats = null;
+      _sendStats = null;
     }
   }
 
@@ -62,7 +68,10 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
     try {
       final stats = await ref.read(whipRuntimeProvider.notifier).currentStats();
       if (!mounted) return;
-      setState(() => _stats = stats);
+      setState(() {
+        _stats = stats;
+        _sendStats = ref.read(voiceControllerProvider).whipSendStats;
+      });
     } on Object catch (e) {
       log('voice').fine('WHIP 統計の取得に失敗しました', e);
     } finally {
@@ -239,6 +248,20 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
               l10n.voiceWhipStatAudio,
               state.hasAudio ? l10n.voiceWhipAudioYes : l10n.voiceWhipAudioNo,
             ),
+            if (_sendStats != null) ...[
+              _statChip(
+                l10n.voiceWhipStatSendCodec,
+                (_sendStats!.codecName ?? '?').toUpperCase(),
+              ),
+              _statChip(
+                l10n.voiceWhipStatSendEncoder,
+                _sendStats!.encoderImplementation ?? '?',
+              ),
+              _statChip(
+                l10n.voiceWhipStatSendFrames,
+                '${_sendStats!.framesSent}',
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 10),

@@ -109,8 +109,7 @@ export 'controller/voice_screen_share_controller.dart'
         DesktopSourcesFetcher,
         PreparedScreenShare,
         WhipScreenShareSource,
-        whipNegotiatedCodecMismatch,
-        fixWhipAv1ScalabilityMode,
+        WhipSendStats,
         isLinuxWaylandSession,
         desktopCaptureSourceTypes;
 
@@ -1373,6 +1372,11 @@ class VoiceController {
     WhipScreenShareSource source, {
     String? sourceName,
   }) => _screenShare.startWhip(source: source, sourceName: sourceName);
+
+  /// 共有中の WHIP 配信の、配信側 (LiveKit 送信) 統計の最新スナップショット。
+  ///
+  /// WHIP 共有中・検査完了前は null。
+  WhipSendStats? get whipSendStats => _screenShare.whipSendStats;
 
   /// 画面共有を停止する。
   ///

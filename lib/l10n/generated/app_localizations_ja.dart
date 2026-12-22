@@ -1783,6 +1783,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceWhipStatAudio => '音声';
 
   @override
+  String get voiceWhipStatSendCodec => '配信コーデック';
+
+  @override
+  String get voiceWhipStatSendEncoder => '配信エンコーダー';
+
+  @override
+  String get voiceWhipStatSendFrames => '送信フレーム';
+
+  @override
   String get voiceWhipAudioYes => 'あり';
 
   @override

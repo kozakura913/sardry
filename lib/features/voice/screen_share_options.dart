@@ -164,8 +164,9 @@ const int kWhipPassthroughMaxFramerate = 240;
 /// WHIP パススルー配信で AV1 に求める scalabilityMode。
 ///
 /// livekit_client は AV1 の画面共有で常に `L1T3` を指定するが、パススルー
-/// エンコーダーは単一の空間・時間レイヤーしか転送できないため `L1T1` 以外を
-/// 拒否する。publish 直後に [fixWhipAv1ScalabilityMode] で補正する。
+/// エンコーダーは単一の空間・時間レイヤーしか転送できない。libwebrtc が
+/// `QueryCodecSupport` のスケーラビリティ情報 (フォークは L1T1 だけを広告)
+/// を見て `L1T3` → `L1T1` へ自動補正するため、アプリ側での補正は不要。
 const String kWhipPassthroughScalabilityMode = 'L1T1';
 
 /// [BroadcastSettings] から画面共有のキャプチャオプションを組み立てる。
