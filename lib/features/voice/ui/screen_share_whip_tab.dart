@@ -18,6 +18,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../voice_error_format.dart';
 import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
+import 'whip_preview_view.dart';
 
 /// 統計の再取得間隔。
 const Duration kWhipStatsInterval = Duration(seconds: 2);
@@ -144,10 +145,25 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
           ),
         ),
         const SizedBox(height: 12),
+        if (session != null) ...[
+          _buildPreviewCard(),
+          const SizedBox(height: 12),
+        ],
         _buildSessionCard(l10n, session),
       ],
     );
   }
+
+  Widget _buildPreviewCard() => const MvCard(
+    key: Key('screenShareWhip.preview'),
+    shadow: false,
+    color: MvColors.cardRaised,
+    padding: EdgeInsets.all(8),
+    child: ClipRRect(
+      borderRadius: MvRadius.brLg,
+      child: AspectRatio(aspectRatio: 16 / 9, child: WhipPreviewView()),
+    ),
+  );
 
   Widget _buildSessionCard(AppLocalizations l10n, WhipState? session) {
     return MvCard(

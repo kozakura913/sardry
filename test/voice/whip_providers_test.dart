@@ -35,15 +35,35 @@ class _FixedWhipConfigNotifier extends WhipConfigNotifier {
   Future<WhipConfig> build() async => config;
 }
 
+/// プレビュー設定の可変値 (shared_preferences を呼ばない)。
+class _MutableWhipPreviewNotifier extends WhipPreviewSettingsNotifier {
+  _MutableWhipPreviewNotifier(this._enabled);
+
+  bool _enabled;
+
+  @override
+  Future<bool> build() async => _enabled;
+
+  @override
+  Future<void> setEnabled(bool enabled) async {
+    _enabled = enabled;
+    state = AsyncData(enabled);
+  }
+}
+
 /// 偽の WHIP セッション。状態の進行と終了を手で駆動する。
 class _FakeSession implements WhipObservableSession {
   final StreamController<WhipState> _states =
       StreamController<WhipState>.broadcast();
+  final StreamController<WhipPreviewSource?> _previewSources =
+      StreamController<WhipPreviewSource?>.broadcast();
   final Completer<void> _done = Completer<void>();
 
   WhipState _state = const WhipStateIdle();
   WhipEndReason? _endReason;
   bool closed = false;
+  bool previewEnabled = false;
+  int previewSetCalls = 0;
 
   @override
   String get answerSdp => 'answer-sdp';
@@ -70,6 +90,23 @@ class _FakeSession implements WhipObservableSession {
   String? relaySourceId = 'whip-relay:fake-1';
 
   @override
+  WhipPreviewSource? previewSource;
+
+  @override
+  Stream<WhipPreviewSource?> get previewSourceChanges => _previewSources.stream;
+
+  @override
+  Future<void> setPreviewEnabled(bool enabled) async {
+    previewSetCalls++;
+    previewEnabled = enabled;
+  }
+
+  void setPreviewSource(WhipPreviewSource? source) {
+    previewSource = source;
+    if (!_previewSources.isClosed) _previewSources.add(source);
+  }
+
+  @override
   Future<WhipRelayStats?> stats() async => const WhipRelayStats(frames: 10);
 
   int keyFrameRequests = 0;
@@ -93,6 +130,7 @@ class _FakeSession implements WhipObservableSession {
   Future<void> close() async {
     closed = true;
     end(WhipEndReason.stopped);
+    if (!_previewSources.isClosed) await _previewSources.close();
   }
 }
 
@@ -145,6 +183,9 @@ void main() {
       overrides: [
         voiceCallStateProvider.overrideWith((ref) => callState.stream),
         whipConfigProvider.overrideWith(() => _FixedWhipConfigNotifier(config)),
+        whipPreviewEnabledProvider.overrideWith(
+          () => _MutableWhipPreviewNotifier(true),
+        ),
         whipSessionFactoryProvider.overrideWithValue(sessionFactory),
         voiceControllerProvider.overrideWithValue(voiceController),
       ],
@@ -152,6 +193,7 @@ void main() {
     addTearDown(container.dispose);
     // 設定を解決してからでないとサーバーが起動できない。
     container.read(whipConfigProvider);
+    container.read(whipPreviewEnabledProvider);
   }
 
   WhipRuntime runtime() => container.read(whipRuntimeProvider.notifier);
@@ -380,6 +422,103 @@ void main() {
         container.read(whipRuntimeProvider).server,
         isA<WhipServerStopped>(),
       );
+    });
+  });
+
+  group('WhipRuntime のプレビュー参照カウント', () {
+    test('プレビューオーナーの参照カウントでデコードを切り替える', () async {
+      await runtime().openTab();
+      await postOffer();
+      final session = sessionFactory.created.single;
+      await pumpEventQueue();
+
+      expect(session.previewSetCalls, 0);
+
+      final owner1 = Object();
+      final owner2 = Object();
+      runtime().acquirePreview(owner1);
+      runtime().acquirePreview(owner1);
+      await pumpEventQueue();
+      expect(session.previewSetCalls, 1);
+      expect(session.previewEnabled, isTrue);
+
+      runtime().acquirePreview(owner2);
+      await pumpEventQueue();
+      expect(session.previewSetCalls, 1);
+
+      runtime().releasePreview(owner1);
+      await pumpEventQueue();
+      expect(session.previewSetCalls, 1);
+      expect(session.previewEnabled, isTrue);
+
+      runtime().releasePreview(owner2);
+      await pumpEventQueue();
+      expect(session.previewSetCalls, 2);
+      expect(session.previewEnabled, isFalse);
+    });
+
+    test('プレビュー設定をオフにするとオーナーが残っていても無効化する', () async {
+      await runtime().openTab();
+      await postOffer();
+      final session = sessionFactory.created.single;
+      final owner = Object();
+      runtime().acquirePreview(owner);
+      await pumpEventQueue();
+      expect(session.previewEnabled, isTrue);
+
+      await container
+          .read(whipPreviewEnabledProvider.notifier)
+          .setEnabled(false);
+      await pumpEventQueue();
+      expect(session.previewSetCalls, 2);
+      expect(session.previewEnabled, isFalse);
+
+      await container
+          .read(whipPreviewEnabledProvider.notifier)
+          .setEnabled(true);
+      await pumpEventQueue();
+      expect(session.previewSetCalls, 3);
+      expect(session.previewEnabled, isTrue);
+    });
+
+    test('セッション adoption 中のオーナーは新しいセッションへ適用する', () async {
+      final owner = Object();
+      runtime().acquirePreview(owner);
+      await runtime().openTab();
+      await postOffer();
+      await pumpEventQueue();
+
+      expect(sessionFactory.created.single.previewSetCalls, 1);
+      expect(sessionFactory.created.single.previewEnabled, isTrue);
+    });
+
+    test('プレビュートラックがランタイム状態へ伝わる', () async {
+      await runtime().openTab();
+      await postOffer();
+      final session = sessionFactory.created.single;
+      session.setPreviewSource(const WhipPreviewSource(trackId: 'track-video'));
+      await pumpEventQueue();
+      expect(
+        container.read(whipRuntimeProvider).previewSource?.trackId,
+        'track-video',
+      );
+
+      session.setPreviewSource(null);
+      await pumpEventQueue();
+      expect(container.read(whipRuntimeProvider).previewSource, isNull);
+    });
+
+    test('共有中はランタイム状態の shareActive が立つ', () async {
+      await runtime().openTab();
+      await postOffer();
+      await runtime().startShare(voiceController);
+      expect(container.read(whipRuntimeProvider).shareActive, isTrue);
+
+      pushCall(call(sharing: true));
+      await settle();
+      pushCall(call(sharing: false));
+      await settle();
+      expect(container.read(whipRuntimeProvider).shareActive, isFalse);
     });
   });
 }

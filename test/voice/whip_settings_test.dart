@@ -46,6 +46,17 @@ void main() {
       expect((await store.load()).port, kMaxWhipPort);
     });
 
+    test('プレビュー設定は既定 ON で、保存すると再現する', () async {
+      final store = const WhipSettingsStore();
+      expect(await store.loadPreviewEnabled(), kDefaultWhipPreviewEnabled);
+
+      expect(await store.savePreviewEnabled(false), isFalse);
+      expect(await store.loadPreviewEnabled(), isFalse);
+
+      expect(await store.savePreviewEnabled(true), isTrue);
+      expect(await store.loadPreviewEnabled(), isTrue);
+    });
+
     test('壊れた JSON は既定値で読み直す', () async {
       SharedPreferences.setMockInitialValues({'voice_whip.v1': 'not json'});
       final config = await const WhipSettingsStore().load();

@@ -188,7 +188,9 @@ class _FakeRelay implements WhipRelayHandle {
   final String sourceId = 'whip-relay:fake';
 
   bool disposed = false;
+  bool previewEnabled = false;
   int keyFrameRequests = 0;
+  int previewSetCalls = 0;
   final StreamController<WhipRelayEvent> _events =
       StreamController<WhipRelayEvent>.broadcast();
 
@@ -208,6 +210,12 @@ class _FakeRelay implements WhipRelayHandle {
     audioPackets: 900,
     audioDropped: 0,
   );
+
+  @override
+  Future<void> setPreviewEnabled(bool enabled) async {
+    previewSetCalls++;
+    previewEnabled = enabled;
+  }
 
   @override
   Future<void> requestKeyFrame() async => keyFrameRequests++;
@@ -702,6 +710,32 @@ void main() {
       ]);
       expect(session.relaySourceId, 'whip-relay:fake');
       expect(session.audioRelayEnabled, isTrue);
+      await session.close();
+    });
+
+    test('映像トラックからプレビュー情報を公開する', () async {
+      final h = _Harness();
+      final session = await h.create(_offerH264AndAv1);
+      expect(session.previewSource, isNull);
+      final previewChanges = <WhipPreviewSource?>[];
+      session.previewSourceChanges.listen(previewChanges.add);
+      await h.deliverTracks();
+      expect(session.previewSource?.trackId, 'track-video');
+      expect(session.previewSource?.stream, isNull);
+      expect(previewChanges, [isA<WhipPreviewSource>()]);
+      await session.close();
+    });
+
+    test('プレビューはリレー作成前の設定を保存し、作成後に適用する', () async {
+      final h = _Harness();
+      final session = await h.create(_offerH264AndAv1);
+      await session.setPreviewEnabled(true);
+      await h.deliverTracks();
+      expect(h.latestRelay.previewSetCalls, 1);
+      expect(h.latestRelay.previewEnabled, isTrue);
+      await session.setPreviewEnabled(false);
+      expect(h.latestRelay.previewSetCalls, 2);
+      expect(h.latestRelay.previewEnabled, isFalse);
       await session.close();
     });
 

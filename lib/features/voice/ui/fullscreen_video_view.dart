@@ -341,7 +341,7 @@ class _FullscreenVideoPageState extends ConsumerState<FullscreenVideoPage> {
     final controller = ref.read(voiceControllerProvider);
     return FullscreenVideoView(
       stream: stream,
-      video: buildLivekitVideo(controller, stream),
+      video: buildStreamVideo(ref, controller, stream),
       hasAudio: stream.hasAudio,
       isAudioMuted: stream.isAudioMuted,
       onToggleAudioMute: () => unawaited(

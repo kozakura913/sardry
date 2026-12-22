@@ -1750,6 +1750,25 @@ class AppLocalizationsJa extends AppLocalizations {
       '配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートとフレームレートは OBS に準拠) / 音声: Opus';
 
   @override
+  String get voiceWhipPreviewTitle => 'OBS 入力のプレビュー';
+
+  @override
+  String get voiceWhipPreviewSub =>
+      'OBS の配信開始待ちと共有中の自分のタイルで受信映像を表示します。表示中はデコードするため CPU を使います';
+
+  @override
+  String get voiceWhipPreviewOff => 'プレビューは設定でオフになっています';
+
+  @override
+  String get voiceWhipPreviewWaiting => 'OBS の配信を待っています';
+
+  @override
+  String get voiceWhipPreviewStarting => '最初のフレームを待機中';
+
+  @override
+  String get voiceWhipPreviewFailed => 'プレビューを開始できませんでした';
+
+  @override
   String get voicePttShortcut => 'PTT ショートカット';
 
   @override

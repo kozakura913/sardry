@@ -3223,6 +3223,42 @@ abstract class AppLocalizations {
   /// **'配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートとフレームレートは OBS に準拠) / 音声: Opus'**
   String get voiceWhipRecommendedBody;
 
+  /// No description provided for @voiceWhipPreviewTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS 入力のプレビュー'**
+  String get voiceWhipPreviewTitle;
+
+  /// No description provided for @voiceWhipPreviewSub.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS の配信開始待ちと共有中の自分のタイルで受信映像を表示します。表示中はデコードするため CPU を使います'**
+  String get voiceWhipPreviewSub;
+
+  /// No description provided for @voiceWhipPreviewOff.
+  ///
+  /// In ja, this message translates to:
+  /// **'プレビューは設定でオフになっています'**
+  String get voiceWhipPreviewOff;
+
+  /// No description provided for @voiceWhipPreviewWaiting.
+  ///
+  /// In ja, this message translates to:
+  /// **'OBS の配信を待っています'**
+  String get voiceWhipPreviewWaiting;
+
+  /// No description provided for @voiceWhipPreviewStarting.
+  ///
+  /// In ja, this message translates to:
+  /// **'最初のフレームを待機中'**
+  String get voiceWhipPreviewStarting;
+
+  /// No description provided for @voiceWhipPreviewFailed.
+  ///
+  /// In ja, this message translates to:
+  /// **'プレビューを開始できませんでした'**
+  String get voiceWhipPreviewFailed;
+
   /// No description provided for @voicePttShortcut.
   ///
   /// In ja, this message translates to:

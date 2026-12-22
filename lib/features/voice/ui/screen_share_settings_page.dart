@@ -180,6 +180,20 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
         const SizedBox(height: 2),
         Text(l10n.voiceWhipSettingsDescription, style: MvText.dim),
         const SizedBox(height: 10),
+        KeyedSubtree(
+          key: const Key('screenShareSettings.whipPreviewToggle'),
+          child: VoiceSettingsToggleCard(
+            title: l10n.voiceWhipPreviewTitle,
+            sub: l10n.voiceWhipPreviewSub,
+            value:
+                ref.watch(whipPreviewEnabledProvider).value ??
+                kDefaultWhipPreviewEnabled,
+            onChanged: (v) => unawaited(
+              ref.read(whipPreviewEnabledProvider.notifier).setEnabled(v),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
         MvCard(
           key: const Key('screenShareSettings.whipSection'),
           shadow: false,

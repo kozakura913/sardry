@@ -294,6 +294,9 @@ abstract interface class WhipRelayHandle {
   /// 統計。
   Future<WhipRelayStats> stats();
 
+  /// レシーバーのデコードによるプレビューを有効/無効にする。
+  Future<void> setPreviewEnabled(bool enabled);
+
   /// 送信側にキーフレームを求める (OBS は PLI を無視するため参考程度)。
   Future<void> requestKeyFrame();
 
@@ -308,6 +311,34 @@ typedef WhipRelayFactory = Future<WhipRelayHandle> Function(
   RTCRtpReceiver video, {
   RTCRtpReceiver? audio,
 });
+
+/// プレビュー描画に使う受信映像トラックの情報。
+///
+/// OBS のオファーは `msid` を省略することがあり、その場合は `onTrack` に
+/// ストリームが付かない。ネイティブの `RTCVideoRenderer` は trackId だけで
+/// トラックを引けるため、[stream] は null のままでも描画できる。
+class WhipPreviewSource {
+  const WhipPreviewSource({required this.trackId, this.stream});
+
+  /// レシーバーが持つリモート映像トラックの ID。
+  final String trackId;
+
+  /// トラックが含まれる MediaStream (OBS が `msid` を送った場合だけ)。
+  final MediaStream? stream;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WhipPreviewSource &&
+      other.trackId == trackId &&
+      identical(other.stream, stream);
+
+  @override
+  int get hashCode => Object.hash(trackId, identityHashCode(stream));
+
+  @override
+  String toString() =>
+      'WhipPreviewSource(track: $trackId, stream: ${stream?.id ?? 'none'})';
+}
 
 /// ランタイム (UI 側) が観察できるセッションの形。
 ///
@@ -332,6 +363,17 @@ abstract interface class WhipObservableSession implements WhipServerSession {
 
   /// リレーのローカルトラック用ソース ID (リレーができるまで null)。
   String? get relaySourceId;
+
+  /// プレビュー描画用の受信映像トラック (トラックが到着するまで null)。
+  WhipPreviewSource? get previewSource;
+
+  /// プレビュー描画用のトラックの変化。セッション破棄時は null を流す。
+  Stream<WhipPreviewSource?> get previewSourceChanges;
+
+  /// プレビュー用のデコードを有効/無効にする。
+  ///
+  /// リレー作成前でも希望値を保存し、リレーができたときに適用する。
+  Future<void> setPreviewEnabled(bool enabled);
 
   /// リレーの統計 (リレーが出来るまで null)。
   Future<WhipRelayStats?> stats();
@@ -399,6 +441,10 @@ class WhipWebRtcRelay implements WhipRelayHandle {
       audioDropped: stats.audioDropped,
     );
   }
+
+  @override
+  Future<void> setPreviewEnabled(bool enabled) =>
+      _relay.setPreviewEnabled(enabled);
 
   @override
   Future<void> requestKeyFrame() => _relay.requestKeyFrame();
@@ -482,12 +528,16 @@ class WhipSession implements WhipObservableSession {
   WhipRelayHandle? _relay;
   RTCRtpReceiver? _videoReceiver;
   RTCRtpReceiver? _audioReceiver;
+  WhipPreviewSource? _previewSource;
+  bool _previewEnabled = false;
   int _width = 0;
   int _height = 0;
   bool _firstKeyFrame = false;
   final List<String> _warnings = <String>[];
   final StreamController<WhipState> _stateController =
       StreamController<WhipState>.broadcast();
+  final StreamController<WhipPreviewSource?> _previewSourceController =
+      StreamController<WhipPreviewSource?>.broadcast();
   final Completer<void> _done = Completer<void>();
   StreamSubscription<WhipConnectionState>? _connectionSubscription;
   StreamSubscription<WhipRelayEvent>? _relaySubscription;
@@ -517,6 +567,13 @@ class WhipSession implements WhipObservableSession {
   /// リレーのローカルトラック用ソース ID (リレーができるまで null)。
   @override
   String? get relaySourceId => _relay?.sourceId;
+
+  @override
+  WhipPreviewSource? get previewSource => _previewSource;
+
+  @override
+  Stream<WhipPreviewSource?> get previewSourceChanges =>
+      _previewSourceController.stream;
 
   @override
   Future<void> get done => _done.future;
@@ -589,6 +646,12 @@ class WhipSession implements WhipObservableSession {
     if (receiver == null) return;
     if (kind == 'video') {
       _videoReceiver = receiver;
+      final trackId = event.track.id;
+      if (trackId != null && !_previewSourceController.isClosed) {
+        final stream = event.streams.isNotEmpty ? event.streams.first : null;
+        _previewSource = WhipPreviewSource(trackId: trackId, stream: stream);
+        _previewSourceController.add(_previewSource);
+      }
       if (!_videoTrackSeen) {
         _videoTrackSeen = true;
         unawaited(_startRelay());
@@ -658,6 +721,15 @@ class WhipSession implements WhipObservableSession {
     }
     _relay = relay;
     _relaySubscription = relay.events.listen(_handleRelayEvent);
+    if (_previewEnabled) {
+      try {
+        await relay.setPreviewEnabled(true);
+      } on Object catch (e) {
+        _previewEnabled = false;
+        _addWarning('プレビューの有効化に失敗しました');
+        log('voice').warning('WHIP プレビューの有効化に失敗しました', e);
+      }
+    }
     log('voice').info(
       'WHIP リレーを開始しました: ${relay.sourceId}'
       '${_audioRelay ? ' (音声付き)' : ''}',
@@ -771,6 +843,10 @@ class WhipSession implements WhipObservableSession {
     _connectionSubscription = null;
     final relay = _relay;
     _relay = null;
+    if (_previewSource != null && !_previewSourceController.isClosed) {
+      _previewSource = null;
+      _previewSourceController.add(null);
+    }
     if (relay != null) {
       try {
         await relay.dispose();
@@ -783,6 +859,27 @@ class WhipSession implements WhipObservableSession {
       await peer.dispose();
     } on Object catch (e) {
       log('voice').fine('WHIP ピア接続の破棄に失敗しました', e);
+    }
+    if (!_previewSourceController.isClosed) {
+      await _previewSourceController.close();
+    }
+  }
+
+  @override
+  Future<void> setPreviewEnabled(bool enabled) async {
+    if (_endedReason != null || _closed) return;
+    final relay = _relay;
+    if (relay == null) {
+      _previewEnabled = enabled;
+      return;
+    }
+    if (_previewEnabled == enabled) return;
+    try {
+      await relay.setPreviewEnabled(enabled);
+      _previewEnabled = enabled;
+    } on Object catch (e) {
+      log('voice').warning('WHIP プレビューの ${enabled ? '有効化' : '無効化'}に失敗しました', e);
+      rethrow;
     }
   }
 

@@ -15,6 +15,9 @@ const int kMinWhipPort = 1024;
 /// WHIP のポートとして許す最大値。
 const int kMaxWhipPort = 65535;
 
+/// OBS 入力のプレビューを有効にするかの既定値。
+const bool kDefaultWhipPreviewEnabled = true;
+
 /// WHIP の設定で保存するポートの範囲を丸める。
 int clampWhipPort(int port) => port.clamp(kMinWhipPort, kMaxWhipPort);
 

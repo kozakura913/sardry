@@ -1,7 +1,8 @@
 // WHIP の設定のモデルと永続化。
 //
-// ポートとベアラートークンを shared_preferences に保存する。機能の有効化は
-// 保存せず、対応環境では常に使えるようにする。
+// ポートとベアラートークンは共有設定として保存する。プレビュー表示の可否は
+// 対応環境そのものではなく CPU 負荷に関する表示設定なので、サーバー設定と
+// 切り分けて別キーに保存する。
 
 import 'dart:convert';
 import 'dart:math' as math;
@@ -18,6 +19,7 @@ class WhipSettingsStore {
   const WhipSettingsStore();
 
   static const _key = 'voice_whip.v1';
+  static const _previewKey = 'voice_whip.preview.v1';
 
   /// 保存された設定を読む。トークンがまだ無い場合は作って保存する。
   Future<WhipConfig> load() async {
@@ -63,6 +65,28 @@ class WhipSettingsStore {
 
   /// ベアラートークンを作り直す (OBS 側でも貼り直しが必要)。
   Future<WhipConfig> regenerateToken() => _saveField(token: newWhipToken());
+
+  /// プレビュー表示の設定を読む。まだ保存されていなければ既定値 (ON) を返す。
+  Future<bool> loadPreviewEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_previewKey) ?? kDefaultWhipPreviewEnabled;
+    } on Object catch (e) {
+      log('voice').warning('保存された WHIP プレビュー設定の読み込みに失敗しました', e);
+      return kDefaultWhipPreviewEnabled;
+    }
+  }
+
+  /// プレビュー表示の設定を保存する。
+  Future<bool> savePreviewEnabled(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_previewKey, enabled);
+    } on Object catch (e) {
+      log('voice').warning('WHIP プレビュー設定の保存に失敗しました', e);
+    }
+    return enabled;
+  }
 
   Future<WhipConfig> _saveField({int? port, String? token}) async {
     final current = await load();

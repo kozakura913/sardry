@@ -62,6 +62,24 @@ final whipConfigProvider =
       WhipConfigNotifier.new,
     );
 
+/// OBS 入力のプレビューを表示するか (設定画面で切り替え、保存する)。
+class WhipPreviewSettingsNotifier extends AsyncNotifier<bool> {
+  final _store = const WhipSettingsStore();
+
+  @override
+  Future<bool> build() => _store.loadPreviewEnabled();
+
+  Future<void> setEnabled(bool enabled) async {
+    final next = await _store.savePreviewEnabled(enabled);
+    state = AsyncData(next);
+  }
+}
+
+final whipPreviewEnabledProvider =
+    AsyncNotifierProvider<WhipPreviewSettingsNotifier, bool>(
+      WhipPreviewSettingsNotifier.new,
+    );
+
 /// セッションの作成口。テストではネイティブ不要の偽物に override する。
 final whipSessionFactoryProvider = Provider<WhipSessionFactory>(
   (_) => WhipSessionFactoryImpl(),
@@ -76,6 +94,8 @@ class WhipRuntimeState {
   const WhipRuntimeState({
     this.server = const WhipServerStopped(),
     this.session,
+    this.previewSource,
+    this.shareActive = false,
     this.endedSeq = 0,
     this.endedReason,
   });
@@ -85,6 +105,12 @@ class WhipRuntimeState {
 
   /// 現在のセッションの状態 (セッションがなければ null)。
   final WhipState? session;
+
+  /// プレビュー描画用の受信トラック (セッション・トラックがなければ null)。
+  final WhipPreviewSource? previewSource;
+
+  /// 「共有を開始」で WHIP 共有が始まっているか。
+  final bool shareActive;
 
   /// 直前に終わったセッションの通し番号 (UI が 1 回だけ通知できるように)。
   final int endedSeq;
@@ -99,11 +125,18 @@ class WhipRuntimeState {
     WhipServerState? server,
     WhipState? session,
     bool clearSession = false,
+    WhipPreviewSource? previewSource,
+    bool clearPreviewSource = false,
+    bool? shareActive,
     int? endedSeq,
     WhipEndReason? endedReason,
   }) => WhipRuntimeState(
     server: server ?? this.server,
     session: clearSession ? null : (session ?? this.session),
+    previewSource: clearPreviewSource
+        ? null
+        : (previewSource ?? this.previewSource),
+    shareActive: shareActive ?? this.shareActive,
     endedSeq: endedSeq ?? this.endedSeq,
     endedReason: endedReason ?? this.endedReason,
   );
@@ -115,6 +148,7 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
   WhipConfig? _serverConfig;
   WhipObservableSession? _session;
   StreamSubscription<WhipState>? _sessionStateSub;
+  StreamSubscription<WhipPreviewSource?>? _previewSourceSub;
 
   /// WHIP タブが開かれているか。
   bool _tabOpen = false;
@@ -134,6 +168,15 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
   /// (そのまま再共有できる)。タブを閉じた直後に共有の停止だけで消えると、
   /// 配信中のピア接続を無駄に破壊することになる。
   bool _shareStarted = false;
+
+  /// プレビュー設定 (保存値)。既定は ON。
+  bool _previewWanted = kDefaultWhipPreviewEnabled;
+
+  /// プレビューを描画中のオーナー (参照カウント)。
+  final Set<Object> _previewOwners = <Object>{};
+
+  /// 現在のセッションへ適用済みのプレビュー状態。
+  bool? _appliedPreview;
 
   int _endedSeq = 0;
 
@@ -157,6 +200,15 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
       }
       if (changed) scheduleMicrotask(_runSync);
     });
+    _previewWanted =
+        ref.read(whipPreviewEnabledProvider).value ??
+        kDefaultWhipPreviewEnabled;
+    ref.listen(whipPreviewEnabledProvider, (prev, next) {
+      final enabled = next.value ?? kDefaultWhipPreviewEnabled;
+      if (_previewWanted == enabled) return;
+      _previewWanted = enabled;
+      _applyPreview();
+    });
     // 設定 (ポート・トークン) の変更は、稼働中のサーバーに即反映する。
     ref.listen(whipConfigProvider, (prev, next) {
       final current = _serverConfig;
@@ -174,6 +226,8 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
       _handoff = false;
       _shareActive = false;
       _shareStarted = false;
+      _previewOwners.clear();
+      _appliedPreview = null;
       // 破棄中なので state の更新と Ref 使用はしない (publish: false)。
       unawaited(_tearDownSession());
       unawaited(_stopServer(publish: false));
@@ -236,6 +290,18 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     }
   }
 
+  /// プレビューを描画中のオーナーを登録する (同じオーナーの重複は数えない)。
+  void acquirePreview(Object owner) {
+    if (_disposed || !_previewOwners.add(owner)) return;
+    _applyPreview();
+  }
+
+  /// プレビューのオーナーを解除する。最後のオーナーが消えたらデコードを止める。
+  void releasePreview(Object owner) {
+    if (!_previewOwners.remove(owner)) return;
+    _applyPreview();
+  }
+
   /// WHIP で画面共有を開始する。
   ///
   /// 開始できないときは何もしない (共有中・セッションなしなど)。失敗時は
@@ -248,22 +314,48 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     if (handle == null || _shareActive) return;
     _handoff = false;
     _shareActive = true;
+    state = state.copyWith(shareActive: true);
     try {
       await controller.startWhipScreenShare(handle, sourceName: sourceName);
       // 共有を一度でも開始したセッションは、共有を止めても残す。
       _shareStarted = true;
     } on Object {
       _shareActive = false;
+      state = state.copyWith(shareActive: false);
       rethrow;
     } finally {
       await _sync();
     }
   }
 
+  bool get _previewRequested =>
+      _previewWanted && _previewOwners.isNotEmpty && _session != null;
+
+  /// 現在のセッションへプレビューの希望状態を反映する。
+  void _applyPreview() {
+    final session = _session;
+    if (session == null) {
+      _appliedPreview = null;
+      return;
+    }
+    final desired = _previewRequested;
+    if (_appliedPreview == desired) return;
+    _appliedPreview = desired;
+    unawaited(
+      session.setPreviewEnabled(desired).catchError((Object e) {
+        // セッションが直前に終わっていた場合は無視する。
+        log('voice').fine('WHIP プレビューの設定を適用できませんでした', e);
+      }),
+    );
+  }
+
   // ---------------------------------------------------------------- 内部制御
 
   /// 状態規則に従い、サーバーとセッションの起動・停止をまとめて反映する。
   Future<void> _sync() async {
+    if (state.shareActive != _shareActive) {
+      state = state.copyWith(shareActive: _shareActive);
+    }
     final inCall = _inCall();
     // タブも開いておらず共有もしていないのに OBS だけ繋がっている状態は
     // 残さない (設定画面だけを開いているときなど)。一度共有を開始した
@@ -331,6 +423,9 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
   /// セッションが作られたときの受け口 (`_RuntimeSessionFactory` から呼ぶ)。
   void _adoptSession(WhipObservableSession session) {
     _session = session;
+    // セッションのリレーはプレビュー無効で始まるため、既定の false は
+    // 適用済みとして扱い、要求が変わるまでネイティブへ触らない。
+    _appliedPreview = false;
     _sessionStateSub = session.states.listen(
       (s) {
         if (!identical(_session, session)) return;
@@ -340,8 +435,25 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
         log('voice').fine('WHIP セッション状態の受信でエラー', e);
       },
     );
+    _previewSourceSub = session.previewSourceChanges.listen(
+      (source) {
+        if (!identical(_session, session)) return;
+        state = state.copyWith(
+          previewSource: source,
+          clearPreviewSource: source == null,
+        );
+      },
+      onError: (Object e) {
+        log('voice').fine('WHIP プレビュートラックの変化の受信でエラー', e);
+      },
+    );
     unawaited(session.done.then((_) => _handleSessionDone(session)));
-    state = state.copyWith(session: session.currentState);
+    state = state.copyWith(
+      session: session.currentState,
+      previewSource: session.previewSource,
+      clearPreviewSource: session.previewSource == null,
+    );
+    _applyPreview();
     unawaited(_sync());
   }
 
@@ -352,6 +464,7 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     _endedSeq++;
     state = state.copyWith(
       clearSession: true,
+      clearPreviewSource: true,
       endedSeq: _endedSeq,
       endedReason: reason,
     );
@@ -371,8 +484,11 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     final session = _session;
     _session = null;
     _shareStarted = false;
+    _appliedPreview = null;
     await _sessionStateSub?.cancel();
     _sessionStateSub = null;
+    await _previewSourceSub?.cancel();
+    _previewSourceSub = null;
     if (session != null) {
       try {
         await session.close();
