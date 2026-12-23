@@ -1792,6 +1792,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceWhipStatSendFrames => '送信フレーム';
 
   @override
+  String get voiceWhipStatSendFps => '配信 FPS';
+
+  @override
   String get voiceWhipAudioYes => 'あり';
 
   @override
@@ -1888,6 +1891,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceWhipPreviewFailed => 'プレビューを開始できませんでした';
+
+  @override
+  String get voiceWhipStatsTitle => '統計';
+
+  @override
+  String get voiceWhipStatsDescription => 'WHIP セッション中は受信と配信のカウンタを定期的に読み直します';
+
+  @override
+  String get voiceWhipNoStats => '統計はまだありません';
 
   @override
   String get voicePttShortcut => 'PTT ショートカット';

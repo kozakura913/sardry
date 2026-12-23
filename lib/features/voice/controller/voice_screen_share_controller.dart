@@ -770,6 +770,29 @@ class VoiceScreenShareController {
   WhipSendStats? get whipSendStats =>
       _whipCodec == null ? null : _whipSendStats;
 
+  /// 共有中の WHIP 配信の統計を現在値へ更新する。
+  ///
+  /// 設定画面の統計カードが定期的に呼ぶ。統計が取れないときは直近の
+  /// スナップショットを返して、共有の制御やログには影響させない。
+  Future<WhipSendStats?> refreshSendStats() async {
+    if (_whipCodec == null || _track == null) return null;
+    try {
+      // `engine` / `publisher` は LiveKit が internal 指定しているが、配信側の
+      // 統計はここ以外に読めないため意図的に参照する (読み取り専用)。
+      // ignore: invalid_use_of_internal_member
+      final engine = _room()?.engine;
+      if (engine == null) return _whipSendStats;
+      // ignore: invalid_use_of_internal_member
+      final pc = engine.publisher?.pc;
+      if (pc == null) return _whipSendStats;
+      final stats = parseWhipSendStats(await pc.getStats());
+      if (stats != null) _whipSendStats = stats;
+    } on Object catch (e) {
+      log('voice').fine('WHIP の配信側統計の更新に失敗しました', e);
+    }
+    return _whipSendStats;
+  }
+
   void _cancelWhipPublishCheck() {
     _whipCheckTimer?.cancel();
     _whipCheckTimer = null;

@@ -1,11 +1,7 @@
 // 画面共有ピッカーの「OBS (WHIP)」タブ。
 //
-// フレームがネイティブなためローカルプレビューは出さず、状態カード
-// (待機中 / 接続済み / 配信中 / エラー) と統計 (解像度、受信フレーム、
-// キーフレーム、コーデック、音声の有無、破棄フレーム) を表示する。
-// 配信中はキーフレーム要求ボタンも出す。
-
-import 'dart:async';
+// 受信・配信のカウンタは設定画面の統計カテゴリへ移動した。ここには
+// サーバー状態、プレビュー、セッション状態だけを表示する。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,80 +9,22 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/l10n.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets/mv_card.dart';
-import '../../../core/logging.dart';
 import '../../../l10n/generated/app_localizations.dart';
-import '../controller/voice_screen_share_controller.dart' show WhipSendStats;
 import '../voice_error_format.dart';
-import '../voice_providers.dart';
 import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
 import 'whip_preview_view.dart';
 
-/// 統計の再取得間隔。
-const Duration kWhipStatsInterval = Duration(seconds: 2);
-
 /// WHIP タブ本文。ピッカーから呼ばれる。
-class ScreenShareWhipTab extends ConsumerStatefulWidget {
+class ScreenShareWhipTab extends ConsumerWidget {
   const ScreenShareWhipTab({super.key});
 
   @override
-  ConsumerState<ScreenShareWhipTab> createState() => _ScreenShareWhipTabState();
-}
-
-class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
-  /// 直近のリレー統計 (まだ未取得なら null)。
-  WhipRelayStats? _stats;
-
-  /// 直近の配信側 (LiveKit 送信) 統計。WHIP 共有を開始するまで null。
-  WhipSendStats? _sendStats;
-
-  Timer? _statsTimer;
-  bool _statsBusy = false;
-
-  @override
-  void dispose() {
-    _statsTimer?.cancel();
-    super.dispose();
-  }
-
-  void _syncStatsTimer(bool streaming) {
-    if (streaming) {
-      if (_statsTimer != null) return;
-      _statsTimer = Timer.periodic(kWhipStatsInterval, (_) => _refreshStats());
-      _refreshStats();
-    } else {
-      _statsTimer?.cancel();
-      _statsTimer = null;
-      _stats = null;
-      _sendStats = null;
-    }
-  }
-
-  Future<void> _refreshStats() async {
-    if (_statsBusy || !mounted) return;
-    _statsBusy = true;
-    try {
-      final stats = await ref.read(whipRuntimeProvider.notifier).currentStats();
-      if (!mounted) return;
-      setState(() {
-        _stats = stats;
-        _sendStats = ref.read(voiceControllerProvider).whipSendStats;
-      });
-    } on Object catch (e) {
-      log('voice').fine('WHIP 統計の取得に失敗しました', e);
-    } finally {
-      _statsBusy = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final runtime = ref.watch(whipRuntimeProvider);
     final server = runtime.server;
     final session = runtime.session;
-
-    _syncStatsTimer(session is WhipStateStreaming);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,7 +159,6 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
   );
 
   Widget _streamingBody(AppLocalizations l10n, WhipStateStreaming state) {
-    final stats = _stats;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -239,51 +176,13 @@ class _ScreenShareWhipTabState extends ConsumerState<ScreenShareWhipTab> {
                 l10n.voiceWhipStatResolution,
                 '${state.width}x${state.height}',
               ),
-            if (stats != null) ...[
-              _statChip(l10n.voiceWhipStatFrames, '${stats.frames}'),
-              _statChip(l10n.voiceWhipStatKeyFrames, '${stats.keyFrames}'),
-            ],
             _statChip(l10n.voiceWhipStatCodec, state.codec.name.toUpperCase()),
             _statChip(
               l10n.voiceWhipStatAudio,
               state.hasAudio ? l10n.voiceWhipAudioYes : l10n.voiceWhipAudioNo,
             ),
-            if (_sendStats != null) ...[
-              _statChip(
-                l10n.voiceWhipStatSendCodec,
-                (_sendStats!.codecName ?? '?').toUpperCase(),
-              ),
-              _statChip(
-                l10n.voiceWhipStatSendEncoder,
-                _sendStats!.encoderImplementation ?? '?',
-              ),
-              _statChip(
-                l10n.voiceWhipStatSendFrames,
-                '${_sendStats!.framesSent}',
-              ),
-            ],
           ],
         ),
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            key: const Key('screenShareWhip.requestKeyFrameButton'),
-            onPressed: () => unawaited(
-              ref.read(whipRuntimeProvider.notifier).requestKeyFrame(),
-            ),
-            icon: const Icon(Icons.refresh, size: 16),
-            label: Text(l10n.voiceWhipRequestKeyFrame),
-          ),
-        ),
-        if (stats != null && stats.dropped > 0) ...[
-          const SizedBox(height: 8),
-          Text(
-            l10n.voiceWhipDroppedWarning(stats.dropped),
-            key: const Key('screenShareWhip.droppedWarning'),
-            style: const TextStyle(fontSize: 11.5, color: MvColors.warning),
-          ),
-        ],
         if (!state.hasAudio) ...[
           const SizedBox(height: 8),
           Text(

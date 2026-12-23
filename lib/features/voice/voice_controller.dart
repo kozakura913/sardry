@@ -1378,6 +1378,10 @@ class VoiceController {
   /// WHIP 共有中・検査完了前は null。
   WhipSendStats? get whipSendStats => _screenShare.whipSendStats;
 
+  /// 共有中の WHIP 配信の統計を現在値へ更新し、その結果を返す。
+  Future<WhipSendStats?> refreshWhipSendStats() =>
+      _screenShare.refreshSendStats();
+
   /// 画面共有を停止する。
   ///
   /// 共有中でも開始処理中でもないときは何もしない。停止は再接続中でも実行し、

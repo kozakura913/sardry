@@ -1212,6 +1212,10 @@
   "@voiceWhipStatSendFrames": {
     "description": "LiveKit へ送信済みの映像フレーム数"
   },
+  "voiceWhipStatSendFps": "配信 FPS",
+  "@voiceWhipStatSendFps": {
+    "description": "LiveKit 配信側の直近フレームレート"
+  },
   "voiceWhipAudioYes": "あり",
   "voiceWhipAudioNo": "なし",
   "voiceWhipNoAudioNote": "音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）",
@@ -1268,6 +1272,18 @@
   "voiceWhipPreviewWaiting": "OBS の配信を待っています",
   "voiceWhipPreviewStarting": "最初のフレームを待機中",
   "voiceWhipPreviewFailed": "プレビューを開始できませんでした",
+  "voiceWhipStatsTitle": "統計",
+  "@voiceWhipStatsTitle": {
+    "description": "画面共有設定の WHIP 統計節"
+  },
+  "voiceWhipStatsDescription": "WHIP セッション中は受信と配信のカウンタを定期的に読み直します",
+  "@voiceWhipStatsDescription": {
+    "description": "WHIP 統計節の説明"
+  },
+  "voiceWhipNoStats": "統計はまだありません",
+  "@voiceWhipNoStats": {
+    "description": "WHIP 統計がまだ取得できないときの表示"
+  },
   "voicePttShortcut": "PTT ショートカット",
   "voicePttPressKey": "キーを押してください…",
   "voicePttAndroidNote": "※ Android では通話画面の PTT ボタンを使います",

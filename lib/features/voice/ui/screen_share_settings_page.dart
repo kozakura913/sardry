@@ -23,6 +23,7 @@ import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
 import 'screen_share_quality_controls.dart';
 import 'voice_settings_widgets.dart';
+import 'whip_stats_section.dart';
 
 class ScreenShareSettingsPage extends ConsumerWidget {
   const ScreenShareSettingsPage({super.key, this.embedded = false});
@@ -96,6 +97,8 @@ class ScreenShareSettingsPage extends ConsumerWidget {
         if (ref.watch(whipInputSupportedProvider).value == true) ...[
           const SizedBox(height: 20),
           const _WhipSettingsSection(),
+          const SizedBox(height: 20),
+          const WhipStatsSection(),
         ],
         const SizedBox(height: 12),
         MvCard(

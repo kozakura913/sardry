@@ -3283,6 +3283,12 @@ abstract class AppLocalizations {
   /// **'送信フレーム'**
   String get voiceWhipStatSendFrames;
 
+  /// LiveKit 配信側の直近フレームレート
+  ///
+  /// In ja, this message translates to:
+  /// **'配信 FPS'**
+  String get voiceWhipStatSendFps;
+
   /// No description provided for @voiceWhipAudioYes.
   ///
   /// In ja, this message translates to:
@@ -3456,6 +3462,24 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'プレビューを開始できませんでした'**
   String get voiceWhipPreviewFailed;
+
+  /// 画面共有設定の WHIP 統計節
+  ///
+  /// In ja, this message translates to:
+  /// **'統計'**
+  String get voiceWhipStatsTitle;
+
+  /// WHIP 統計節の説明
+  ///
+  /// In ja, this message translates to:
+  /// **'WHIP セッション中は受信と配信のカウンタを定期的に読み直します'**
+  String get voiceWhipStatsDescription;
+
+  /// WHIP 統計がまだ取得できないときの表示
+  ///
+  /// In ja, this message translates to:
+  /// **'統計はまだありません'**
+  String get voiceWhipNoStats;
 
   /// No description provided for @voicePttShortcut.
   ///

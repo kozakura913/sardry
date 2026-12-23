@@ -149,6 +149,8 @@ void main() {
     ).thenAnswer((_) async {});
     when(() => controller.listScreenShareSources())
         .thenAnswer((_) async => [monitor]);
+    when(() => controller.whipSendStats).thenReturn(null);
+    when(() => controller.refreshWhipSendStats()).thenAnswer((_) async => null);
   });
 
   VoiceVideoStream localScreenShare() => const VoiceVideoStream(
@@ -336,6 +338,8 @@ void main() {
     required bool screenShareUiSupported,
     bool whipSupported = false,
     BroadcastSettings initial = const BroadcastSettings(),
+    WhipRuntime? whipRuntime,
+    WhipPreviewSettingsNotifier? whipPreviewNotifier,
     Size size = const Size(1000, 900),
   }) async {
     tester.view.physicalSize = size;
@@ -358,6 +362,10 @@ void main() {
         ),
         if (whipSupported)
           whipInputSupportedProvider.overrideWith((ref) => Future.value(true)),
+        if (whipRuntime != null)
+          whipRuntimeProvider.overrideWith(() => whipRuntime),
+        if (whipPreviewNotifier != null)
+          whipPreviewEnabledProvider.overrideWith(() => whipPreviewNotifier),
       ],
     );
     addTearDown(container.dispose);
@@ -1517,14 +1525,13 @@ void main() {
       expect(runtime.handoffs, 1);
     });
 
-    testWidgets('配信中は受信統計とキーフレーム要求ボタンを表示する', (tester) async {
+    testWidgets('配信中は状態だけ表示し、統計とキーフレーム要求は設定画面へ移す', (tester) async {
       final runtime = _FakeWhipRuntime();
       await pumpPicker(tester, whipSupported: true, whipRuntime: runtime);
 
       await tester.tap(find.byKey(const Key('screenSharePicker.tabWhip')));
       await tester.pumpAndSettle();
 
-      runtime.stats = const WhipRelayStats(frames: 120, keyFrames: 4);
       runtime.pushState(
         const WhipRuntimeState(
           server: WhipServerListening(kDefaultWhipPort),
@@ -1537,24 +1544,14 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.pump();
 
-      expect(find.text(l10n.voiceWhipStatFrames), findsOneWidget);
-      expect(find.text(l10n.voiceWhipStatKeyFrames), findsOneWidget);
-      expect(find.text('120'), findsOneWidget);
-      expect(find.text('4'), findsOneWidget);
-      final button = find.byKey(
-        const Key('screenShareWhip.requestKeyFrameButton'),
+      expect(find.text(l10n.voiceWhipStreaming), findsOneWidget);
+      expect(find.text(l10n.voiceWhipStatFrames), findsNothing);
+      expect(find.text(l10n.voiceWhipStatKeyFrames), findsNothing);
+      expect(
+        find.byKey(const Key('screenShareWhip.requestKeyFrameButton')),
+        findsNothing,
       );
-      expect(button, findsOneWidget);
-
-      await tester.tap(button);
-      await tester.pump();
-      expect(runtime.keyFrameRequests, 1);
-
-      // 統計タイマーを止めるため、ピッカーを閉じる。
-      await tester.tap(find.byKey(const Key('screenSharePicker.cancelButton')));
-      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('セッションがあるとプレビュー枠を表示し、トラックでビルダーを描画する', (tester) async {
@@ -2040,6 +2037,77 @@ void main() {
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(await container.read(whipPreviewEnabledProvider.future), isTrue);
+    });
+
+    testWidgets('設定画面の統計カテゴリで WHIP の統計を表示しキーフレームを要求できる', (tester) async {
+      final runtime = _FakeWhipRuntime(
+        initial: const WhipRuntimeState(
+          server: WhipServerListening(kDefaultWhipPort),
+          session: WhipStateStreaming(
+            width: 1920,
+            height: 1080,
+            codec: WhipVideoCodec.av1,
+            hasAudio: true,
+          ),
+        ),
+      );
+      runtime.stats = const WhipRelayStats(
+        frames: 120,
+        keyFrames: 4,
+        dropped: 7,
+      );
+      when(() => controller.refreshWhipSendStats()).thenAnswer(
+        (_) async => const WhipSendStats(
+          codecMime: 'video/AV1',
+          encoderImplementation: 'PassthroughAV1',
+          framesSent: 80,
+          framesPerSecond: 20.5,
+        ),
+      );
+
+      await pumpSettingsPage(
+        tester,
+        screenShareUiSupported: true,
+        whipSupported: true,
+        whipRuntime: runtime,
+      );
+      await tester.tap(find.text(l10n.settingsSectionScreenShare));
+      await tester.pumpAndSettle();
+
+      final statsSection = find.byKey(
+        const Key('screenShareSettings.whipStatsSection'),
+      );
+      await tester.scrollUntilVisible(
+        statsSection,
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      expect(statsSection, findsOneWidget);
+      expect(find.text(l10n.voiceWhipStatsTitle), findsOneWidget);
+      expect(find.text(l10n.voiceWhipStreaming), findsOneWidget);
+      expect(find.text(l10n.voiceWhipStatFrames), findsOneWidget);
+      expect(find.text('120'), findsOneWidget);
+      expect(find.text(l10n.voiceWhipStatKeyFrames), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text(l10n.voiceWhipStatSendEncoder), findsOneWidget);
+      expect(find.text('PassthroughAV1'), findsOneWidget);
+      expect(find.text(l10n.voiceWhipStatSendFrames), findsOneWidget);
+      expect(find.text('80'), findsOneWidget);
+      expect(find.text(l10n.voiceWhipStatSendFps), findsOneWidget);
+      expect(find.text('20.5'), findsOneWidget);
+      expect(find.text(l10n.voiceWhipDroppedWarning(7)), findsOneWidget);
+
+      final button = find.byKey(
+        const Key('screenShareSettings.whipRequestKeyFrameButton'),
+      );
+      await tester.scrollUntilVisible(
+        button,
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      await tester.tap(button);
+      await tester.pump();
+      expect(runtime.keyFrameRequests, 1);
     });
 
     testWidgets('WHIP 非対応環境では設定節を隠す', (tester) async {
