@@ -175,7 +175,9 @@ WhipSendStats? parseWhipSendStats(List<rtc.StatsReport> reports) {
       hugeFramesSent: (v['hugeFramesSent'] as num?)?.toInt() ?? 0,
       packetsSent: (v['packetsSent'] as num?)?.toInt() ?? 0,
       bytesSent: (v['bytesSent'] as num?)?.toInt() ?? 0,
-      ssrc: v['ssrc'] as String?,
+      // フォークの statsToMap は ssrc を kUint32 (= Dart の int) で渡す。
+      // 文字列で持つ実装があっても読めるよう toString で吸収する。
+      ssrc: v['ssrc']?.toString(),
       active: v['active'] as bool?,
       targetBitrate: (v['targetBitrate'] as num?)?.toInt(),
     );

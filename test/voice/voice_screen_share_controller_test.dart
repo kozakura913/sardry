@@ -1601,7 +1601,7 @@ void main() {
           'hugeFramesSent': 4,
           'packetsSent': 2200,
           'bytesSent': 1040000,
-          'ssrc': '333',
+          'ssrc': 333, // ネイティブ実体は int (kUint32 → Dart int)。
           'active': true,
           'targetBitrate': 8500000,
         }),
