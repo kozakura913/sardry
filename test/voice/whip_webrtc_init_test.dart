@@ -5,14 +5,12 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:sardry/features/voice/whip/whip_webrtc_init.dart';
 
 // WHIP パススルー配信の field trial を固定するテスト。
-// 文字列は libwebrtc の m150 で確認した Group/params/ 形式
-// (rtc_base/experiments/rate_control_settings.cc の既定値
-// QueueSize:350,MinBitrate:30000,DropFrame:true に対して
-// DropFrame だけを反転する。QueueSize / MinBitrate を省略すると
-// trial が非空のため既定値にフォールバックせず、輻輳ウィンドウの
-// プッシュバック自体が無効になる)。プラグイン側はこれらの文字列を
-// InitializeWithFieldTrials() へそのまま渡すだけなので、
-// 形式が変われば黙って間引きが復活する。
+// 文字列は libwebrtc の m150 で確認した Group/params/ 形式。
+// DropFrame をオフにしたうえで、MinBitrate を publish 上限と同じ
+// 30 Mbps に引き上げる (下限が帯域推定より上になるため、
+// 輻輳ウィンドウ・プッシュバックの係数が実質無効になる)。
+// プラグイン側はこれらの文字列を InitializeWithFieldTrials() へ
+// そのまま渡すだけなので、形式が変われば黙って間引きが復活する。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -35,9 +33,10 @@ void main() {
     rtc.WebRTC.initialized = false;
   });
 
-  test('間引きだけをオフにする trial 文字列 (m150 の Group/params/ 形式)', () {
+  test('間引きとビットレート押し戻しをオフにする trial 文字列', () {
     expect(whipFieldTrials, <String>[
-      'WebRTC-CongestionWindow/QueueSize:350,MinBitrate:30000,DropFrame:false/',
+      'WebRTC-CongestionWindow/QueueSize:350,MinBitrate:30000000,'
+          'DropFrame:false/',
     ]);
   });
 

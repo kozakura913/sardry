@@ -7,21 +7,24 @@ import '../../../core/logging.dart';
 
 /// WHIP パススルー配信で適用する field trial。
 ///
-/// VideoStreamEncoder は輻輳ウィンドウのプッシュバックで GOP を無視して
-/// 周期的にフレームを間引く。配信途中で 1 枚でも失われると、後続の
-/// デルタフレームは参照写真を失い、OBS は PLI / FIR を無視するので
-/// 視聴側は次のキーフレームまでブロックノイズを出す。
-/// m150 の `RateControlSettings` は trial が空のときだけ既定値
-/// (`QueueSize:350,MinBitrate:30000,DropFrame:true`) を使うため、
-/// `DropFrame:false` だけを渡すと `QueueSize` / `MinBitrate` が未指定の
-/// ままになり、輻輳ウィンドウのプッシュバック自体が無効になる。
-/// 既定と同じ `QueueSize` / `MinBitrate` を明示して `DropFrame` だけを
-/// 反転すると、間引きは止まり、圧力はビットレート側 (ペーサキューの
-/// 増加による遅延または実損失) へ移る。トレードオフの実測は
+/// m150 の輻輳ウィンドウ・プッシュバック
+/// (`modules/congestion_controller/goog_cc/congestion_window_pushback_controller.cc`)
+/// は、未 ACK データが輻輳ウィンドウのデータウィンドウを超えると
+/// 帯域推定へ係数を掛け (0.9 / 0.95 のラチェット)、MinBitrate より下へは
+/// 下げない — ただし元の推定が MinBitrate 未満なら推定へ従う。
+/// 実測で AV1 だけ目標ビットレートが 2.3 Mbps に Collapse し、同じ回線の
+/// H264 では 14 Mbps まで上がる (回線自体は問題ない)。AV1 はキーフレーム
+/// が巨大 (hugeFramesSent ≈ キーフレーム数で秒に 1 発の 100KB 級) なため
+/// 未 ACK データがウィンドウを超え、係数が下がり続ける形と読める。
+/// MinBitrate の下限を publish 上限と同じ 30 Mbps にすると下限が常に
+/// 推定より上になり、係数が実質無効化される (プッシュバックオフ)。
+/// 圧力はペーサキューの遅延へ移るが、H264 実測 14 Mbps は回線に余裕が
+/// あることを示している。実際の回線速度が OBS のビットレート未満の環境
+/// ではリスクになるので A/B 実験扱い。比較実測は
 /// `docs/design/obs_whip/block_noise_plan.md` のステージ 1 を参照。
 /// 比較のためこの行を消して再ビルドできる。
 const List<String> whipFieldTrials = <String>[
-  'WebRTC-CongestionWindow/QueueSize:350,MinBitrate:30000,DropFrame:false/',
+  'WebRTC-CongestionWindow/QueueSize:350,MinBitrate:30000000,DropFrame:false/',
 ];
 
 /// LiveKit が flutter_webrtc を触る前にプラグインを初期化する。
