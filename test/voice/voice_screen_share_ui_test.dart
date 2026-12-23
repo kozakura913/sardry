@@ -2067,6 +2067,9 @@ void main() {
           nackCount: 12,
           retransmittedPacketsSent: 5,
           hugeFramesSent: 2,
+          packetsSent: 3000,
+          bytesSent: 900000,
+          ssrc: '555',
           targetBitrate: 9000000,
         ),
       );

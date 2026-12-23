@@ -77,6 +77,10 @@ class WhipSendStats {
     required this.nackCount,
     required this.retransmittedPacketsSent,
     required this.hugeFramesSent,
+    required this.packetsSent,
+    required this.bytesSent,
+    this.ssrc,
+    this.active,
     this.targetBitrate,
   });
 
@@ -107,6 +111,22 @@ class WhipSendStats {
 
   /// RTX で再送したパケット数。
   final int retransmittedPacketsSent;
+
+  /// トランスポートへ渡した RTP パケットの累計。フレームが凍ったまま
+  /// パケットが動き続けるなら破棄はペーサより上流、両方凍るなら
+  /// 送信ストリーム自体が停止中。
+  final int packetsSent;
+
+  /// トランスポートへ渡したペイロードバイトの累計。
+  final int bytesSent;
+
+  /// 統計が報告する送信ストリームの SSRC。LiveKit が再接続・再ネゴシエート
+  /// すると新しい SSRC へ切り替わる (ログで判別する)。
+  final String? ssrc;
+
+  /// 送信ストリームが生きているか。LiveKit 側がトラックを mute / disable
+  /// すると false になり、全フレームが黙って止まる。未報告なら null。
+  final bool? active;
 
   /// 単一フレームとして異常に大きく送信されたフレーム数。AV1 の
   /// キーフレームバースト (輻輳ウィンドウ圧力) の指標になる。
@@ -153,6 +173,10 @@ WhipSendStats? parseWhipSendStats(List<rtc.StatsReport> reports) {
       retransmittedPacketsSent:
           (v['retransmittedPacketsSent'] as num?)?.toInt() ?? 0,
       hugeFramesSent: (v['hugeFramesSent'] as num?)?.toInt() ?? 0,
+      packetsSent: (v['packetsSent'] as num?)?.toInt() ?? 0,
+      bytesSent: (v['bytesSent'] as num?)?.toInt() ?? 0,
+      ssrc: v['ssrc'] as String?,
+      active: v['active'] as bool?,
       targetBitrate: (v['targetBitrate'] as num?)?.toInt(),
     );
   }

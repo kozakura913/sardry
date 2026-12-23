@@ -85,8 +85,8 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
   }
 
   /// ステージ 0 計測: 受信 (リレー) と送信 (outbound-rtp) の差分と
-  /// PLI / NACK の増分をログへ残す。UI のカウンターは累積値だけなので、
-  /// 破棄が継続中かどうかは増分を見ないと判別できない。
+  /// PLI / NACK / パケット送出の増分をログへ残す。UI のカウンターは
+  /// 累積値だけなので、破棄が継続中かどうかは増分を見ないと判別できない。
   void _logStats(WhipRelayStats? relay, WhipSendStats? send) {
     if (relay == null || send == null) return;
     final prevRelay = _lastLoggedRelay;
@@ -96,11 +96,19 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
     final targetMbps = send.targetBitrate == null
         ? '-'
         : (send.targetBitrate! / 1000000).toStringAsFixed(1);
+    if (prevSend?.ssrc != null && send.ssrc != null) {
+      if (prevSend!.ssrc != send.ssrc) {
+        log('voice')
+            .info('WHIP send SSRC changed: ${prevSend.ssrc} -> ${send.ssrc}');
+      }
+    }
     if (prevRelay == null || prevSend == null) {
       log('voice').info(
         'WHIP stats: relay(frames=${relay.frames}, key=${relay.keyFrames}, '
         'dropped=${relay.dropped}) '
-        'send(framesSent=${send.framesSent}, fps=${send.framesPerSecond}, '
+        'send(ssrc=${send.ssrc}, active=${send.active}, '
+        'framesSent=${send.framesSent}, fps=${send.framesPerSecond}, '
+        'packetsSent=${send.packetsSent}, bytesSent=${send.bytesSent}, '
         'pli=${send.pliCount}, fir=${send.firCount}, '
         'nack=${send.nackCount}, retx=${send.retransmittedPacketsSent}, '
         'huge=${send.hugeFramesSent}, targetMbps=$targetMbps)',
@@ -113,10 +121,13 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
       'key+${relay.keyFrames - prevRelay.keyFrames}, '
       'dropped+${relay.dropped - prevRelay.dropped}) '
       'send(+${send.framesSent - prevSend.framesSent}, '
+      'packets+${send.packetsSent - prevSend.packetsSent}, '
+      'bytes+${send.bytesSent - prevSend.bytesSent}, '
       'pli+${send.pliCount - prevSend.pliCount}, '
       'fir+${send.firCount - prevSend.firCount}, '
       'nack+${send.nackCount - prevSend.nackCount}, '
       'retx+${send.retransmittedPacketsSent - prevSend.retransmittedPacketsSent}, '
+      'active=${send.active}, '
       'gap=${relay.frames - send.framesSent})',
     );
   }

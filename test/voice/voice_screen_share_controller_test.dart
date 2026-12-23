@@ -1599,6 +1599,10 @@ void main() {
           'nackCount': 23,
           'retransmittedPacketsSent': 15,
           'hugeFramesSent': 4,
+          'packetsSent': 2200,
+          'bytesSent': 1040000,
+          'ssrc': '333',
+          'active': true,
           'targetBitrate': 8500000,
         }),
       ]);
@@ -1612,6 +1616,10 @@ void main() {
       expect(stats.nackCount, 23);
       expect(stats.retransmittedPacketsSent, 15);
       expect(stats.hugeFramesSent, 4);
+      expect(stats.packetsSent, 2200);
+      expect(stats.bytesSent, 1040000);
+      expect(stats.ssrc, '333');
+      expect(stats.active, true);
       expect(stats.targetBitrate, 8500000);
     });
 
@@ -1628,6 +1636,9 @@ void main() {
       // 統計に出ていないカウンタは 0、targetBitrate は null。
       expect(stats.pliCount, 0);
       expect(stats.nackCount, 0);
+      expect(stats.packetsSent, 0);
+      expect(stats.ssrc, isNull);
+      expect(stats.active, isNull);
       expect(stats.targetBitrate, isNull);
     });
 
