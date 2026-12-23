@@ -3289,6 +3289,48 @@ abstract class AppLocalizations {
   /// **'配信 FPS'**
   String get voiceWhipStatSendFps;
 
+  /// リレーが受信したが配信側に送信されなかったフレーム数 (受信 - 送信)
+  ///
+  /// In ja, this message translates to:
+  /// **'未送信フレーム'**
+  String get voiceWhipStatSendGap;
+
+  /// 配信側が視聴側 (SFU 経由) から受けた PLI 数
+  ///
+  /// In ja, this message translates to:
+  /// **'PLI 受信'**
+  String get voiceWhipStatSendPli;
+
+  /// 配信側が視聴側 (SFU 経由) から受けた FIR 数
+  ///
+  /// In ja, this message translates to:
+  /// **'FIR 受信'**
+  String get voiceWhipStatSendFir;
+
+  /// 配信側が視聴側 (SFU 経由) から受けた NACK 数
+  ///
+  /// In ja, this message translates to:
+  /// **'NACK 受信'**
+  String get voiceWhipStatSendNack;
+
+  /// RTX で再送したパケット数
+  ///
+  /// In ja, this message translates to:
+  /// **'再送パケット'**
+  String get voiceWhipStatSendRetx;
+
+  /// 単一フレームとして異常に大きく送信されたフレーム数
+  ///
+  /// In ja, this message translates to:
+  /// **'超大型フレーム'**
+  String get voiceWhipStatSendHugeFrames;
+
+  /// 配信側のエンコーダーへ提示されている目標ビットレート
+  ///
+  /// In ja, this message translates to:
+  /// **'目標ビットレート'**
+  String get voiceWhipStatSendTargetBitrate;
+
   /// No description provided for @voiceWhipAudioYes.
   ///
   /// In ja, this message translates to:

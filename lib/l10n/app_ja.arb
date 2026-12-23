@@ -1216,6 +1216,34 @@
   "@voiceWhipStatSendFps": {
     "description": "LiveKit 配信側の直近フレームレート"
   },
+  "voiceWhipStatSendGap": "未送信フレーム",
+  "@voiceWhipStatSendGap": {
+    "description": "リレーが受信したが配信側に送信されなかったフレーム数 (受信 - 送信)"
+  },
+  "voiceWhipStatSendPli": "PLI 受信",
+  "@voiceWhipStatSendPli": {
+    "description": "配信側が視聴側 (SFU 経由) から受けた PLI 数"
+  },
+  "voiceWhipStatSendFir": "FIR 受信",
+  "@voiceWhipStatSendFir": {
+    "description": "配信側が視聴側 (SFU 経由) から受けた FIR 数"
+  },
+  "voiceWhipStatSendNack": "NACK 受信",
+  "@voiceWhipStatSendNack": {
+    "description": "配信側が視聴側 (SFU 経由) から受けた NACK 数"
+  },
+  "voiceWhipStatSendRetx": "再送パケット",
+  "@voiceWhipStatSendRetx": {
+    "description": "RTX で再送したパケット数"
+  },
+  "voiceWhipStatSendHugeFrames": "超大型フレーム",
+  "@voiceWhipStatSendHugeFrames": {
+    "description": "単一フレームとして異常に大きく送信されたフレーム数"
+  },
+  "voiceWhipStatSendTargetBitrate": "目標ビットレート",
+  "@voiceWhipStatSendTargetBitrate": {
+    "description": "配信側のエンコーダーへ提示されている目標ビットレート"
+  },
   "voiceWhipAudioYes": "あり",
   "voiceWhipAudioNo": "なし",
   "voiceWhipNoAudioNote": "音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）",

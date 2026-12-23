@@ -35,6 +35,8 @@ class WhipStatsSection extends ConsumerStatefulWidget {
 class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
   WhipRelayStats? _relayStats;
   WhipSendStats? _sendStats;
+  WhipRelayStats? _lastLoggedRelay;
+  WhipSendStats? _lastLoggedSend;
   Timer? _statsTimer;
   bool _statsBusy = false;
 
@@ -54,6 +56,8 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
       _statsTimer = null;
       _relayStats = null;
       _sendStats = null;
+      _lastLoggedRelay = null;
+      _lastLoggedSend = null;
     }
   }
 
@@ -72,11 +76,49 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
         _relayStats = relayStats;
         _sendStats = sendStats;
       });
+      _logStats(relayStats, sendStats);
     } on Object catch (e) {
       log('voice').fine('WHIP 統計の取得に失敗しました', e);
     } finally {
       _statsBusy = false;
     }
+  }
+
+  /// ステージ 0 計測: 受信 (リレー) と送信 (outbound-rtp) の差分と
+  /// PLI / NACK の増分をログへ残す。UI のカウンターは累積値だけなので、
+  /// 破棄が継続中かどうかは増分を見ないと判別できない。
+  void _logStats(WhipRelayStats? relay, WhipSendStats? send) {
+    if (relay == null || send == null) return;
+    final prevRelay = _lastLoggedRelay;
+    final prevSend = _lastLoggedSend;
+    _lastLoggedRelay = relay;
+    _lastLoggedSend = send;
+    final targetMbps = send.targetBitrate == null
+        ? '-'
+        : (send.targetBitrate! / 1000000).toStringAsFixed(1);
+    if (prevRelay == null || prevSend == null) {
+      log('voice').info(
+        'WHIP stats: relay(frames=${relay.frames}, key=${relay.keyFrames}, '
+        'dropped=${relay.dropped}) '
+        'send(framesSent=${send.framesSent}, fps=${send.framesPerSecond}, '
+        'pli=${send.pliCount}, fir=${send.firCount}, '
+        'nack=${send.nackCount}, retx=${send.retransmittedPacketsSent}, '
+        'huge=${send.hugeFramesSent}, targetMbps=$targetMbps)',
+      );
+      return;
+    }
+    log('voice').info(
+      'WHIP stats delta: '
+      'relay(+${relay.frames - prevRelay.frames}, '
+      'key+${relay.keyFrames - prevRelay.keyFrames}, '
+      'dropped+${relay.dropped - prevRelay.dropped}) '
+      'send(+${send.framesSent - prevSend.framesSent}, '
+      'pli+${send.pliCount - prevSend.pliCount}, '
+      'fir+${send.firCount - prevSend.firCount}, '
+      'nack+${send.nackCount - prevSend.nackCount}, '
+      'retx+${send.retransmittedPacketsSent - prevSend.retransmittedPacketsSent}, '
+      'gap=${relay.frames - send.framesSent})',
+    );
   }
 
   @override
@@ -204,6 +246,30 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
             l10n.voiceWhipStatSendFps,
             _sendStats!.framesPerSecond.toStringAsFixed(1),
           ),
+          if (relayStats != null &&
+              relayStats.frames - _sendStats!.framesSent > 0)
+            _statChip(
+              l10n.voiceWhipStatSendGap,
+              '${relayStats.frames - _sendStats!.framesSent}',
+              color: MvColors.warning,
+            ),
+          _statChip(l10n.voiceWhipStatSendPli, '${_sendStats!.pliCount}'),
+          _statChip(l10n.voiceWhipStatSendFir, '${_sendStats!.firCount}'),
+          _statChip(l10n.voiceWhipStatSendNack, '${_sendStats!.nackCount}'),
+          _statChip(
+            l10n.voiceWhipStatSendRetx,
+            '${_sendStats!.retransmittedPacketsSent}',
+          ),
+          if (_sendStats!.hugeFramesSent > 0)
+            _statChip(
+              l10n.voiceWhipStatSendHugeFrames,
+              '${_sendStats!.hugeFramesSent}',
+            ),
+          if (_sendStats!.targetBitrate != null)
+            _statChip(
+              l10n.voiceWhipStatSendTargetBitrate,
+              '${(_sendStats!.targetBitrate! / 1000000).toStringAsFixed(1)} Mbps',
+            ),
         ],
       ],
     );
@@ -226,14 +292,14 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
     ],
   );
 
-  Widget _statChip(String label, String value) => Row(
+  Widget _statChip(String label, String value, {Color? color}) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(label, style: MvText.dim),
       const SizedBox(width: 6),
       Text(
         value,
-        style: const TextStyle(fontSize: 12, color: MvColors.textStrong),
+        style: TextStyle(fontSize: 12, color: color ?? MvColors.textStrong),
       ),
     ],
   );

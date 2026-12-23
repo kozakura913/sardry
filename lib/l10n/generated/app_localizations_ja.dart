@@ -1795,6 +1795,27 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceWhipStatSendFps => '配信 FPS';
 
   @override
+  String get voiceWhipStatSendGap => '未送信フレーム';
+
+  @override
+  String get voiceWhipStatSendPli => 'PLI 受信';
+
+  @override
+  String get voiceWhipStatSendFir => 'FIR 受信';
+
+  @override
+  String get voiceWhipStatSendNack => 'NACK 受信';
+
+  @override
+  String get voiceWhipStatSendRetx => '再送パケット';
+
+  @override
+  String get voiceWhipStatSendHugeFrames => '超大型フレーム';
+
+  @override
+  String get voiceWhipStatSendTargetBitrate => '目標ビットレート';
+
+  @override
   String get voiceWhipAudioYes => 'あり';
 
   @override

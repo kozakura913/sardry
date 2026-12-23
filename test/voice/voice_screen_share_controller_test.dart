@@ -1594,6 +1594,12 @@ void main() {
           'encoderImplementation': 'PassthroughAV1',
           'framesSent': 120,
           'framesPerSecond': 29.5,
+          'pliCount': 7,
+          'firCount': 1,
+          'nackCount': 23,
+          'retransmittedPacketsSent': 15,
+          'hugeFramesSent': 4,
+          'targetBitrate': 8500000,
         }),
       ]);
       expect(stats, isNotNull);
@@ -1601,6 +1607,12 @@ void main() {
       expect(stats.encoderImplementation, 'PassthroughAV1');
       expect(stats.framesSent, 120);
       expect(stats.framesPerSecond, 29.5);
+      expect(stats.pliCount, 7);
+      expect(stats.firCount, 1);
+      expect(stats.nackCount, 23);
+      expect(stats.retransmittedPacketsSent, 15);
+      expect(stats.hugeFramesSent, 4);
+      expect(stats.targetBitrate, 8500000);
     });
 
     test('mediaType が video の古い形式も映像として扱う', () {
@@ -1613,6 +1625,10 @@ void main() {
       expect(stats, isNotNull);
       expect(stats!.codecName, isNull);
       expect(stats.framesSent, 3);
+      // 統計に出ていないカウンタは 0、targetBitrate は null。
+      expect(stats.pliCount, 0);
+      expect(stats.nackCount, 0);
+      expect(stats.targetBitrate, isNull);
     });
 
     test('whipCodecMismatch: 実際のコーデックが読めなければ検証しない', () {

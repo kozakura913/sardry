@@ -1,6 +1,5 @@
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:logger/logger.dart' as pkg_logger;
 
@@ -45,12 +44,20 @@ Future<void> initializeWebRtcForWhip() async {
 ///
 /// flutter_webrtc は、`Helper.setLogger` でシンクが付けられている場合のみ
 /// ネイティブログを Dart へ転送する。既定の重大度は 'none' (無効)。
-/// デバッグビルドを起動するときに `SARDRY_WEBRTC_LOG` を
+/// アプリ起動時に `SARDRY_WEBRTC_LOG` を
 /// verbose|info|warning|error のいずれかに設定すると有効になる。
-/// WHIP の調査 (scalabilityMode の検証、エンコーダ設定など) 用。
+/// ビルドモードは問わない。リリースビルドでも、ログシンクを登録すると
+/// libwebrtc の最小重大度が引き下げられるため (`rtc_base/logging.cc` の
+/// `AddLogToStream` が `g_min_severity` を下げる)、RTC_LOG の行は届く。
+/// WHIP の調査用: `VideoStreamEncoder` の破棄行
+/// ("Dropping frame. Too large for target bitrate."、
+/// "Number of frames: captured ...") と、パススルーエンコーダーの
+/// キーフレーム要求・待機行が主対象になる。
+/// リレー自身の std::cerr 出力はここでは拾えない。確認するなら
+/// アプリをターミナルから起動する。
 void enableWhipNativeLogs() {
   final severity = Platform.environment['SARDRY_WEBRTC_LOG'];
-  if (!kDebugMode || severity == null || severity.isEmpty) {
+  if (severity == null || severity.isEmpty) {
     return;
   }
   rtc.Helper.setLogger(pkg_logger.Logger(output: _WebrtcLogOutput()), severity);

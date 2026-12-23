@@ -72,6 +72,12 @@ class WhipSendStats {
     required this.encoderImplementation,
     required this.framesSent,
     required this.framesPerSecond,
+    required this.pliCount,
+    required this.firCount,
+    required this.nackCount,
+    required this.retransmittedPacketsSent,
+    required this.hugeFramesSent,
+    this.targetBitrate,
   });
 
   /// outbound-rtp が参照する codec-stats の mimeType（例 `video/AV1`）。
@@ -86,6 +92,30 @@ class WhipSendStats {
 
   /// 直近の送信フレームレート。
   final double framesPerSecond;
+
+  /// 配信側が視聴側 (SFU 経由) から受けた PLI 数。パススルーでは
+  /// `VideoStreamEncoder` の破棄が m150 の outbound 統計に出ないため、
+  /// 損失起因の PLI カスケードを測る唯一の間接的な手がかりになる。
+  final int pliCount;
+
+  /// 配信側が視聴側 (SFU 経由) から受けた FIR 数。
+  final int firCount;
+
+  /// 配信側が受信した NACK 数。outbound-rtp の `nackCount` は
+  /// リモートから受信した NACK を数える (m150 `rtc_stats_collector.cc`)。
+  final int nackCount;
+
+  /// RTX で再送したパケット数。
+  final int retransmittedPacketsSent;
+
+  /// 単一フレームとして異常に大きく送信されたフレーム数。AV1 の
+  /// キーフレームバースト (輻輳ウィンドウ圧力) の指標になる。
+  final int hugeFramesSent;
+
+  /// 配信側のエンコーダーへ提示されている目標ビットレート (bps)。
+  /// 報告されるまで null。輻輳プッシュバックで割り当てが Collapse して
+  /// `DropDueToSize` が発火していないかを見る。
+  final int? targetBitrate;
 
   /// codec-stats の mimeType から短いコーデック名（小文字）を求める。
   String? get codecName {
@@ -117,6 +147,13 @@ WhipSendStats? parseWhipSendStats(List<rtc.StatsReport> reports) {
       encoderImplementation: v['encoderImplementation'] as String?,
       framesSent: (v['framesSent'] as num?)?.toInt() ?? 0,
       framesPerSecond: (v['framesPerSecond'] as num?)?.toDouble() ?? 0,
+      pliCount: (v['pliCount'] as num?)?.toInt() ?? 0,
+      firCount: (v['firCount'] as num?)?.toInt() ?? 0,
+      nackCount: (v['nackCount'] as num?)?.toInt() ?? 0,
+      retransmittedPacketsSent:
+          (v['retransmittedPacketsSent'] as num?)?.toInt() ?? 0,
+      hugeFramesSent: (v['hugeFramesSent'] as num?)?.toInt() ?? 0,
+      targetBitrate: (v['targetBitrate'] as num?)?.toInt(),
     );
   }
   return null;

@@ -2062,6 +2062,12 @@ void main() {
           encoderImplementation: 'PassthroughAV1',
           framesSent: 80,
           framesPerSecond: 20.5,
+          pliCount: 3,
+          firCount: 1,
+          nackCount: 12,
+          retransmittedPacketsSent: 5,
+          hugeFramesSent: 2,
+          targetBitrate: 9000000,
         ),
       );
 
@@ -2154,6 +2160,40 @@ void main() {
       );
       expect(
         find.descendant(of: statsSection, matching: find.text('20.5')),
+        findsOneWidget,
+      );
+      // ステージ 0 計測: 受信と送信の差 (未送信) と PLI / 目標ビットレート。
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatSendGap),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: statsSection, matching: find.text('40')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatSendPli),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: statsSection, matching: find.text('3')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatSendTargetBitrate),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: statsSection, matching: find.text('9.0 Mbps')),
         findsOneWidget,
       );
       expect(
