@@ -1244,6 +1244,10 @@
   "@voiceWhipStatSendTargetBitrate": {
     "description": "配信側のエンコーダーへ提示されている目標ビットレート"
   },
+  "voiceWhipSendStatsMissing": "配信側の統計が読めません (共有が開始されていないか、停止中です)",
+  "@voiceWhipSendStatsMissing": {
+    "description": "LiveKit 配信側の統計 (outbound-rtp) が読めないときの補足"
+  },
   "voiceWhipAudioYes": "あり",
   "voiceWhipAudioNo": "なし",
   "voiceWhipNoAudioNote": "音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）",

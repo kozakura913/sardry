@@ -1816,6 +1816,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceWhipStatSendTargetBitrate => '目標ビットレート';
 
   @override
+  String get voiceWhipSendStatsMissing => '配信側の統計が読めません (共有が開始されていないか、停止中です)';
+
+  @override
   String get voiceWhipAudioYes => 'あり';
 
   @override

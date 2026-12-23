@@ -2225,6 +2225,61 @@ void main() {
       expect(runtime.keyFrameRequests, 1);
     });
 
+    testWidgets('設定画面の統計は配信側統計が無いとき補足を出す', (tester) async {
+      final runtime = _FakeWhipRuntime(
+        initial: const WhipRuntimeState(
+          server: WhipServerListening(kDefaultWhipPort),
+          session: WhipStateStreaming(
+            width: 1920,
+            height: 1080,
+            codec: WhipVideoCodec.av1,
+            hasAudio: true,
+          ),
+        ),
+      );
+      runtime.stats = const WhipRelayStats(frames: 120, keyFrames: 4);
+      // 未共有など: 配信側統計は読めない。
+      when(() => controller.refreshWhipSendStats())
+          .thenAnswer((_) async => null);
+
+      await pumpSettingsPage(
+        tester,
+        screenShareUiSupported: true,
+        whipSupported: true,
+        whipRuntime: runtime,
+      );
+      await tester.tap(find.text(l10n.settingsSectionScreenShare));
+      await tester.pumpAndSettle();
+
+      final statsSection = find.byKey(
+        const Key('screenShareSettings.whipStatsSection'),
+      );
+      await tester.scrollUntilVisible(
+        statsSection,
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      // 受信側の統計は出るが、配信側のチップは出ず補足だけ表示する。
+      expect(
+        find.descendant(of: statsSection, matching: find.text('120')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatSendEncoder),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipSendStatsMissing),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('WHIP 非対応環境では設定節を隠す', (tester) async {
       await pumpSettingsPage(tester, screenShareUiSupported: true);
       await tester.tap(find.text(l10n.settingsSectionScreenShare));

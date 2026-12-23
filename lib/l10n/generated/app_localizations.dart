@@ -3331,6 +3331,12 @@ abstract class AppLocalizations {
   /// **'目標ビットレート'**
   String get voiceWhipStatSendTargetBitrate;
 
+  /// LiveKit 配信側の統計 (outbound-rtp) が読めないときの補足
+  ///
+  /// In ja, this message translates to:
+  /// **'配信側の統計が読めません (共有が開始されていないか、停止中です)'**
+  String get voiceWhipSendStatsMissing;
+
   /// No description provided for @voiceWhipAudioYes.
   ///
   /// In ja, this message translates to:

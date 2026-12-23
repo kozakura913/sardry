@@ -160,6 +160,14 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
               if (session is WhipStateStreaming) ...[
                 const SizedBox(height: 10),
                 _buildStats(l10n, session),
+                if (_sendStats == null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.voiceWhipSendStatsMissing,
+                    key: Key('$keyPrefix.whipSendStatsMissing'),
+                    style: MvText.dim,
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Align(
                   alignment: Alignment.centerLeft,

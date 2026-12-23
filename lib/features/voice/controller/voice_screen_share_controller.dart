@@ -827,6 +827,9 @@ class VoiceScreenShareController {
   /// 直近の配信側統計（WHIP 共有中・未取得なら null）。
   WhipSendStats? _whipSendStats;
 
+  /// 配信側統計が読めない理由の直近メモ。同じ理由のログ重複を防ぐ。
+  String? _lastSendStatsNote;
+
   /// 共有中の WHIP 配信の、配信側統計の最新スナップショット。
   WhipSendStats? get whipSendStats =>
       _whipCodec == null ? null : _whipSendStats;
@@ -837,19 +840,34 @@ class VoiceScreenShareController {
   /// スナップショットを返して、共有の制御やログには影響させない。
   Future<WhipSendStats?> refreshSendStats() async {
     if (_whipCodec == null || _track == null) return null;
+    String note;
     try {
       // `engine` / `publisher` は LiveKit が internal 指定しているが、配信側の
       // 統計はここ以外に読めないため意図的に参照する (読み取り専用)。
       // ignore: invalid_use_of_internal_member
-      final engine = _room()?.engine;
-      if (engine == null) return _whipSendStats;
-      // ignore: invalid_use_of_internal_member
-      final pc = engine.publisher?.pc;
-      if (pc == null) return _whipSendStats;
-      final stats = parseWhipSendStats(await pc.getStats());
-      if (stats != null) _whipSendStats = stats;
+      final pc = _room()?.engine.publisher?.pc;
+      if (pc == null) {
+        note = 'publisher PC が見つからない (ルーム再接続中?)';
+      } else {
+        final reports = await pc.getStats();
+        final stats = parseWhipSendStats(reports);
+        if (stats == null) {
+          note =
+              '統計に映像 outbound-rtp が無い (types='
+              '${reports.map((r) => r.type).toSet().join(',')})';
+        } else {
+          _whipSendStats = stats;
+          _lastSendStatsNote = null;
+          return _whipSendStats;
+        }
+      }
     } on Object catch (e) {
-      log('voice').fine('WHIP の配信側統計の更新に失敗しました', e);
+      note = '例外: $e';
+    }
+    // 統計取れない状態が続くので、理由が変わったときだけログへ出す。
+    if (note != _lastSendStatsNote) {
+      _lastSendStatsNote = note;
+      log('voice').info('WHIP 配信側統計: $note');
     }
     return _whipSendStats;
   }
