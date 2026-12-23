@@ -2083,28 +2083,100 @@ void main() {
         scrollable: screenShareSettingsScrollable(),
       );
       expect(statsSection, findsOneWidget);
-      expect(find.text(l10n.voiceWhipStatsTitle), findsOneWidget);
-      expect(find.text(l10n.voiceWhipStreaming), findsOneWidget);
-      expect(find.text(l10n.voiceWhipStatFrames), findsOneWidget);
-      expect(find.text('120'), findsOneWidget);
-      expect(find.text(l10n.voiceWhipStatKeyFrames), findsOneWidget);
-      expect(find.text('4'), findsOneWidget);
-      expect(find.text(l10n.voiceWhipStatSendEncoder), findsOneWidget);
-      expect(find.text('PassthroughAV1'), findsOneWidget);
-      expect(find.text(l10n.voiceWhipStatSendFrames), findsOneWidget);
-      expect(find.text('80'), findsOneWidget);
-      expect(find.text(l10n.voiceWhipStatSendFps), findsOneWidget);
-      expect(find.text('20.5'), findsOneWidget);
-      expect(find.text(l10n.voiceWhipDroppedWarning(7)), findsOneWidget);
+
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatsTitle),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStreaming),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatFrames),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: statsSection, matching: find.text('120')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatKeyFrames),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: statsSection, matching: find.text('4')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatSendEncoder),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text('PassthroughAV1'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatSendFrames),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: statsSection, matching: find.text('80')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.text(l10n.voiceWhipStatSendFps),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: statsSection, matching: find.text('20.5')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: statsSection,
+          matching: find.byKey(
+            const Key('screenShareSettings.whipDroppedWarning'),
+          ),
+        ),
+        findsOneWidget,
+      );
 
       final button = find.byKey(
         const Key('screenShareSettings.whipRequestKeyFrameButton'),
       );
+      // 統計タイマーの再描画でボタンがずれるため、押す直前に可視化する。
       await tester.scrollUntilVisible(
         button,
         200,
         scrollable: screenShareSettingsScrollable(),
       );
+      await tester.ensureVisible(button);
+      await tester.pump();
       await tester.tap(button);
       await tester.pump();
       expect(runtime.keyFrameRequests, 1);

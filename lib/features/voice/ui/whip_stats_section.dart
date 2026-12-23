@@ -89,6 +89,7 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
     _syncStatsTimer(session is WhipStateStreaming);
 
     return Column(
+      key: Key('$keyPrefix.whipStatsSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.voiceWhipStatsTitle, style: MvText.section),
@@ -96,7 +97,6 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
         Text(l10n.voiceWhipStatsDescription, style: MvText.dim),
         const SizedBox(height: 10),
         MvCard(
-          key: Key('$keyPrefix.whipStatsSection'),
           shadow: false,
           color: MvColors.cardRaised,
           padding: const EdgeInsets.all(14),
