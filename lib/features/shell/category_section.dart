@@ -1,4 +1,4 @@
-// サイドバーのカテゴリ節（折りたたみとチャンネル一覧）。
+// サイドバーのカテゴリ節（折りたたみとルーム一覧）。
 
 import 'dart:async';
 
@@ -11,7 +11,7 @@ import '../../app/theme.dart';
 import '../../core/client_manager.dart';
 import '../spaces/space_actions.dart';
 import '../spaces/space_tree.dart';
-import 'channel_tiles.dart';
+import 'room_tiles.dart';
 
 class CategorySection extends ConsumerStatefulWidget {
   const CategorySection({
@@ -22,7 +22,7 @@ class CategorySection extends ConsumerStatefulWidget {
     this.onNavigate,
   });
 
-  final ChannelCategory category;
+  final RoomCategory category;
   final Room space;
   final bool canManage;
   final VoidCallback? onNavigate;
@@ -36,6 +36,9 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final cat = widget.category;
     final nav = ref.watch(navProvider);
     final client = ref.watch(clientProvider);
@@ -54,7 +57,7 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                   onTap: () => setState(() => _collapsed = !_collapsed),
                   child: Text(
                     '${_collapsed ? '▶' : '▼'} ${cat.name}',
-                    style: MvText.category,
+                    style: text.category,
                   ),
                 ),
               ),
@@ -62,32 +65,32 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                 InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () => unawaited(
-                    showCreateChannelDialog(
+                    showCreateRoomDialog(
                       context,
                       ref,
                       parent: parent,
-                      kind: cat.kind ?? ChannelKind.text,
+                      kind: cat.kind ?? RoomKind.text,
                     ),
                   ),
-                  child: const Padding(
-                    padding: EdgeInsets.all(2),
-                    child: Icon(Icons.add, size: 16, color: MvColors.textDim),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(Icons.add, size: 16, color: colors.textDim),
                   ),
                 ),
             ],
           ),
         ),
         if (!_collapsed)
-          for (final ch in cat.channels)
-            ch.kind == ChannelKind.voice
-                ? VoiceChannelTile(
-                    entry: ch,
-                    selected: nav.roomId == ch.roomId,
+          for (final room in cat.rooms)
+            room.kind == RoomKind.voice
+                ? VoiceRoomTile(
+                    entry: room,
+                    selected: nav.roomId == room.roomId,
                     onNavigate: widget.onNavigate,
                   )
-                : TextChannelTile(
-                    entry: ch,
-                    selected: nav.roomId == ch.roomId,
+                : TextRoomTile(
+                    entry: room,
+                    selected: nav.roomId == room.roomId,
                     onNavigate: widget.onNavigate,
                   ),
       ],

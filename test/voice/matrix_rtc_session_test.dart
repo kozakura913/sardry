@@ -248,4 +248,137 @@ void main() {
     expect(manager.membershipsFor(roomId), isEmpty);
     await manager.dispose();
   });
+
+  test('VoiceController は m.room.member のプロフィール更新で roomParticipantsChanged を通知し新アバターを返す', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final vc = VoiceController(client);
+    addTearDown(vc.dispose);
+
+    await client.handleSync(
+      SyncUpdate.fromJson({
+        'next_batch': '1',
+        'rooms': {
+          'join': {
+            roomId: {
+              'state': {
+                'events': [
+                  {
+                    'type': 'm.room.create',
+                    'state_key': '',
+                    'sender': '@alice:example.org',
+                    'event_id': r'$create',
+                    'origin_server_ts': 1,
+                    'content': {'type': kCallRoomType, 'room_version': '10'},
+                  },
+                  {
+                    'type': 'm.room.member',
+                    'state_key': '@alice:example.org',
+                    'sender': '@alice:example.org',
+                    'event_id': r'$m1',
+                    'origin_server_ts': 1,
+                    'content': {'membership': 'join', 'displayname': 'Alice'},
+                  },
+                  {
+                    'type': kCallMemberEventType,
+                    'state_key': '_@alice:example.org_DEV1_m.call',
+                    'sender': '@alice:example.org',
+                    'event_id': r'$c1',
+                    'origin_server_ts': now,
+                    'content': buildSessionMembershipContent(
+                      userId: '@alice:example.org',
+                      deviceId: 'DEV1',
+                      transports: [
+                        RtcTransport.livekit(
+                          livekitServiceUrl: 'https://livekit.example.org',
+                        ),
+                      ],
+                      expires: 600000,
+                    ),
+                  },
+                ],
+              },
+              'timeline': {'events': <Object?>[]},
+            },
+          },
+        },
+      }),
+    );
+    await pumpEventQueue();
+
+    final room = client.getRoomById(const RoomId(roomId))!;
+    expect(vc.roomParticipants(room).single.avatarUrl, isNull);
+    await pumpEventQueue();
+
+    final changed = <String>[];
+    final sub = vc.roomParticipantsChanged.listen(changed.add);
+    addTearDown(sub.cancel);
+
+    // 通話に参加していない別メンバーの m.room.member では通知されない
+    await client.handleSync(
+      SyncUpdate.fromJson({
+        'next_batch': '2',
+        'rooms': {
+          'join': {
+            roomId: {
+              'state': {
+                'events': [
+                  {
+                    'type': 'm.room.member',
+                    'state_key': '@bob:example.org',
+                    'sender': '@bob:example.org',
+                    'event_id': r'$m_bob',
+                    'origin_server_ts': now + 500,
+                    'content': {
+                      'membership': 'join',
+                      'displayname': 'Bob',
+                      'avatar_url': 'mxc://example.org/bob',
+                    },
+                  },
+                ],
+              },
+              'timeline': {'events': <Object?>[]},
+            },
+          },
+        },
+      }),
+    );
+    await pumpEventQueue();
+    expect(changed, isEmpty);
+
+    // 通話参加中メンバーのプロフィール（avatar_url）が更新された m.room.member が届く
+    await client.handleSync(
+      SyncUpdate.fromJson({
+        'next_batch': '3',
+        'rooms': {
+          'join': {
+            roomId: {
+              'state': {
+                'events': [
+                  {
+                    'type': 'm.room.member',
+                    'state_key': '@alice:example.org',
+                    'sender': '@alice:example.org',
+                    'event_id': r'$m2',
+                    'origin_server_ts': now + 1000,
+                    'content': {
+                      'membership': 'join',
+                      'displayname': 'Alice New',
+                      'avatar_url': 'mxc://example.org/new_avatar',
+                    },
+                  },
+                ],
+              },
+              'timeline': {'events': <Object?>[]},
+            },
+          },
+        },
+      }),
+    );
+    await pumpEventQueue();
+
+    expect(changed, contains(roomId));
+    final updated = vc.roomParticipants(room).single;
+    expect(updated.displayName, 'Alice New');
+    expect(updated.avatarUrl, Uri.parse('mxc://example.org/new_avatar'));
+  });
 }

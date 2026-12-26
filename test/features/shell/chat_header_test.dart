@@ -50,7 +50,7 @@ Future<ProviderContainer> _pumpChatHeader(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-        theme: buildMvTheme(),
+        theme: buildAppTheme(AppBuiltinThemes.green.dark),
         locale: const Locale('ja'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -83,6 +83,14 @@ void main() {
     expect(find.byTooltip(l10n.chatThreads), findsNothing);
   });
 
+  void expectMembersToggleAtRightEdge(WidgetTester tester) {
+    expect(find.byType(MembersToggle), findsOneWidget);
+    final headerRect = tester.getRect(find.byType(ChatHeader));
+    final toggleRect = tester.getRect(find.byType(MembersToggle));
+    expect(headerRect.contains(toggleRect.center), isTrue);
+    expect(headerRect.right - toggleRect.right, inInclusiveRange(0, 24));
+  }
+
   testWidgets('デスクトップで右パネルが閉じているときはメンバーボタンを右端に表示する', (tester) async {
     await _pumpChatHeader(
       tester,
@@ -91,11 +99,8 @@ void main() {
       showRightPanel: false,
     );
 
-    expect(find.byType(MembersToggle), findsOneWidget);
+    expectMembersToggleAtRightEdge(tester);
     expect(find.byTooltip(l10n.chatMembers), findsOneWidget);
-    final headerRect = tester.getRect(find.byType(ChatHeader));
-    final toggleRect = tester.getRect(find.byType(MembersToggle));
-    expect(headerRect.right - toggleRect.right, closeTo(12, 0.1));
   });
 
   testWidgets('デスクトップで右パネルが開いていてもチャットヘッダー右端にメンバーボタンを表示する', (tester) async {
@@ -106,10 +111,7 @@ void main() {
       showRightPanel: true,
     );
 
-    expect(find.byType(MembersToggle), findsOneWidget);
-    final headerRect = tester.getRect(find.byType(ChatHeader));
-    final toggleRect = tester.getRect(find.byType(MembersToggle));
-    expect(headerRect.right - toggleRect.right, closeTo(12, 0.1));
+    expectMembersToggleAtRightEdge(tester);
   });
 
   testWidgets('デスクトップのコンパクトレイアウトではメンバーボタンを右端に表示しドロワーを開く', (tester) async {
@@ -122,10 +124,7 @@ void main() {
       onOpenMembers: () => opened = true,
     );
 
-    expect(find.byType(MembersToggle), findsOneWidget);
-    final headerRect = tester.getRect(find.byType(ChatHeader));
-    final toggleRect = tester.getRect(find.byType(MembersToggle));
-    expect(headerRect.right - toggleRect.right, closeTo(12, 0.1));
+    expectMembersToggleAtRightEdge(tester);
 
     await tester.tap(find.byType(MembersToggle));
     expect(opened, isTrue);

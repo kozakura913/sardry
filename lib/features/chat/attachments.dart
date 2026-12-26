@@ -160,12 +160,13 @@ class _ImageAttachmentState extends ConsumerState<_ImageAttachment> {
     required Widget child,
     VoidCallback? onTap,
   }) {
+    final colors = context.appColors;
     final content = ClipRRect(
       borderRadius: MvRadius.brLg,
       child: Container(
         width: width,
         height: height,
-        color: MvColors.input,
+        color: colors.input,
         child: child,
       ),
     );
@@ -178,6 +179,8 @@ class _ImageAttachmentState extends ConsumerState<_ImageAttachment> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final event = widget.event;
     final info = event.infoMap;
     final w = (info['w'] as num?)?.toDouble();
@@ -300,9 +303,9 @@ class _ImageAttachmentState extends ConsumerState<_ImageAttachment> {
           ),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: MvColors.cardRaised,
+              color: colors.cardRaised,
               borderRadius: MvRadius.brLg,
-              border: Border.all(color: MvColors.border),
+              border: Border.all(color: colors.border),
             ),
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -310,16 +313,16 @@ class _ImageAttachmentState extends ConsumerState<_ImageAttachment> {
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.broken_image_outlined,
-                    color: MvColors.textMuted,
+                    color: colors.textMuted,
                     size: 28,
                   ),
                   const SizedBox(height: 6),
                   Text(
                     l10n.chatAttachmentLoadFailed,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12, color: MvColors.text),
+                    style: TextStyle(fontSize: 12, color: colors.text),
                   ),
                   const SizedBox(height: 8),
                   FilledButton.tonalIcon(
@@ -353,9 +356,9 @@ class _ImageAttachmentState extends ConsumerState<_ImageAttachment> {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: MvColors.cardRaised,
+            color: colors.cardRaised,
             borderRadius: MvRadius.brLg,
-            border: Border.all(color: MvColors.border),
+            border: Border.all(color: colors.border),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -363,11 +366,7 @@ class _ImageAttachmentState extends ConsumerState<_ImageAttachment> {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(
-                  Icons.image_outlined,
-                  color: MvColors.textMuted,
-                  size: 28,
-                ),
+                Icon(Icons.image_outlined, color: colors.textMuted, size: 28),
                 const SizedBox(height: 8),
                 FilledButton.tonalIcon(
                   key: Key('chat.imageLoadButton.${event.eventId}'),
@@ -430,6 +429,9 @@ class FileAttachmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final name = event.content.tryGet<String>('filename') ?? event.body;
     final size = formatBytes(event.infoMap['size'] as int?);
@@ -451,9 +453,9 @@ class FileAttachmentCard extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 380),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: MvColors.cardRaised,
+        color: colors.cardRaised,
         borderRadius: MvRadius.brLg,
-        border: Border.all(color: MvColors.accent.withValues(alpha: 0.45)),
+        border: Border.all(color: colors.accent.withValues(alpha: 0.45)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -461,11 +463,11 @@ class FileAttachmentCard extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: const BoxDecoration(
-              color: MvColors.accentSurface,
+            decoration: BoxDecoration(
+              color: colors.accentSurface,
               borderRadius: MvRadius.brMd,
             ),
-            child: Icon(icon, color: MvColors.accentBright, size: 22),
+            child: Icon(icon, color: colors.accentBright, size: 22),
           ),
           const SizedBox(width: 12),
           Flexible(
@@ -477,14 +479,11 @@ class FileAttachmentCard extends StatelessWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: MvColors.textStrong,
-                  ),
+                  style: TextStyle(fontSize: 13, color: colors.textStrong),
                 ),
                 if (meta.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(meta, style: MvText.handle),
+                  Text(meta, style: text.handle),
                 ],
               ],
             ),

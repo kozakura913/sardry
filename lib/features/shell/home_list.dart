@@ -23,6 +23,9 @@ class HomeList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final client = ref.watch(clientProvider);
     ref.watch(syncTickProvider);
     final nav = ref.watch(navProvider);
@@ -61,33 +64,29 @@ class HomeList extends ConsumerWidget {
                 size: 22,
               )
             : isVoiceRoom(r)
-            ? const Icon(
-                Icons.volume_up_outlined,
-                size: 17,
-                color: MvColors.textDim,
-              )
-            : const Text(
+            ? Icon(Icons.volume_up_outlined, size: 17, color: colors.textDim)
+            : Text(
                 '#',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: MvColors.textDim,
+                  color: colors.textDim,
                 ),
               ),
         title: Text(
           name,
           overflow: TextOverflow.ellipsis,
           style: selected
-              ? MvText.channel.copyWith(
-                  color: MvColors.accentText,
+              ? text.room.copyWith(
+                  color: colors.accentText,
                   fontWeight: FontWeight.w700,
                 )
               : u.unread
-              ? MvText.channel.copyWith(
-                  color: MvColors.textStrong,
+              ? text.room.copyWith(
+                  color: colors.textStrong,
                   fontWeight: FontWeight.w700,
                 )
-              : MvText.channel,
+              : text.room,
         ),
         trailing: [if (u.mentions > 0) MvCountBadge(u.mentions)],
       );
@@ -97,14 +96,14 @@ class HomeList extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
       child: Row(
         children: [
-          Expanded(child: Text(title, style: MvText.category)),
+          Expanded(child: Text(title, style: text.category)),
           if (onAdd != null)
             InkWell(
               customBorder: const CircleBorder(),
               onTap: onAdd,
-              child: const Padding(
-                padding: EdgeInsets.all(2),
-                child: Icon(Icons.add, size: 16, color: MvColors.textDim),
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Icon(Icons.add, size: 16, color: colors.textDim),
               ),
             ),
         ],
@@ -120,7 +119,7 @@ class HomeList extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(l10n.shellHome, style: MvText.header),
+              child: Text(l10n.shellHome, style: text.header),
             ),
           ),
         ),
@@ -140,7 +139,7 @@ class HomeList extends ConsumerWidget {
               if (dms.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(8),
-                  child: Text(l10n.shellNoDms, style: MvText.dim),
+                  child: Text(l10n.shellNoDms, style: text.dim),
                 ),
               for (final r in dms) roomTile(r, dm: true),
               if (others.isNotEmpty) ...[

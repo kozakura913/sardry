@@ -1,4 +1,4 @@
-// チャンネル名変更の同期追従テスト（VoiceChannelView・VoiceStatusBar・Issue #61）。
+// ルーム名変更の同期追従テスト（VoiceRoomView・VoiceStatusBar・Issue #61）。
 
 import 'dart:async';
 
@@ -10,7 +10,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/shell/voice_status_bar.dart';
 import 'package:sardry/features/voice/audio_settings.dart';
-import 'package:sardry/features/voice/ui/voice_channel_view.dart';
+import 'package:sardry/features/voice/ui/voice_room_view.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
@@ -61,8 +61,8 @@ void main() {
     await syncTicks.close();
   });
 
-  testWidgets('VoiceChannelView は syncTick でチャンネル名変更を即座に反映する', (tester) async {
-    var currentName = '旧ボイスチャンネル';
+  testWidgets('VoiceRoomView は syncTick でルーム名変更を即座に反映する', (tester) async {
+    var currentName = '旧ボイスルーム';
     when(() => room.getLocalizedDisplayname()).thenAnswer((_) => currentName);
 
     final container = ProviderContainer(
@@ -89,23 +89,23 @@ void main() {
           locale: Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(body: VoiceChannelView(roomId: roomId)),
+          home: Scaffold(body: VoiceRoomView(roomId: roomId)),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('旧ボイスチャンネル'), findsOneWidget);
+    expect(find.text('旧ボイスルーム'), findsOneWidget);
 
-    currentName = '新ボイスチャンネル';
+    currentName = '新ボイスルーム';
     syncTicks.add(1);
     await tester.pumpAndSettle();
 
-    expect(find.text('新ボイスチャンネル'), findsOneWidget);
-    expect(find.text('旧ボイスチャンネル'), findsNothing);
+    expect(find.text('新ボイスルーム'), findsOneWidget);
+    expect(find.text('旧ボイスルーム'), findsNothing);
   });
 
-  testWidgets('VoiceStatusBar は syncTick で通話中チャンネル名変更を即座に反映する', (tester) async {
+  testWidgets('VoiceStatusBar は syncTick で通話中ルーム名変更を即座に反映する', (tester) async {
     var currentName = '旧通話ルーム';
     when(() => room.getLocalizedDisplayname()).thenAnswer((_) => currentName);
 

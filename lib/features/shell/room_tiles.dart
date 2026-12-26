@@ -1,4 +1,4 @@
-// サイドバーのテキストチャンネル・ボイスチャンネルの行。
+// サイドバーのテキストルーム・ボイスルームの行。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,66 +16,69 @@ import '../voice/voice_providers.dart';
 import 'sidebar_tile.dart';
 import 'voice_participant_row.dart';
 
-/// 参加処理中のルーム ID（同一チャンネルの二重タップで重複リクエストしない）。
+/// 参加処理中のルーム ID（同一ルームの二重タップで重複リクエストしない）。
 final Set<String> _joiningRoomIds = {};
 
 /// 未参加なら参加してから開く。参加できなければスナックバーで知らせて false を返す。
 Future<bool> _openOrJoin(
   BuildContext context,
   WidgetRef ref,
-  ChannelEntry ch, {
+  RoomEntry entry, {
   MainView view = MainView.chat,
 }) async {
-  if (!_joiningRoomIds.add(ch.roomId)) return false;
+  if (!_joiningRoomIds.add(entry.roomId)) return false;
   var ok = false;
   try {
     final client = ref.read(clientProvider);
     final nav = ref.read(navProvider.notifier);
     final spaceId = ref.read(navProvider).spaceId;
     await runUiAction(context, () async {
-      if (!ch.joined) {
-        await joinChannel(client, ch);
+      if (!entry.joined) {
+        await joinRoom(client, entry);
         // 未参加の子スペースに参加した場合だけ階層を取り直す。
-        if (spaceId != null && !ch.parentSpaceJoined && context.mounted) {
+        if (spaceId != null && !entry.parentSpaceJoined && context.mounted) {
           ref.invalidate(spaceHierarchyProvider(spaceId));
         }
       }
-      nav.openRoom(ch.roomId, view: view);
+      nav.openRoom(entry.roomId, view: view);
       ok = true;
-    }, errorMessage: context.l10n.shellJoinChannelFailed);
+    }, errorMessage: context.l10n.shellJoinRoomFailed);
   } finally {
-    _joiningRoomIds.remove(ch.roomId);
+    _joiningRoomIds.remove(entry.roomId);
   }
   return ok;
 }
 
-class TextChannelTile extends ConsumerWidget {
-  const TextChannelTile({
+class TextRoomTile extends ConsumerWidget {
+  const TextRoomTile({
     super.key,
     required this.entry,
     required this.selected,
     this.onNavigate,
   });
-  final ChannelEntry entry;
+  final RoomEntry entry;
   final bool selected;
   final VoidCallback? onNavigate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final unread = entry.unread > 0 || entry.highlight > 0;
     final style = selected
-        ? MvText.channel.copyWith(
-            color: MvColors.accentText,
+        ? text.room.copyWith(
+            color: colors.accentText,
             fontWeight: FontWeight.w700,
           )
         : unread
-        ? MvText.channel.copyWith(
-            color: MvColors.textStrong,
+        ? text.room.copyWith(
+            color: colors.textStrong,
             fontWeight: FontWeight.w700,
           )
         : entry.joined
-        ? MvText.channel
-        : MvText.channel.copyWith(color: MvColors.textDim);
+        ? text.room
+        : text.room.copyWith(color: colors.textDim);
     return SidebarTile(
       selected: selected,
       onTap: () async {
@@ -87,7 +90,7 @@ class TextChannelTile extends ConsumerWidget {
         style: TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w700,
-          color: selected ? MvColors.accentBright : MvColors.textDim,
+          color: selected ? colors.accentBright : colors.textDim,
         ),
       ),
       unreadDot: unread && !selected,
@@ -95,35 +98,34 @@ class TextChannelTile extends ConsumerWidget {
       trailing: [
         if (entry.highlight > 0) MvCountBadge(entry.highlight),
         if (selected && entry.encrypted)
-          const Icon(
-            Icons.lock_outline,
-            size: 14,
-            color: MvColors.accentBright,
-          ),
+          Icon(Icons.lock_outline, size: 14, color: colors.accentBright),
         if (!entry.joined)
           Text(
             context.l10n.shellJoin,
-            style: const TextStyle(fontSize: 10.5, color: MvColors.textDim),
+            style: TextStyle(fontSize: 10.5, color: colors.textDim),
           ),
       ],
     );
   }
 }
 
-/// ボイスチャンネルと、その下の参加者（自分が参加していなくても表示する）。
-class VoiceChannelTile extends ConsumerWidget {
-  const VoiceChannelTile({
+/// ボイスルームと、その下の参加者（自分が参加していなくても表示する）。
+class VoiceRoomTile extends ConsumerWidget {
+  const VoiceRoomTile({
     super.key,
     required this.entry,
     required this.selected,
     this.onNavigate,
   });
-  final ChannelEntry entry;
+  final RoomEntry entry;
   final bool selected;
   final VoidCallback? onNavigate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final participants =
         ref.watch(roomVoiceParticipantsProvider(entry.roomId)).value ??
         const [];
@@ -146,31 +148,31 @@ class VoiceChannelTile extends ConsumerWidget {
       leading: Icon(
         Icons.volume_up_outlined,
         size: 17,
-        color: inThis || selected ? MvColors.accentBright : MvColors.textDim,
+        color: inThis || selected ? colors.accentBright : colors.textDim,
       ),
       title: Text(
         entry.name,
         overflow: TextOverflow.ellipsis,
         style: inThis || selected
-            ? MvText.channel.copyWith(
-                color: MvColors.accentText,
+            ? text.room.copyWith(
+                color: colors.accentText,
                 fontWeight: FontWeight.w700,
               )
             : entry.joined
-            ? MvText.channel
-            : MvText.channel.copyWith(color: MvColors.textDim),
+            ? text.room
+            : text.room.copyWith(color: colors.textDim),
       ),
       trailing: [
         if (!entry.joined && !inThis)
           Text(
             context.l10n.shellJoin,
-            style: const TextStyle(fontSize: 10.5, color: MvColors.textDim),
+            style: TextStyle(fontSize: 10.5, color: colors.textDim),
           ),
         if (active)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
             decoration: BoxDecoration(
-              color: inThis ? MvColors.accentSurface : MvColors.input,
+              color: inThis ? colors.accentSurface : colors.input,
               borderRadius: MvRadius.brPill,
             ),
             child: Text(
@@ -178,7 +180,7 @@ class VoiceChannelTile extends ConsumerWidget {
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,
-                color: inThis ? MvColors.accentText : MvColors.textMuted,
+                color: inThis ? colors.accentText : colors.textMuted,
               ),
             ),
           ),
@@ -202,17 +204,17 @@ class VoiceChannelTile extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
         color: inThis
-            ? MvColors.accentSurface.withValues(alpha: 0.35)
+            ? colors.accentSurface.withValues(alpha: 0.35)
             : selected
-            ? MvColors.accentSurface.withValues(alpha: 0.2)
-            : MvColors.cardRaised,
+            ? colors.accentSurface.withValues(alpha: 0.2)
+            : colors.cardRaised,
         borderRadius: MvRadius.brLg,
         border: Border.all(
           color: inThis
-              ? MvColors.accent
+              ? colors.accent
               : selected
-              ? MvColors.accent.withValues(alpha: 0.6)
-              : MvColors.border,
+              ? colors.accent.withValues(alpha: 0.6)
+              : colors.border,
           width: inThis
               ? 1.5
               : selected

@@ -66,6 +66,7 @@ class ZoomableVideoViewport extends StatefulWidget {
     this.onZoomChanged,
     this.onDoubleTap,
     this.borderRadius = MvRadius.brXl,
+    this.backgroundColor,
   });
 
   final Widget child;
@@ -84,6 +85,9 @@ class ZoomableVideoViewport extends StatefulWidget {
 
   /// 映像表示枠の角丸。フルスクリーンでは [BorderRadius.zero] を渡す。
   final BorderRadius borderRadius;
+
+  /// 映像の背景色。未指定ならテーマの background を使う。
+  final Color? backgroundColor;
 
   @override
   State<ZoomableVideoViewport> createState() => ZoomableVideoViewportState();
@@ -206,6 +210,8 @@ class ZoomableVideoViewportState extends State<ZoomableVideoViewport> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
@@ -216,7 +222,7 @@ class ZoomableVideoViewportState extends State<ZoomableVideoViewport> {
           child: ClipRRect(
             borderRadius: widget.borderRadius,
             child: ColoredBox(
-              color: MvColors.background,
+              color: widget.backgroundColor ?? colors.background,
               child: InteractiveViewer(
                 transformationController: _controller,
                 minScale: widget.minScale,

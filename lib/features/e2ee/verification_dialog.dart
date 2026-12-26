@@ -92,6 +92,8 @@ class _VerificationDialogState extends State<VerificationDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final (title, body, actions) = _content(context);
     return AlertDialog(
       title: Text(title),
@@ -106,7 +108,7 @@ class _VerificationDialogState extends State<VerificationDialog> {
               const SizedBox(height: 12),
               Text(
                 _error!,
-                style: const TextStyle(color: MvColors.danger, fontSize: 12),
+                style: TextStyle(color: colors.danger, fontSize: 12),
               ),
             ],
           ],
@@ -118,6 +120,8 @@ class _VerificationDialogState extends State<VerificationDialog> {
 
   (String, Widget, List<Widget>) _content(BuildContext context) {
     final l10n = context.l10n;
+    final colors = context.appColors;
+    final text = context.appText;
     Widget cancel([String? label]) => TextButton(
       onPressed: _busy
           ? null
@@ -133,7 +137,7 @@ class _VerificationDialogState extends State<VerificationDialog> {
           v.canceledReason ?? v.canceledCode ?? l10n.e2eeVerifyUnknownReason;
       return (
         l10n.e2eeVerifyCanceledTitle,
-        Text(l10n.e2eeVerifyCanceledReason(reason), style: MvText.dim),
+        Text(l10n.e2eeVerifyCanceledReason(reason), style: text.dim),
         [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -219,7 +223,7 @@ class _VerificationDialogState extends State<VerificationDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(l10n.e2eeVerifyRecoveryKeyBody, style: MvText.dim),
+              Text(l10n.e2eeVerifyRecoveryKeyBody, style: text.dim),
               const SizedBox(height: 12),
               TextField(
                 controller: _ssssInput,
@@ -258,7 +262,7 @@ class _VerificationDialogState extends State<VerificationDialog> {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(l10n.e2eeVerifyEmojiBody, style: MvText.dim),
+              Text(l10n.e2eeVerifyEmojiBody, style: text.dim),
               const SizedBox(height: 16),
               if (emojis.isNotEmpty)
                 Wrap(
@@ -275,7 +279,7 @@ class _VerificationDialogState extends State<VerificationDialog> {
                             const SizedBox(height: 4),
                             Text(
                               e.name,
-                              style: MvText.dim,
+                              style: text.dim,
                               textAlign: TextAlign.center,
                             ),
                           ],
@@ -309,7 +313,7 @@ class _VerificationDialogState extends State<VerificationDialog> {
           l10n.e2eeVerifyDoneTitle,
           Row(
             children: [
-              const Icon(Icons.verified_user, color: MvColors.accentBright),
+              Icon(Icons.verified_user, color: colors.accentBright),
               const SizedBox(width: 10),
               Expanded(child: Text(l10n.e2eeVerifyDoneBody)),
             ],

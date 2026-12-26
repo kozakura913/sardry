@@ -24,6 +24,8 @@ class SourceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final thumbnail = source.thumbnail;
     return Semantics(
       key: testKey,
@@ -44,10 +46,10 @@ class SourceCard extends StatelessWidget {
               duration: const Duration(milliseconds: 120),
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: selected ? MvColors.accentSurface : MvColors.cardRaised,
+                color: selected ? colors.accentSurface : colors.cardRaised,
                 borderRadius: MvRadius.brLg,
                 border: Border.all(
-                  color: selected ? MvColors.accentBright : MvColors.border,
+                  color: selected ? colors.accentBright : colors.border,
                   width: selected ? 2 : 1,
                 ),
               ),
@@ -56,12 +58,12 @@ class SourceCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: thumbnail == null || thumbnail.isEmpty
-                        ? _placeholder()
+                        ? _placeholder(colors)
                         : Image.memory(
                             thumbnail,
                             fit: BoxFit.cover,
                             gaplessPlayback: true,
-                            errorBuilder: (_, _, _) => _placeholder(),
+                            errorBuilder: (_, _, _) => _placeholder(colors),
                           ),
                   ),
                   Padding(
@@ -77,8 +79,8 @@ class SourceCard extends StatelessWidget {
                                 : Icons.monitor_outlined,
                             size: 12,
                             color: selected
-                                ? MvColors.accentText
-                                : MvColors.textDim,
+                                ? colors.accentText
+                                : colors.textDim,
                           ),
                         ),
                         const SizedBox(width: 4),
@@ -92,8 +94,8 @@ class SourceCard extends StatelessWidget {
                               height: 1.25,
                               fontWeight: FontWeight.w600,
                               color: selected
-                                  ? MvColors.textStrong
-                                  : MvColors.textSoft,
+                                  ? colors.textStrong
+                                  : colors.textSoft,
                             ),
                           ),
                         ),
@@ -109,13 +111,15 @@ class SourceCard extends StatelessWidget {
     );
   }
 
-  Widget _placeholder() => Container(
-    color: MvColors.input,
-    alignment: Alignment.center,
-    child: Icon(
-      source.isWindow ? Icons.web_asset_outlined : Icons.monitor_outlined,
-      size: 30,
-      color: MvColors.textDim,
-    ),
-  );
+  Widget _placeholder(AppPalette colors) {
+    return Container(
+      color: colors.input,
+      alignment: Alignment.center,
+      child: Icon(
+        source.isWindow ? Icons.web_asset_outlined : Icons.monitor_outlined,
+        size: 30,
+        color: colors.textDim,
+      ),
+    );
+  }
 }

@@ -103,11 +103,13 @@ class PendingAttachmentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final fallback = Center(
       child: Icon(
         pendingFileIcon(file.name),
         size: 28,
-        color: MvColors.textMuted,
+        color: colors.textMuted,
       ),
     );
     return Semantics(
@@ -118,8 +120,8 @@ class PendingAttachmentTile extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             DecoratedBox(
-              decoration: const BoxDecoration(
-                color: MvColors.cardRaised,
+              decoration: BoxDecoration(
+                color: colors.cardRaised,
                 borderRadius: MvRadius.brMd,
               ),
               child: isPreviewableImageName(file.name)
@@ -141,7 +143,7 @@ class PendingAttachmentTile extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: MvRadius.brMd,
-                  border: Border.all(color: MvColors.borderStrong),
+                  border: Border.all(color: colors.borderStrong),
                 ),
               ),
             ),
@@ -170,21 +172,21 @@ class _RemoveAttachmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     return Tooltip(
       message: MaterialLocalizations.of(context).deleteButtonTooltip,
       child: Material(
-        color: MvColors.background.withValues(alpha: 0.82),
-        shape: const CircleBorder(
-          side: BorderSide(color: MvColors.borderStrong),
-        ),
+        color: colors.background.withValues(alpha: 0.82),
+        shape: CircleBorder(side: BorderSide(color: colors.borderStrong)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: buttonKey,
           customBorder: const CircleBorder(),
           onTap: onTap,
-          child: const SizedBox.square(
+          child: SizedBox.square(
             dimension: 20,
-            child: Icon(Icons.close, size: 12, color: MvColors.textStrong),
+            child: Icon(Icons.close, size: 12, color: colors.textStrong),
           ),
         ),
       ),

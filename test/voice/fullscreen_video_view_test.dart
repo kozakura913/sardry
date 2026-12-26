@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matrix/matrix.dart';
+import 'package:sardry/app/theme.dart';
 import 'package:sardry/features/voice/ui/fullscreen_video_view.dart';
 import 'package:sardry/features/voice/ui/zoomable_video_viewport.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
@@ -490,6 +491,137 @@ void main() {
 
       expect(find.text('home'), findsOneWidget);
       expect(restores, 1);
+    });
+  });
+
+  group('フルスクリーンの背景色', () {
+    Widget buildView(AppPalette palette) => MaterialApp(
+      theme: buildAppTheme(palette),
+      locale: const Locale('ja'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: FullscreenVideoView(
+        stream: _stream,
+        video: const ColoredBox(color: Colors.blue),
+        hasAudio: true,
+        isAudioMuted: false,
+        onToggleAudioMute: () {},
+        onOpenAudioMenu: (_) {},
+        onExit: () {},
+      ),
+    );
+
+    Finder findViewportBackground() => find.ancestor(
+      of: find.byType(InteractiveViewer),
+      matching: find.descendant(
+        of: find.byType(ZoomableVideoViewport),
+        matching: find.byType(ColoredBox),
+      ),
+    );
+
+    testWidgets('ライト・ダークテーマのどちらでもビューポートの背景は黒になる', (tester) async {
+      for (final palette in [
+        AppBuiltinThemes.green.light,
+        AppBuiltinThemes.green.dark,
+      ]) {
+        await tester.pumpWidget(buildView(palette));
+        await tester.pumpAndSettle();
+
+        final coloredBox = tester.widget<ColoredBox>(findViewportBackground());
+        expect(coloredBox.color, Colors.black);
+      }
+    });
+
+    testWidgets('読み込み待機中・トラック未到着時のスピナーは白 70% で背景は黒になる', (tester) async {
+      const roomId = '!room:example.org';
+      final waitingController = VoiceController(
+        Client('sardry_fullscreen_waiting_spinner', database: _FakeDb()),
+      );
+      addTearDown(waitingController.dispose);
+      final calls = StreamController<VoiceCallState>();
+      addTearDown(calls.close);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            voiceControllerProvider.overrideWithValue(waitingController),
+            voiceCallStateProvider.overrideWith((ref) => calls.stream),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(AppBuiltinThemes.green.dark),
+            locale: const Locale('ja'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: FullscreenVideoPage(
+              roomId: roomId,
+              streamId: _stream.streamId,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(FullscreenVideoView), findsNothing);
+      expect(
+        tester
+            .widget<CircularProgressIndicator>(
+              find.byType(CircularProgressIndicator),
+            )
+            .color,
+        Colors.white70,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FullscreenVideoPage),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Material && widget.color == Colors.black,
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      final arrivedController = VoiceController(
+        Client('sardry_fullscreen_light_spinner', database: _FakeDb()),
+      );
+      addTearDown(arrivedController.dispose);
+      const call = VoiceCallState(
+        roomId: roomId,
+        status: VoiceConnectionStatus.connected,
+        videoStreams: [_stream],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            voiceControllerProvider.overrideWithValue(arrivedController),
+            voiceCallStateProvider.overrideWith((ref) => Stream.value(call)),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(AppBuiltinThemes.green.light),
+            locale: const Locale('ja'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: FullscreenVideoPage(
+              roomId: roomId,
+              streamId: _stream.streamId,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(FullscreenVideoView), findsOneWidget);
+      expect(
+        tester
+            .widget<CircularProgressIndicator>(
+              find.byType(CircularProgressIndicator),
+            )
+            .color,
+        Colors.white70,
+      );
     });
   });
 }

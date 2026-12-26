@@ -109,6 +109,44 @@ void main() {
     );
   });
 
+  group('formatVoiceError カメラ', () {
+    test('5 種類のカメラエラーを文言へ変換する', () {
+      String format(VoiceCameraErrorCode code) => formatVoiceError(
+        VoiceCameraException(code, StateError('detail')),
+        l10n,
+      );
+
+      expect(
+        format(VoiceCameraErrorCode.disabled),
+        l10n.voiceErrorCameraDisabled,
+      );
+      expect(
+        format(VoiceCameraErrorCode.permissionDenied),
+        l10n.voiceErrorCameraPermissionDenied,
+      );
+      expect(
+        format(VoiceCameraErrorCode.unavailable),
+        l10n.voiceErrorCameraUnavailable,
+      );
+      expect(
+        format(VoiceCameraErrorCode.publishFailed),
+        l10n.voiceErrorCameraPublishFailed,
+      );
+      expect(
+        format(VoiceCameraErrorCode.switchFailed),
+        l10n.voiceErrorCameraSwitchFailed,
+      );
+    });
+
+    test('detail は文言に出さない', () {
+      final message = formatVoiceError(
+        const VoiceCameraException(VoiceCameraErrorCode.unavailable, 'secret'),
+        l10n,
+      );
+      expect(message, isNot(contains('secret')));
+    });
+  });
+
   test('画面共有のエラーは詳細を含む文字列として診断できる', () {
     const error = VoiceScreenShareException(
       VoiceScreenShareErrorCode.unavailable,

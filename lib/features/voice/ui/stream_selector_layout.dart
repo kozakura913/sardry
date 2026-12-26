@@ -32,6 +32,9 @@ class StreamSelectorLayout extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final controller = ref.read(voiceControllerProvider);
     final tileWidth = compact ? 240.0 : 300.0;
     final tileHeight = compact ? 148.0 : 182.0;
@@ -51,7 +54,7 @@ class StreamSelectorLayout extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
             child: Text(
               context.l10n.voiceStreamsTitle(streams.length),
-              style: MvText.user.copyWith(color: MvColors.textSoft),
+              style: text.user.copyWith(color: colors.textSoft),
             ),
           ),
         ),
@@ -97,7 +100,7 @@ class StreamSelectorLayout extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
             child: Text(
               context.l10n.voiceParticipantsTitle(participants.length),
-              style: MvText.user.copyWith(color: MvColors.textSoft),
+              style: text.user.copyWith(color: colors.textSoft),
             ),
           ),
         ),

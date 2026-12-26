@@ -81,6 +81,9 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final usageText = _calculating
         ? l10n.settingsAboutCacheUsageCalculating
@@ -95,13 +98,13 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 8),
-        Text(l10n.settingsAboutDescription, style: MvText.dim),
+        Text(l10n.settingsAboutDescription, style: text.dim),
         const SizedBox(height: 16),
         const SettingsUpdateCard(),
         const SizedBox(height: 16),
         MvCard(
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,12 +117,12 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(l10n.settingsAboutCacheDescription, style: MvText.handle),
+              Text(l10n.settingsAboutCacheDescription, style: text.handle),
               const SizedBox(height: 8),
               Text(
                 usageText,
                 key: const Key('settings.cache.usage'),
-                style: MvText.dim,
+                style: text.dim,
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -150,7 +153,7 @@ class _SettingsAboutSectionState extends ConsumerState<SettingsAboutSection> {
         const SizedBox(height: 16),
         Text(l10n.settingsAboutLicense, style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 4),
-        Text(l10n.settingsAboutCredits, style: MvText.dim),
+        Text(l10n.settingsAboutCredits, style: text.dim),
         const SizedBox(height: 16),
         OutlinedButton(
           onPressed: () => showLicensePage(
@@ -170,6 +173,9 @@ class SettingsUpdateCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final info = ref.watch(buildInfoProvider);
     final settings =
@@ -197,7 +203,7 @@ class SettingsUpdateCard extends ConsumerWidget {
 
     return MvCard(
       shadow: false,
-      color: MvColors.cardRaised,
+      color: colors.cardRaised,
       padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,7 +221,7 @@ class SettingsUpdateCard extends ConsumerWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(l10n.settingsUpdateDescription, style: MvText.handle),
+                    Text(l10n.settingsUpdateDescription, style: text.handle),
                   ],
                 ),
               ),
@@ -232,7 +238,7 @@ class SettingsUpdateCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(statusText(), style: MvText.dim),
+          Text(statusText(), style: text.dim),
           if (info.isCiBuild && settings.enabled) ...[
             const SizedBox(height: 8),
             Wrap(

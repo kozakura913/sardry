@@ -13,16 +13,20 @@ class MembersToggle extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
     final nav = ref.watch(navProvider);
     final on =
         onOpenMembers == null &&
         nav.showRightPanel &&
         nav.rightPanel == RightPanel.members;
     return Material(
-      color: on ? MvColors.accentSurface : MvColors.input,
+      color: on ? colors.accentSurface : colors.input,
       shape: CircleBorder(
         side: BorderSide(
-          color: on ? MvColors.accentBright : Colors.transparent,
+          color: on
+              ? colors.accentBright
+              : colors.accentBright.withValues(alpha: 0),
         ),
       ),
       child: InkWell(
@@ -44,7 +48,7 @@ class MembersToggle extends ConsumerWidget {
             child: Icon(
               Icons.group_outlined,
               size: 18,
-              color: on ? MvColors.accentBright : MvColors.text,
+              color: on ? colors.accentBright : colors.text,
             ),
           ),
         ),

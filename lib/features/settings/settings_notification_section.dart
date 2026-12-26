@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import '../../app/widgets/mv_card.dart';
-import '../../platform/desktop_shell.dart';
 import '../../platform/notification_settings.dart';
 
 class SettingsNotificationSection extends ConsumerWidget {
@@ -16,6 +15,9 @@ class SettingsNotificationSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final s =
         ref.watch(notificationSettingsProvider).value ??
@@ -31,7 +33,7 @@ class SettingsNotificationSection extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: MvCard(
         shadow: false,
-        color: MvColors.cardRaised,
+        color: colors.cardRaised,
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
         child: Row(
           children: [
@@ -43,10 +45,10 @@ class SettingsNotificationSection extends ConsumerWidget {
                     title,
                     style: TextStyle(
                       fontSize: 13,
-                      color: enabled ? null : MvColors.textMuted,
+                      color: enabled ? null : colors.textMuted,
                     ),
                   ),
-                  Text(sub, style: MvText.handle),
+                  Text(sub, style: text.handle),
                 ],
               ),
             ),
@@ -83,15 +85,8 @@ class SettingsNotificationSection extends ConsumerWidget {
           (v) => s.copyWith(playSound: v),
           enabled: s.enabled,
         ),
-        if (isDesktop)
-          toggle(
-            l10n.settingsNotificationsCloseToTray,
-            l10n.settingsNotificationsCloseToTraySub,
-            s.closeToTray,
-            (v) => s.copyWith(closeToTray: v),
-          ),
         const SizedBox(height: 8),
-        Text(l10n.settingsNotificationsFocusedNote, style: MvText.dim),
+        Text(l10n.settingsNotificationsFocusedNote, style: text.dim),
       ],
     );
   }

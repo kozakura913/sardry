@@ -50,6 +50,74 @@ void main() {
       expect(controller.pruneToActive({'a|screenShare'}), isTrue);
       expect(controller.watchedStreamIds, {'a|screenShare'});
     });
+
+    test('minimizeStream / restoreMinimizedStream は視聴中の配信だけを最小化・復元する', () {
+      final controller = createController();
+      controller.minimizeStream('a|screenShare');
+      expect(controller.minimizedStreamIds, isEmpty);
+
+      controller.addLocalWatch('a|screenShare');
+      controller.addLocalWatch('b|camera');
+      controller.minimizeStream('a|screenShare');
+      expect(controller.watchedStreamIds, {'a|screenShare', 'b|camera'});
+      expect(controller.minimizedStreamIds, {'a|screenShare'});
+
+      controller.restoreMinimizedStream('a|screenShare');
+      expect(controller.watchedStreamIds, {'a|screenShare', 'b|camera'});
+      expect(controller.minimizedStreamIds, isEmpty);
+
+      // 視聴していない配信の復元は何もしない。
+      controller.restoreMinimizedStream('c|screenShare');
+      expect(controller.minimizedStreamIds, isEmpty);
+    });
+
+    test('removeLocalWatch / clearWatched は最小化状態も解除する', () {
+      final controller = createController();
+      controller.addLocalWatch('a|screenShare');
+      controller.addLocalWatch('b|camera');
+      controller.minimizeStream('a|screenShare');
+      controller.minimizeStream('b|camera');
+
+      controller.removeLocalWatch('a|screenShare');
+      expect(controller.watchedStreamIds, {'b|camera'});
+      expect(controller.minimizedStreamIds, {'b|camera'});
+
+      controller.clearWatched();
+      expect(controller.watchedStreamIds, isEmpty);
+      expect(controller.minimizedStreamIds, isEmpty);
+    });
+
+    test('migrateWatchedIds は最小化中の配信 ID も同じ対応で移行する', () {
+      final controller = createController();
+      controller.addLocalWatch('hashA|screenShare');
+      controller.addLocalWatch('keep|camera');
+      controller.minimizeStream('hashA|screenShare');
+
+      controller.migrateWatchedIds({'hashA': '@alice:example.org|DEV1'});
+
+      expect(controller.watchedStreamIds, {
+        '@alice:example.org|DEV1|screenShare',
+        'keep|camera',
+      });
+      expect(controller.minimizedStreamIds, {
+        '@alice:example.org|DEV1|screenShare',
+      });
+    });
+
+    test('pruneToActive は終了した配信を最小化状態からも削除し、変化を返す', () {
+      final controller = createController();
+      controller.addLocalWatch('a|screenShare');
+      controller.addLocalWatch('b|camera');
+      controller.minimizeStream('a|screenShare');
+
+      // 視聴状態が変わらない場合は false。
+      expect(controller.pruneToActive({'a|screenShare', 'b|camera'}), isFalse);
+
+      // 最小化中の配信だけが終了しても true を返す。
+      expect(controller.pruneToActive({'b|camera'}), isTrue);
+      expect(controller.watchedStreamIds, {'b|camera'});
+      expect(controller.minimizedStreamIds, isEmpty);
+    });
   });
 
   group('VoiceTrackSubscriptionController 自動視聴ベースライン', () {

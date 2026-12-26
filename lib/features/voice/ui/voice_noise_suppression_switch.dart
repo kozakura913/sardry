@@ -20,6 +20,8 @@ class VoiceNoiseSuppressionSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     Widget seg(NoiseSuppressionMode m, String label, {bool enabled = true}) {
       final on = m == value;
       return Expanded(
@@ -31,7 +33,7 @@ class VoiceNoiseSuppressionSwitch extends StatelessWidget {
               duration: const Duration(milliseconds: 120),
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
-                gradient: on ? MvColors.accentGradient : null,
+                gradient: on ? colors.accentGradient : null,
                 borderRadius: MvRadius.brPill,
               ),
               alignment: Alignment.center,
@@ -41,10 +43,10 @@ class VoiceNoiseSuppressionSwitch extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
                   color: on
-                      ? MvColors.onAccent
+                      ? colors.onAccent
                       : enabled
-                      ? MvColors.textMuted
-                      : MvColors.textDim,
+                      ? colors.textMuted
+                      : colors.textDim,
                 ),
               ),
             ),
@@ -56,9 +58,9 @@ class VoiceNoiseSuppressionSwitch extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: MvColors.input,
+        color: colors.input,
         borderRadius: MvRadius.brPill,
-        border: Border.all(color: MvColors.border),
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         children: [

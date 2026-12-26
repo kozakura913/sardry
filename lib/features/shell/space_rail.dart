@@ -1,4 +1,4 @@
-// 最左ペイン（サーバーレール）。
+// 最左ペイン（スペースレール）。
 //
 // 上: ホーム（DM）、スペース一覧、スペースの追加
 // 下: 設定ボタンと自分のアイコン（ステータス・アカウントメニュー）
@@ -20,14 +20,16 @@ import '../settings/settings_page.dart';
 import '../spaces/space_actions.dart';
 import '../spaces/space_tree.dart';
 
-class ServerRail extends ConsumerWidget {
-  const ServerRail({super.key, this.onNavigate});
+class SpaceRail extends ConsumerWidget {
+  const SpaceRail({super.key, this.onNavigate});
 
   /// モバイルで項目を選んだあとにドロワーを閉じないためのフック（任意）。
   final VoidCallback? onNavigate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
     final client = ref.watch(clientProvider);
     ref.watch(syncTickProvider);
     final nav = ref.watch(navProvider);
@@ -43,7 +45,7 @@ class ServerRail extends ConsumerWidget {
     return MvCard(
       shadow: false,
       child: SizedBox(
-        width: MvSize.serverRail,
+        width: MvSize.spaceRail,
         child: Column(
           children: [
             const SizedBox(height: 10),
@@ -91,14 +93,11 @@ class ServerRail extends ConsumerWidget {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: MvColors.accent,
+                                color: colors.accent,
                                 width: 1.4,
                               ),
                             ),
-                            child: const Icon(
-                              Icons.add,
-                              color: MvColors.accentBright,
-                            ),
+                            child: Icon(Icons.add, color: colors.accentBright),
                           ),
                         ),
                       ),
@@ -154,6 +153,8 @@ class _RailItemState extends State<_RailItem> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final selected = widget.selected;
     const size = 46.0;
     final Widget face = widget.name != null
@@ -168,15 +169,13 @@ class _RailItemState extends State<_RailItem> {
             width: size,
             height: size,
             decoration: BoxDecoration(
-              color: selected ? null : MvColors.input,
-              gradient: selected ? MvColors.accentGradient : null,
+              color: selected ? null : colors.input,
+              gradient: selected ? colors.accentGradient : null,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
             child: DefaultTextStyle.merge(
-              style: TextStyle(
-                color: selected ? MvColors.onAccent : MvColors.text,
-              ),
+              style: TextStyle(color: selected ? colors.onAccent : colors.text),
               child: widget.child!,
             ),
           );
@@ -188,8 +187,8 @@ class _RailItemState extends State<_RailItem> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: selected && widget.name != null
-              ? MvColors.accentBright
-              : Colors.transparent,
+              ? colors.accentBright
+              : colors.accentBright.withValues(alpha: 0),
           width: 2,
         ),
       ),
@@ -208,7 +207,7 @@ class _RailItemState extends State<_RailItem> {
           child: GestureDetector(
             onTap: widget.onTap,
             child: SizedBox(
-              width: MvSize.serverRail,
+              width: MvSize.spaceRail,
               height: 54,
               child: Stack(
                 alignment: Alignment.center,
@@ -223,9 +222,9 @@ class _RailItemState extends State<_RailItem> {
                       height: selected
                           ? 36
                           : (_hover ? 18 : (widget.unread.unread ? 8 : 0)),
-                      decoration: const BoxDecoration(
-                        color: MvColors.accentBright,
-                        borderRadius: BorderRadius.horizontal(
+                      decoration: BoxDecoration(
+                        color: colors.accentBright,
+                        borderRadius: const BorderRadius.horizontal(
                           right: Radius.circular(4),
                         ),
                       ),
@@ -253,6 +252,9 @@ class _SelfAvatar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final client = ref.watch(clientProvider);
     return FutureBuilder<Profile>(
       future: client.fetchOwnProfile(),
@@ -275,8 +277,8 @@ class _SelfAvatar extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name, style: MvText.user),
-                  Text(client.userID ?? '', style: MvText.handle),
+                  Text(name, style: text.user),
+                  Text(client.userID ?? '', style: text.handle),
                 ],
               ),
             ),
@@ -289,7 +291,7 @@ class _SelfAvatar extends ConsumerWidget {
               value: 'logout',
               child: Text(
                 context.l10n.shellLogout,
-                style: const TextStyle(color: MvColors.danger),
+                style: TextStyle(color: colors.danger),
               ),
             ),
           ],

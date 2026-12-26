@@ -1,4 +1,4 @@
-// 未参加チャンネル・カテゴリのスペース階層キャッシュ自動更新と手動更新のテスト（Issue #61）。
+// 未参加ルーム・カテゴリのスペース階層キャッシュ自動更新と手動更新のテスト（Issue #61）。
 
 import 'dart:async';
 
@@ -14,7 +14,10 @@ import 'package:mocktail/mocktail.dart';
 import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/shell/space_list.dart';
 import 'package:sardry/features/spaces/space_actions.dart';
+import 'package:sardry/features/spaces/space_hierarchy_cache.dart';
+import 'package:sardry/features/spaces/space_tree.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockClient extends Mock implements Client {}
 
@@ -24,7 +27,7 @@ class _MockStrippedStateEvent extends Mock implements StrippedStateEvent {}
 
 const _spaceId = '!space:example.org';
 const _childSpaceId = '!child-space:example.org';
-const _unjoinedChannelId = '!unjoined:example.org';
+const _unjoinedRoomId = '!unjoined:example.org';
 const _unrelatedRoomId = '!unrelated:example.org';
 const _testDebounce = Duration(milliseconds: 20);
 
@@ -66,6 +69,7 @@ _MockRoom _mockSpaceRoom(String id, List<SpaceChild> children) {
   when(() => room.highlightCount).thenReturn(0);
   when(() => room.encrypted).thenReturn(false);
   when(() => room.topic).thenReturn('');
+  when(() => room.canonicalAlias).thenReturn(const RoomAlias(''));
   when(() => room.canChangeStateEvent(EventTypes.SpaceChild)).thenReturn(true);
   return room;
 }
@@ -80,26 +84,24 @@ void main() {
   });
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     client = _MockClient();
     roomStateController = CachedStreamController();
     when(() => client.onRoomState).thenReturn(roomStateController);
     when(() => client.getRoomById(any())).thenReturn(null);
   });
 
-  Future<void> waitForChannelName(
-    ProviderContainer container,
-    String name,
-  ) async {
+  Future<void> waitForRoomName(ProviderContainer container, String name) async {
     if (container
             .read(spaceHierarchyProvider(_spaceId))
-            .value?[_unjoinedChannelId]
+            .value?[_unjoinedRoomId]
             ?.name ==
         name) {
       return;
     }
     final completer = Completer<void>();
     final sub = container.listen(spaceHierarchyProvider(_spaceId), (_, next) {
-      if (next.value?[_unjoinedChannelId]?.name == name &&
+      if (next.value?[_unjoinedRoomId]?.name == name &&
           !completer.isCompleted) {
         completer.complete();
       }
@@ -115,7 +117,7 @@ void main() {
     await roomStateController.close();
   });
 
-  test('定期更新で未参加チャンネル名の変更が自動反映される', () async {
+  test('定期更新で未参加ルーム名の変更が自動反映される', () async {
     var callCount = 0;
     when(
       () => client.getSpaceHierarchy(
@@ -126,7 +128,7 @@ void main() {
     ).thenAnswer((_) async {
       callCount++;
       return _hierarchyResponse([
-        _chunk(_unjoinedChannelId, callCount == 1 ? '旧チャンネル名' : '新チャンネル名'),
+        _chunk(_unjoinedRoomId, callCount == 1 ? '旧ルーム名' : '新ルーム名'),
       ]);
     });
 
@@ -143,18 +145,18 @@ void main() {
 
     final updated = Completer<String>();
     final sub = container.listen(spaceHierarchyProvider(_spaceId), (_, next) {
-      final name = next.value?[_unjoinedChannelId]?.name;
-      if (name == '新チャンネル名' && !updated.isCompleted) {
+      final name = next.value?[_unjoinedRoomId]?.name;
+      if (name == '新ルーム名' && !updated.isCompleted) {
         updated.complete(name);
       }
     }, fireImmediately: true);
     addTearDown(sub.close);
 
     final first = await container.read(spaceHierarchyProvider(_spaceId).future);
-    expect(first[_unjoinedChannelId]?.name, '旧チャンネル名');
+    expect(first[_unjoinedRoomId]?.name, '旧ルーム名');
 
     final secondName = await updated.future.timeout(const Duration(seconds: 2));
-    expect(secondName, '新チャンネル名');
+    expect(secondName, '新ルーム名');
     expect(callCount, greaterThanOrEqualTo(2));
   });
 
@@ -172,7 +174,7 @@ void main() {
       ),
     ).thenAnswer((_) async {
       callCount++;
-      return _hierarchyResponse([_chunk(_unjoinedChannelId, '名前$callCount')]);
+      return _hierarchyResponse([_chunk(_unjoinedRoomId, '名前$callCount')]);
     });
 
     final container = ProviderContainer(
@@ -190,7 +192,7 @@ void main() {
     expect(
       (await container.read(
         spaceHierarchyProvider(_spaceId).future,
-      ))[_unjoinedChannelId]?.name,
+      ))[_unjoinedRoomId]?.name,
       '名前1',
     );
 
@@ -216,25 +218,25 @@ void main() {
     final childEvent = _MockStrippedStateEvent();
     when(() => childEvent.type).thenReturn(EventTypes.SpaceChild);
     roomStateController.add((roomId: _spaceId, state: childEvent));
-    await waitForChannelName(container, '名前2');
+    await waitForRoomName(container, '名前2');
     expect(callCount, 2);
     expect(
       container
           .read(spaceHierarchyProvider(_spaceId))
-          .value?[_unjoinedChannelId]
+          .value?[_unjoinedRoomId]
           ?.name,
       '名前2',
     );
 
     // 子スペースの m.space.child 更新でも再取得する。
     roomStateController.add((roomId: _childSpaceId, state: childEvent));
-    await waitForChannelName(container, '名前3');
+    await waitForRoomName(container, '名前3');
     await _waitForDebounce();
     expect(callCount, 3);
     expect(
       container
           .read(spaceHierarchyProvider(_spaceId))
-          .value?[_unjoinedChannelId]
+          .value?[_unjoinedRoomId]
           ?.name,
       '名前3',
     );
@@ -258,7 +260,7 @@ void main() {
       if (callCount == 2 && !refreshStarted.isCompleted) {
         refreshStarted.complete();
       }
-      return _hierarchyResponse([_chunk(_unjoinedChannelId, '名前$callCount')]);
+      return _hierarchyResponse([_chunk(_unjoinedRoomId, '名前$callCount')]);
     });
 
     final container = ProviderContainer(
@@ -276,7 +278,7 @@ void main() {
     expect(
       (await container.read(
         spaceHierarchyProvider(_spaceId).future,
-      ))[_unjoinedChannelId]?.name,
+      ))[_unjoinedRoomId]?.name,
       '名前1',
     );
     expect(callCount, 1);
@@ -295,13 +297,13 @@ void main() {
     expect(
       container
           .read(spaceHierarchyProvider(_spaceId))
-          .value?[_unjoinedChannelId]
+          .value?[_unjoinedRoomId]
           ?.name,
       '名前2',
     );
   });
 
-  test('再取得が一時失敗しても直前の未参加チャンネル情報を保持する', () async {
+  test('再取得が一時失敗しても直前の未参加ルーム情報を保持する', () async {
     var callCount = 0;
     when(
       () => client.getSpaceHierarchy(
@@ -312,7 +314,7 @@ void main() {
     ).thenAnswer((_) async {
       callCount++;
       if (callCount == 1) {
-        return _hierarchyResponse([_chunk(_unjoinedChannelId, '初期チャンネル名')]);
+        return _hierarchyResponse([_chunk(_unjoinedRoomId, '初期ルーム名')]);
       }
       throw Exception('temporary network error');
     });
@@ -328,8 +330,18 @@ void main() {
     final sub = container.listen(spaceHierarchyProvider(_spaceId), (_, _) {});
     addTearDown(sub.close);
 
+    final store = container.read(spaceHierarchyCacheStoreProvider);
     final first = await container.read(spaceHierarchyProvider(_spaceId).future);
-    expect(first[_unjoinedChannelId]?.name, '初期チャンネル名');
+    expect(first[_unjoinedRoomId]?.name, '初期ルーム名');
+    await pumpEventQueue();
+    await store.idle;
+    expect(
+      container
+          .read(spaceHierarchyCacheProvider)[_spaceId]?[_unjoinedRoomId]
+          ?.name,
+      '初期ルーム名',
+    );
+    expect((await store.load())[_spaceId]?[_unjoinedRoomId]?.name, '初期ルーム名');
 
     container.invalidate(spaceHierarchyProvider(_spaceId));
     await expectLater(
@@ -340,13 +352,61 @@ void main() {
     // AsyncError でも .value は直前の成功データを保持する。
     final state = container.read(spaceHierarchyProvider(_spaceId));
     expect(state.hasError, isTrue);
-    expect(state.value?[_unjoinedChannelId]?.name, '初期チャンネル名');
+    expect(state.value?[_unjoinedRoomId]?.name, '初期ルーム名');
+    expect(
+      container
+          .read(spaceHierarchyCacheProvider)[_spaceId]?[_unjoinedRoomId]
+          ?.name,
+      '初期ルーム名',
+    );
+    expect((await store.load())[_spaceId]?[_unjoinedRoomId]?.name, '初期ルーム名');
   });
 
-  testWidgets('SpaceList の引っ張り更新で未参加チャンネル名が更新される', (tester) async {
-    final spaceRoom = _mockSpaceRoom(_spaceId, [
-      _spaceChild(_unjoinedChannelId),
-    ]);
+  testWidgets('SpaceList は階層取得に失敗してもキャッシュを表示する', (tester) async {
+    final spaceRoom = _mockSpaceRoom(_spaceId, [_spaceChild(_unjoinedRoomId)]);
+    when(() => client.getRoomById(const RoomId(_spaceId)))
+        .thenReturn(spaceRoom);
+    when(
+      () => client.getSpaceHierarchy(
+        const RoomId(_spaceId),
+        maxDepth: any(named: 'maxDepth'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) async => throw Exception('offline'));
+
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(client),
+        syncTickProvider.overrideWithValue(const AsyncData(0)),
+        spaceHierarchyRefreshIntervalProvider.overrideWithValue(Duration.zero),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(spaceHierarchyCacheProvider.notifier).put(_spaceId, {
+      _unjoinedRoomId: const SpaceRoomInfo(
+        id: _unjoinedRoomId,
+        name: 'キャッシュ表示',
+      ),
+    });
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('ja'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: SpaceList(spaceId: _spaceId)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('キャッシュ表示'), findsOneWidget);
+  });
+
+  testWidgets('SpaceList の引っ張り更新で未参加ルーム名が更新される', (tester) async {
+    final spaceRoom = _mockSpaceRoom(_spaceId, [_spaceChild(_unjoinedRoomId)]);
     when(() => client.getRoomById(const RoomId(_spaceId)))
         .thenReturn(spaceRoom);
 
@@ -360,7 +420,7 @@ void main() {
     ).thenAnswer((_) async {
       callCount++;
       return _hierarchyResponse([
-        _chunk(_unjoinedChannelId, callCount == 1 ? '未参加・旧名' : '未参加・新名'),
+        _chunk(_unjoinedRoomId, callCount == 1 ? '未参加・旧名' : '未参加・新名'),
       ]);
     });
 

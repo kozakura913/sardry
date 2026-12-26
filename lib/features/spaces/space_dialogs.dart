@@ -1,4 +1,4 @@
-// スペース・チャンネル・DM 作成のダイアログ UI。
+// スペース・ルーム・DM 作成のダイアログ UI。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,11 +16,11 @@ import 'space_tree.dart';
 void _toast(String text) =>
     rootMessengerKey.currentState?.showSnackBar(SnackBar(content: Text(text)));
 
-Future<void> showCreateChannelDialog(
+Future<void> showCreateRoomDialog(
   BuildContext context,
   WidgetRef ref, {
   required Room parent,
-  ChannelKind kind = ChannelKind.text,
+  RoomKind kind = RoomKind.text,
 }) async {
   final l10n = context.l10n;
   final name = TextEditingController();
@@ -31,7 +31,7 @@ Future<void> showCreateChannelDialog(
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
         title: Text(
-          l10n.spacesCreateChannelTitle(parent.getLocalizedDisplayname()),
+          l10n.spacesCreateRoomTitle(parent.getLocalizedDisplayname()),
         ),
         content: SizedBox(
           width: 400,
@@ -39,17 +39,17 @@ Future<void> showCreateChannelDialog(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SegmentedButton<ChannelKind>(
+              SegmentedButton<RoomKind>(
                 segments: [
                   ButtonSegment(
-                    value: ChannelKind.text,
+                    value: RoomKind.text,
                     icon: const Icon(Icons.tag),
-                    label: Text(l10n.spacesChannelKindText),
+                    label: Text(l10n.spacesRoomKindText),
                   ),
                   ButtonSegment(
-                    value: ChannelKind.voice,
+                    value: RoomKind.voice,
                     icon: const Icon(Icons.volume_up_outlined),
-                    label: Text(l10n.spacesChannelKindVoice),
+                    label: Text(l10n.spacesRoomKindVoice),
                   ),
                 ],
                 selected: {selected},
@@ -59,9 +59,7 @@ Future<void> showCreateChannelDialog(
               TextField(
                 controller: name,
                 autofocus: true,
-                decoration: InputDecoration(
-                  hintText: l10n.spacesChannelNameHint,
-                ),
+                decoration: InputDecoration(hintText: l10n.spacesRoomNameHint),
                 onSubmitted: (_) => Navigator.pop(context, true),
               ),
               const SizedBox(height: 8),
@@ -70,12 +68,12 @@ Future<void> showCreateChannelDialog(
                 value: encrypted,
                 onChanged: (v) => setState(() => encrypted = v),
                 title: Text(
-                  l10n.spacesChannelEncrypted,
+                  l10n.spacesRoomEncrypted,
                   style: const TextStyle(fontSize: 13),
                 ),
                 subtitle: Text(
-                  l10n.spacesChannelEncryptionIrreversible,
-                  style: MvText.dim,
+                  l10n.spacesRoomEncryptionIrreversible,
+                  style: context.appText.dim,
                 ),
               ),
             ],
@@ -99,7 +97,7 @@ Future<void> showCreateChannelDialog(
   if (ok != true || text.isEmpty) return;
   try {
     final client = ref.read(clientProvider);
-    final id = await createChannel(
+    final id = await createRoom(
       client,
       parent: parent,
       name: text,
@@ -111,10 +109,10 @@ Future<void> showCreateChannelDialog(
         .read(navProvider.notifier)
         .openRoom(
           id,
-          view: selected == ChannelKind.voice ? MainView.voice : MainView.chat,
+          view: selected == RoomKind.voice ? MainView.voice : MainView.chat,
         );
   } catch (e) {
-    _toast(l10n.spacesCreateChannelFailed('$e'));
+    _toast(l10n.spacesCreateRoomFailed('$e'));
   }
 }
 

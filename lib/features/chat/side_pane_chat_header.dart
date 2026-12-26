@@ -21,16 +21,19 @@ class SidePaneChatHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     return SizedBox(
       height: 56,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.chat_bubble_outline,
               size: 18,
-              color: MvColors.accentBright,
+              color: colors.accentBright,
             ),
             const SizedBox(width: 8),
             Flexible(
@@ -38,7 +41,7 @@ class SidePaneChatHeader extends StatelessWidget {
                 context.l10n.chatCallChat,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: MvText.header,
+                style: text.header,
               ),
             ),
             if (room.encrypted) ...[

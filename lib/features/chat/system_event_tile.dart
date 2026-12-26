@@ -20,22 +20,25 @@ class SystemEventTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final who = event.senderFromMemoryOrFallback.calcDisplayname();
     final call = callPresence;
-    final (icon, text) = call != null
+    final (icon, label) = call != null
         ? _call(who, call, l10n)
         : _other(who, l10n);
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 6, 16, 6),
       child: Row(
         children: [
-          Icon(icon, size: 14, color: MvColors.textDim),
+          Icon(icon, size: 14, color: colors.textDim),
           const SizedBox(width: 12),
-          Expanded(child: Text(text, style: MvText.dim)),
+          Expanded(child: Text(label, style: text.dim)),
           Text(
             formatRelativeTime(event.originServerTs, l10n),
-            style: MvText.time,
+            style: text.time,
           ),
         ],
       ),
@@ -73,7 +76,7 @@ class SystemEventTile extends StatelessWidget {
     CallPresenceChange change,
     AppLocalizations l10n,
   ) {
-    // ボイスチャンネルでは「ボイスチャット」、DM などの通話では「通話」と呼ぶ。
+    // ボイスルームでは「ボイスチャット」、DM などの通話では「通話」と呼ぶ。
     final voiceRoom = isVoiceRoom(event.room);
     return switch (change) {
       CallPresenceChange.joined => (

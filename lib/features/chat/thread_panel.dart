@@ -71,6 +71,9 @@ class ThreadPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final data = ref.watch(timelineProvider(roomId)).value;
     final history = ref.watch(
@@ -107,13 +110,9 @@ class ThreadPanel extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
             child: Row(
               children: [
-                const Icon(
-                  Icons.forum_outlined,
-                  size: 18,
-                  color: MvColors.info,
-                ),
+                Icon(Icons.forum_outlined, size: 18, color: colors.info),
                 const SizedBox(width: 8),
-                Expanded(child: Text(l10n.chatThreads, style: MvText.header)),
+                Expanded(child: Text(l10n.chatThreads, style: text.header)),
                 IconButton(
                   tooltip: l10n.commonClose,
                   onPressed: () => ref.read(navProvider.notifier).closeThread(),
@@ -149,7 +148,7 @@ class ThreadPanel extends ConsumerWidget {
                   children: [
                     Text(
                       l10n.chatThreadReplyCount(replies.length),
-                      style: MvText.dim,
+                      style: text.dim,
                     ),
                     const SizedBox(width: 8),
                     const Expanded(child: Divider()),

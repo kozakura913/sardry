@@ -277,7 +277,7 @@ Map<String, Object?> _callMember(String user, String device, String roomId) =>
       sender: user,
     )..['origin_server_ts'] = _ts(const Duration(minutes: 20));
 
-Map<String, Object?> _channel(
+Map<String, Object?> _room(
   String id,
   String name, {
   String? type,
@@ -367,7 +367,7 @@ Map<String, Object?> _initialSync() => {
       ]),
       hobbySpaceId: _space(hobbySpaceId, '趣味', []),
       ossSpaceId: _space(ossSpaceId, 'OSS', []),
-      generalId: _channel(
+      generalId: _room(
         generalId,
         '一般',
         topic: 'プロジェクト連絡・設計相談',
@@ -411,7 +411,7 @@ Map<String, Object?> _initialSync() => {
           ..._threadReplies(),
         ],
       ),
-      devlogId: _channel(
+      devlogId: _room(
         devlogId,
         '開発ログ',
         unread: 3,
@@ -425,8 +425,8 @@ Map<String, Object?> _initialSync() => {
           ),
         ],
       ),
-      chatId: _channel(chatId, '雑談'),
-      workCallId: _channel(
+      chatId: _room(chatId, '雑談'),
+      workCallId: _room(
         workCallId,
         '作業通話',
         type: 'org.matrix.msc3417.call',
@@ -437,13 +437,13 @@ Map<String, Object?> _initialSync() => {
           _callMember(_u('charlie'), 'CHARLIEDEV', workCallId),
         ],
       ),
-      breakRoomId: _channel(
+      breakRoomId: _room(
         breakRoomId,
         '休憩室',
         type: 'org.matrix.msc3417.call',
         extraState: [_callMember(_u('dave'), 'DAVEDEV', breakRoomId)],
       ),
-      dmAliceId: _channel(
+      dmAliceId: _room(
         dmAliceId,
         'Alice',
         parent: '',

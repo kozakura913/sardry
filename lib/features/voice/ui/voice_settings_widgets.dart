@@ -24,34 +24,38 @@ class VoiceSettingsToggleCard extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => MvCard(
-    shadow: false,
-    color: MvColors.cardRaised,
-    child: Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: MvRadius.brCard,
-        onTap: onChanged == null ? null : () => onChanged!(!value),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 13)),
-                    Text(sub, style: MvText.handle),
-                  ],
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+    return MvCard(
+      shadow: false,
+      color: colors.cardRaised,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: MvRadius.brCard,
+          onTap: onChanged == null ? null : () => onChanged!(!value),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 13)),
+                      Text(sub, style: text.handle),
+                    ],
+                  ),
                 ),
-              ),
-              Switch(value: value, onChanged: onChanged),
-            ],
+                Switch(value: value, onChanged: onChanged),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// 選択肢のチップ一覧（1 つだけ選べる）。画面共有の解像度・コーデックで共用する。
@@ -76,13 +80,16 @@ class VoiceChoiceChips<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [for (final v in values) _chip(v)],
-  );
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [for (final v in values) _chip(v, colors)],
+    );
+  }
 
-  Widget _chip(T v) {
+  Widget _chip(T v, AppPalette colors) {
     final selected = value == v;
     return ChoiceChip(
       key: Key('$keyPrefix.${keyOf(v)}'),
@@ -90,14 +97,14 @@ class VoiceChoiceChips<T> extends StatelessWidget {
       selected: selected,
       showCheckmark: false,
       onSelected: (_) => onChanged(v),
-      backgroundColor: MvColors.input,
-      selectedColor: MvColors.accentSurface,
-      side: BorderSide(color: selected ? MvColors.accent : MvColors.border),
+      backgroundColor: colors.input,
+      selectedColor: colors.accentSurface,
+      side: BorderSide(color: selected ? colors.accent : colors.border),
       shape: const RoundedRectangleBorder(borderRadius: MvRadius.brPill),
       labelStyle: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w700,
-        color: selected ? MvColors.accentText : MvColors.textMuted,
+        color: selected ? colors.accentText : colors.textMuted,
       ),
       visualDensity: VisualDensity.compact,
     );
@@ -276,6 +283,8 @@ class ScreenShareSettingSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final rounded = clampValue(value.round());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -296,10 +305,10 @@ class ScreenShareSettingSlider extends StatelessWidget {
               ],
               Text(
                 formatValue(rounded),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: MvColors.accentText,
+                  color: colors.accentText,
                 ),
               ),
             ],

@@ -15,9 +15,14 @@ import 'package:sardry/app/app.dart';
 import 'package:sardry/features/chat/composer.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
 
+final _fixtureBytesCache = <String, Uint8List>{};
+
 /// アプリ側のテスト用フィクスチャを読み込む。
-Uint8List fixtureBytes(String name) =>
-    File('test/chat/fixtures/$name').readAsBytesSync();
+Uint8List fixtureBytes(String name) {
+  final path = 'test/chat/fixtures/$name';
+  final cached = _fixtureBytesCache[path] ??= File(path).readAsBytesSync();
+  return Uint8List.fromList(cached);
+}
 
 /// Isolate を使う前処理が完了するまで実時間を進めながら pump する。
 Future<void> waitForPump(

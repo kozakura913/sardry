@@ -19,7 +19,7 @@ import 'package:sardry/features/voice/broadcast_settings.dart';
 import 'package:sardry/features/voice/ui/screen_share_picker_dialog.dart';
 import 'package:sardry/features/voice/ui/screen_share_settings_page.dart';
 import 'package:sardry/features/voice/ui/video_stream_tile.dart';
-import 'package:sardry/features/voice/ui/voice_channel_view.dart';
+import 'package:sardry/features/voice/ui/voice_room_view.dart';
 import 'package:sardry/features/voice/ui/whip_preview_view.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_error_format.dart';
@@ -249,11 +249,11 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: buildMvTheme(),
+          theme: buildAppTheme(AppBuiltinThemes.green.dark),
           locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const Scaffold(body: VoiceChannelView(roomId: roomId)),
+          home: const Scaffold(body: VoiceRoomView(roomId: roomId)),
         ),
       ),
     );
@@ -305,7 +305,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: buildMvTheme(),
+          theme: buildAppTheme(AppBuiltinThemes.green.dark),
           locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -342,6 +342,7 @@ void main() {
     WhipRuntime? whipRuntime,
     WhipPreviewSettingsNotifier? whipPreviewNotifier,
     Size size = const Size(1000, 900),
+    bool directScreenSharePage = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -374,11 +375,13 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(
-          locale: Locale('ja'),
+        child: MaterialApp(
+          locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: SettingsPage(),
+          home: directScreenSharePage
+              ? const Scaffold(body: ScreenShareSettingsPage())
+              : const SettingsPage(),
         ),
       ),
     );
@@ -388,7 +391,7 @@ void main() {
 
   MvRoundButton screenShareButton(WidgetTester tester) =>
       tester.widget<MvRoundButton>(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
       );
 
   Finder screenShareSettingsScrollable() => find
@@ -406,7 +409,7 @@ void main() {
         screenShareUiSupported: false,
       );
       expect(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
         findsNothing,
       );
     });
@@ -420,7 +423,7 @@ void main() {
       expect(find.byTooltip(l10n.voiceScreenShareStart), findsOneWidget);
 
       await tester.tap(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
       );
       await tester.pumpAndSettle();
       expect(find.text(l10n.voiceScreenSharePickerTitle), findsOneWidget);
@@ -444,7 +447,7 @@ void main() {
       await pumpCall(tester, callState: joinedState());
 
       await tester.tap(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('screenSharePicker.cancelButton')));
@@ -463,7 +466,7 @@ void main() {
       await pumpCall(tester, callState: joinedState());
 
       await tester.tap(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
       );
       await tester.pumpAndSettle();
       await tester.tap(
@@ -510,7 +513,7 @@ void main() {
 
       // 1 回目: 接続中のまま確定 → startPreparedScreenShare が呼ばれる。
       await tester.tap(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
       );
       await tester.pumpAndSettle();
       await tester.tap(
@@ -524,7 +527,7 @@ void main() {
 
       // 2 回目: ピッカー表示中に別ルームへ移動 → discardPreparedScreenShare と SnackBar。
       await tester.tap(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
       );
       await tester.pumpAndSettle();
       await tester.tap(
@@ -550,7 +553,7 @@ void main() {
       await pumpCall(tester, callState: joinedState());
 
       await tester.tap(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
       );
       await tester.pumpAndSettle();
       await tester.tap(
@@ -592,7 +595,7 @@ void main() {
       await pumpCall(tester, callState: joinedState());
 
       await tester.tap(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
       );
       await tester.pumpAndSettle();
       await tester.tap(
@@ -620,12 +623,12 @@ void main() {
 
       final button = screenShareButton(tester);
       expect(button.icon, Icons.stop_screen_share_outlined);
-      expect(button.background, MvColors.accentSurface);
-      expect(button.foreground, MvColors.accentText);
+      expect(button.background, AppBuiltinThemes.green.dark.accentSurface);
+      expect(button.foreground, AppBuiltinThemes.green.dark.accentText);
       expect(button.tooltip, l10n.voiceScreenShareStopWithSource('モニター 1'));
 
       await tester.tap(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
       );
       await tester.pump();
 
@@ -664,11 +667,11 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
         findsOneWidget,
       );
       expect(
-        find.byKey(const Key('voiceChannelView.cameraButton')),
+        find.byKey(const Key('voiceRoomView.cameraButton')),
         findsOneWidget,
       );
     });
@@ -688,7 +691,7 @@ void main() {
       expect(find.byTooltip('配信の画質'), findsNothing);
       expect(find.byKey(const Key('screenShareStats')), findsNothing);
       expect(
-        find.byKey(const Key('voiceChannelView.screenShareButton')),
+        find.byKey(const Key('voiceRoomView.screenShareButton')),
         findsOneWidget,
       );
     });
@@ -1679,15 +1682,21 @@ void main() {
       ]) {
         expect(find.byKey(Key(key)), findsNothing);
       }
+      final note = find.text(l10n.voiceScreenShareApplyNote);
+      await tester.scrollUntilVisible(
+        note,
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      expect(note, findsOneWidget);
     });
 
     testWidgets('解像度・システム音声・カーソルの操作が保存される', (tester) async {
       final container = await pumpSettingsPage(
         tester,
         screenShareUiSupported: true,
+        directScreenSharePage: true,
       );
-      await tester.tap(find.text(l10n.settingsSectionScreenShare));
-      await tester.pumpAndSettle();
 
       await tester.tap(
         find.byKey(const Key('screenShareSettings.resolution.p720')),
@@ -1751,9 +1760,8 @@ void main() {
       final container = await pumpSettingsPage(
         tester,
         screenShareUiSupported: true,
+        directScreenSharePage: true,
       );
-      await tester.tap(find.text(l10n.settingsSectionScreenShare));
-      await tester.pumpAndSettle();
 
       await tester.tap(
         find.byKey(const Key('screenShareSettings.resolution.p480')),
@@ -1838,9 +1846,8 @@ void main() {
       final container = await pumpSettingsPage(
         tester,
         screenShareUiSupported: true,
+        directScreenSharePage: true,
       );
-      await tester.tap(find.text(l10n.settingsSectionScreenShare));
-      await tester.pumpAndSettle();
 
       // 既定は 1080p / 30fps / VP8。まず H.264 を選んでおまかせ -> 5000 kbps。
       final h264 = find.byKey(const Key('screenShareSettings.codec.h264'));
@@ -1923,20 +1930,6 @@ void main() {
         container.read(broadcastSettingsProvider).value?.screenShareBitrateKbps,
         8400,
       );
-    });
-
-    testWidgets('反映タイミングの補足を表示する', (tester) async {
-      await pumpSettingsPage(tester, screenShareUiSupported: true);
-      await tester.tap(find.text(l10n.settingsSectionScreenShare));
-      await tester.pumpAndSettle();
-
-      final note = find.text(l10n.voiceScreenShareApplyNote);
-      await tester.scrollUntilVisible(
-        note,
-        200,
-        scrollable: screenShareSettingsScrollable(),
-      );
-      expect(note, findsOneWidget);
     });
 
     testWidgets('狭い画面でも画面共有を開いて操作できる', (tester) async {

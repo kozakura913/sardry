@@ -84,7 +84,7 @@ class MvAvatar extends StatelessWidget {
   /// オフラインなどで薄く表示する。
   final bool dim;
 
-  /// サーバーアイコン用の角丸四角。
+  /// スペースアイコン用の角丸四角。
   final bool square;
 
   static String initialsOf(String name) {
@@ -97,7 +97,9 @@ class MvAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = MvColors.avatarColorFor(seed);
+    final colors = context.appColors;
+    final color = AppPalette.avatarColorFor(seed);
+    final foreground = readableForegroundOn(color);
     final shape = square
         ? RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(size * 0.3),
@@ -109,7 +111,7 @@ class MvAvatar extends StatelessWidget {
       child: Text(
         initialsOf(name),
         style: TextStyle(
-          color: MvColors.onAccent,
+          color: foreground,
           fontWeight: FontWeight.w800,
           fontSize: size * 0.42,
         ),
@@ -151,14 +153,14 @@ class MvAvatar extends StatelessWidget {
                   shape: square
                       ? RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(size * 0.34),
-                          side: const BorderSide(
-                            color: MvColors.accentBright,
+                          side: BorderSide(
+                            color: colors.accentBright,
                             width: 2,
                           ),
                         )
-                      : const CircleBorder(
+                      : CircleBorder(
                           side: BorderSide(
-                            color: MvColors.accentBright,
+                            color: colors.accentBright,
                             width: 2,
                           ),
                         ),
@@ -172,9 +174,9 @@ class MvAvatar extends StatelessWidget {
 
     if (presence == PresenceDot.none) return avatar;
     final dotColor = switch (presence) {
-      PresenceDot.online => MvColors.online,
-      PresenceDot.idle => MvColors.idle,
-      _ => MvColors.textDim,
+      PresenceDot.online => colors.online,
+      PresenceDot.idle => colors.idle,
+      _ => colors.textDim,
     };
     final dot = size * 0.32;
     // 発話中リングがあるときは、その外周に合わせてドットの位置を保つ。
@@ -192,7 +194,7 @@ class MvAvatar extends StatelessWidget {
             decoration: BoxDecoration(
               color: dotColor,
               shape: BoxShape.circle,
-              border: Border.all(color: MvColors.card, width: 2),
+              border: Border.all(color: colors.card, width: 2),
             ),
           ),
         ),

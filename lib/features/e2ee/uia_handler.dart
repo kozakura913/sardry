@@ -83,6 +83,7 @@ Future<void> handleUiaRequest(
 Future<String?> _askPassword(BuildContext context) {
   final controller = TextEditingController();
   final l10n = context.l10n;
+  final text = context.appText;
   return showDialog<String>(
     context: context,
     barrierDismissible: false,
@@ -92,7 +93,7 @@ Future<String?> _askPassword(BuildContext context) {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.e2eeUiaPasswordBody, style: MvText.dim),
+          Text(l10n.e2eeUiaPasswordBody, style: text.dim),
           const SizedBox(height: 12),
           TextField(
             controller: controller,

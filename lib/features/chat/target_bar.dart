@@ -13,6 +13,8 @@ class TargetBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final editing = target.editing != null;
     final e = (target.editing ?? target.replyTo)!;
     final who = e.senderFromMemoryOrFallback.calcDisplayname();
@@ -20,16 +22,16 @@ class TargetBar extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: MvColors.accentSurface.withValues(alpha: 0.6),
+        color: colors.accentSurface.withValues(alpha: 0.6),
         borderRadius: MvRadius.brPill,
-        border: Border.all(color: MvColors.accent.withValues(alpha: 0.5)),
+        border: Border.all(color: colors.accent.withValues(alpha: 0.5)),
       ),
       child: Row(
         children: [
           Icon(
             editing ? Icons.edit_outlined : Icons.reply,
             size: 14,
-            color: MvColors.accentText,
+            color: colors.accentText,
           ),
           const SizedBox(width: 6),
           Expanded(
@@ -37,8 +39,8 @@ class TargetBar extends StatelessWidget {
               editing
                   ? context.l10n.chatEditingMessage
                   : context.l10n.chatReplyingTo(who),
-              style: const TextStyle(
-                color: MvColors.accentText,
+              style: TextStyle(
+                color: colors.accentText,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -47,9 +49,9 @@ class TargetBar extends StatelessWidget {
           InkWell(
             onTap: onCancel,
             customBorder: const CircleBorder(),
-            child: const Padding(
-              padding: EdgeInsets.all(2),
-              child: Icon(Icons.close, size: 14, color: MvColors.textMuted),
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: Icon(Icons.close, size: 14, color: colors.textMuted),
             ),
           ),
         ],

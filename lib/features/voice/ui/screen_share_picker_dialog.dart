@@ -95,6 +95,8 @@ class ScreenSharePickerDialog extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
     final nativePicker = ref.watch(voiceScreenShareNativePickerProvider);
     final whipSupported = ref.watch(whipInputSupportedProvider).value == true;
     final settings =
@@ -147,10 +149,10 @@ class ScreenSharePickerDialog extends ConsumerWidget {
     return Dialog(
       insetPadding: const EdgeInsets.all(24),
       clipBehavior: Clip.antiAlias,
-      backgroundColor: MvColors.card,
-      shape: const RoundedRectangleBorder(
+      backgroundColor: colors.card,
+      shape: RoundedRectangleBorder(
         borderRadius: MvRadius.brCard,
-        side: BorderSide(color: MvColors.border),
+        side: BorderSide(color: colors.border),
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(

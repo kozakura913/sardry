@@ -339,5 +339,56 @@ void main() {
         );
       }
     });
+
+    test(
+      'モバイル (isMobile == true) では全モード・全キー・全修飾キー・KeyDown/KeyRepeat で送信しない',
+      () {
+        for (final mode in SendKeyMode.values) {
+          for (final key in [
+            LogicalKeyboardKey.enter,
+            LogicalKeyboardKey.numpadEnter,
+          ]) {
+            for (final event in [keyDown(key), keyRepeat(key)]) {
+              for (final shift in [false, true]) {
+                for (final ctrl in [false, true]) {
+                  for (final alt in [false, true]) {
+                    expect(
+                      matchesSendKeyEvent(
+                        event: event,
+                        mode: mode,
+                        isComposing: false,
+                        shift: shift,
+                        ctrl: ctrl,
+                        alt: alt,
+                        isMobile: true,
+                      ),
+                      isFalse,
+                      reason:
+                          'mode=$mode key=$key event=${event.runtimeType} '
+                          'shift=$shift ctrl=$ctrl alt=$alt',
+                    );
+                    expect(
+                      shouldSendOnKeyEvent(
+                        event: event,
+                        mode: mode,
+                        isComposing: false,
+                        shift: shift,
+                        ctrl: ctrl,
+                        alt: alt,
+                        isMobile: true,
+                      ),
+                      isFalse,
+                      reason:
+                          'mode=$mode key=$key event=${event.runtimeType} '
+                          'shift=$shift ctrl=$ctrl alt=$alt',
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+    );
   });
 }

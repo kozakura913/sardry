@@ -24,6 +24,8 @@ class ParticipantTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final p = participant;
     final speaking = p.isSpeaking;
     final avatarSize = compact ? 64.0 : 72.0;
@@ -31,11 +33,11 @@ class ParticipantTile extends StatelessWidget {
       duration: const Duration(milliseconds: 120),
       decoration: BoxDecoration(
         color: speaking
-            ? MvColors.accentSurface.withValues(alpha: 0.55)
-            : MvColors.cardRaised,
+            ? colors.accentSurface.withValues(alpha: 0.55)
+            : colors.cardRaised,
         borderRadius: MvRadius.brCard,
         border: Border.all(
-          color: speaking ? MvColors.accentBright : MvColors.border,
+          color: speaking ? colors.accentBright : colors.border,
           width: speaking ? 2 : 1,
         ),
       ),
@@ -62,8 +64,8 @@ class ParticipantTile extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: speaking
-                      ? MvColors.accentSurface
-                      : MvColors.background.withValues(alpha: 0.85),
+                      ? colors.accentSurface
+                      : colors.background.withValues(alpha: 0.85),
                   borderRadius: MvRadius.brPill,
                 ),
                 child: Text(
@@ -74,7 +76,7 @@ class ParticipantTile extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: speaking ? MvColors.accentText : MvColors.text,
+                    color: speaking ? colors.accentText : colors.text,
                   ),
                 ),
               ),
@@ -87,17 +89,17 @@ class ParticipantTile extends StatelessWidget {
               top: 10,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: const BoxDecoration(
-                  color: MvColors.danger,
+                decoration: BoxDecoration(
+                  color: colors.danger,
                   borderRadius: MvRadius.brPill,
                 ),
-                child: const Text(
+                child: Text(
                   'LIVE',
                   style: TextStyle(
                     fontSize: 9,
                     height: 1.1,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onError,
                   ),
                 ),
               ),
@@ -108,10 +110,10 @@ class ParticipantTile extends StatelessWidget {
               top: 10,
               child: Tooltip(
                 message: context.l10n.voicePoorConnection,
-                child: const Icon(
+                child: Icon(
                   Icons.network_check,
                   size: 16,
-                  color: MvColors.warning,
+                  color: colors.warning,
                 ),
               ),
             ),
@@ -122,8 +124,8 @@ class ParticipantTile extends StatelessWidget {
               child: Container(
                 width: 10,
                 height: 10,
-                decoration: const BoxDecoration(
-                  color: MvColors.accentBright,
+                decoration: BoxDecoration(
+                  color: colors.accentBright,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -164,30 +166,32 @@ class _StatusIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final neutralBackground = MvColors.background.withValues(alpha: 0.85);
+    final colors = context.appColors;
+
+    final neutralBackground = colors.background.withValues(alpha: 0.85);
     final badges = <Widget>[
       if (_isLocallyMuted(p))
-        const _StatusBadge(
+        _StatusBadge(
           icon: Icons.volume_off,
-          foreground: MvColors.danger,
-          background: MvColors.dangerSurface,
+          foreground: colors.danger,
+          background: colors.dangerSurface,
         ),
       if (p.isDeafened)
         _StatusBadge(
           icon: Icons.headset_off,
-          foreground: MvColors.textSoft,
+          foreground: colors.textSoft,
           background: neutralBackground,
         )
       else if (p.isMuted)
         _StatusBadge(
           icon: Icons.mic_off,
-          foreground: MvColors.textSoft,
+          foreground: colors.textSoft,
           background: neutralBackground,
         ),
     ];
     if (badges.isEmpty) {
       return p.isSpeaking
-          ? const Icon(Icons.graphic_eq, size: 18, color: MvColors.accentBright)
+          ? Icon(Icons.graphic_eq, size: 18, color: colors.accentBright)
           : const SizedBox.shrink();
     }
     if (badges.length == 1) return badges.single;

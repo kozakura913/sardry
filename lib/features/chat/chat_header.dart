@@ -25,6 +25,9 @@ class ChatHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final compact = isCompactLayout(context);
     final isDesktop = ref.watch(isDesktopPlatformProvider);
     final voice = isVoiceRoom(room);
@@ -38,24 +41,16 @@ class ChatHeader extends ConsumerWidget {
             if (onOpenDrawer != null)
               IconButton(onPressed: onOpenDrawer, icon: const Icon(Icons.menu)),
             if (room.isDirectChat)
-              const Icon(
-                Icons.alternate_email,
-                size: 20,
-                color: MvColors.textDim,
-              )
+              Icon(Icons.alternate_email, size: 20, color: colors.textDim)
             else if (voice)
-              const Icon(
-                Icons.volume_up,
-                size: 20,
-                color: MvColors.accentBright,
-              )
+              Icon(Icons.volume_up, size: 20, color: colors.accentBright)
             else
-              const Text(
+              Text(
                 '#',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
-                  color: MvColors.accentBright,
+                  color: colors.accentBright,
                 ),
               ),
             const SizedBox(width: 8),
@@ -66,7 +61,7 @@ class ChatHeader extends ConsumerWidget {
                     child: Text(
                       title,
                       overflow: TextOverflow.ellipsis,
-                      style: MvText.header.copyWith(fontSize: 16),
+                      style: text.header.copyWith(fontSize: 16),
                     ),
                   ),
                   if (room.encrypted) ...[
@@ -81,7 +76,7 @@ class ChatHeader extends ConsumerWidget {
                         room.topic,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: MvText.dim.copyWith(fontSize: 12),
+                        style: text.dim.copyWith(fontSize: 12),
                       ),
                     ),
                   ],

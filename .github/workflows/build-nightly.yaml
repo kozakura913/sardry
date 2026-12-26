@@ -27,10 +27,15 @@ jobs:
           flutter-version-file: .fvmrc
           cache: true
       - run: flutter pub get
+      - name: Native Assets のフック実行結果をキャッシュ
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-runner-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock', '.fvmrc') }}
       - name: 整形を確認
         run: git ls-files -z -- '*.dart' | xargs -0 -r dart format --output=none --set-exit-if-changed
       - run: flutter analyze
-      - run: flutter test
+      - run: flutter test -j "$(nproc)"
       - name: 統合テスト（xvfb）
         run: xvfb-run -a flutter test integration_test -d linux
 

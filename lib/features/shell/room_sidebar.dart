@@ -1,4 +1,4 @@
-// チャンネルサイドバー（スペースのカテゴリ・チャンネル・ボイス参加者 / ホームの DM 一覧）。
+// ルームサイドバー（スペースのカテゴリ・ルーム・ボイス参加者 / ホームの DM 一覧）。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,12 +12,12 @@ import 'home_list.dart';
 import 'space_list.dart';
 import 'voice_status_bar.dart';
 
-export 'channel_tiles.dart' show VoiceChannelTile;
+export 'room_tiles.dart' show VoiceRoomTile;
 
-class ChannelSidebar extends ConsumerWidget {
-  const ChannelSidebar({super.key, this.onNavigate});
+class RoomSidebar extends ConsumerWidget {
+  const RoomSidebar({super.key, this.onNavigate});
 
-  /// チャンネルを選んだあと（モバイルでドロワーを閉じる）。
+  /// ルームを選んだあと（モバイルでドロワーを閉じる）。
   final VoidCallback? onNavigate;
 
   @override
@@ -26,7 +26,7 @@ class ChannelSidebar extends ConsumerWidget {
     final call =
         ref.watch(voiceCallStateProvider).value ?? const VoiceCallState();
     return SizedBox(
-      width: MvSize.channelSidebar,
+      width: MvSize.roomSidebar,
       child: Column(
         children: [
           Expanded(

@@ -10,6 +10,8 @@ import 'package:matrix/src/utils/cached_stream_controller.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/spaces/space_actions.dart';
+import 'package:sardry/features/spaces/space_hierarchy_cache.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockClient extends Mock implements Client {}
 
@@ -245,6 +247,147 @@ void main() {
     );
 
     expect(result.keys, {'!a:example.org'});
+  });
+
+  test('プロバイダーの完全取得がキャッシュのメモリ状態と保存先へ反映される', () async {
+    SharedPreferences.setMockInitialValues({});
+    when(
+      () => client.getSpaceHierarchy(
+        any(),
+        maxDepth: any(named: 'maxDepth'),
+        limit: any(named: 'limit'),
+        from: any(named: 'from'),
+      ),
+    ).thenAnswer(
+      (_) async => GetSpaceHierarchyResponse(
+        rooms: [_room('!a:example.org', name: 'A')],
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    final store = container.read(spaceHierarchyCacheStoreProvider);
+    container.read(spaceHierarchyCacheProvider.notifier);
+    await pumpEventQueue();
+
+    final result = await container.read(
+      spaceHierarchyProvider(_spaceId).future,
+    );
+    expect(result.keys, {'!a:example.org'});
+    await pumpEventQueue();
+    expect(
+      container
+          .read(spaceHierarchyCacheProvider)[_spaceId]?['!a:example.org']
+          ?.name,
+      'A',
+    );
+    await store.idle;
+    expect((await store.load())[_spaceId]?['!a:example.org']?.name, 'A');
+  });
+
+  test('プロバイダーは途中ページ失敗の部分結果でキャッシュを上書きしない', () async {
+    SharedPreferences.setMockInitialValues({});
+    var request = 0;
+    when(
+      () => client.getSpaceHierarchy(
+        any(),
+        maxDepth: any(named: 'maxDepth'),
+        limit: any(named: 'limit'),
+        from: any(named: 'from'),
+      ),
+    ).thenAnswer((inv) async {
+      request++;
+      final from = inv.namedArguments[#from] as String?;
+      if (request <= 2) {
+        if (from == null) {
+          return GetSpaceHierarchyResponse(
+            nextBatch: 'page2',
+            rooms: [_room('!a:example.org')],
+          );
+        }
+        return GetSpaceHierarchyResponse(rooms: [_room('!b:example.org')]);
+      }
+      if (from == null) {
+        return GetSpaceHierarchyResponse(
+          nextBatch: 'page2',
+          rooms: [_room('!c:example.org')],
+        );
+      }
+      throw Exception('server error');
+    });
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    final store = container.read(spaceHierarchyCacheStoreProvider);
+    container.read(spaceHierarchyCacheProvider.notifier);
+    await pumpEventQueue();
+    final sub = container.listen(spaceHierarchyProvider(_spaceId), (_, _) {});
+    addTearDown(sub.close);
+
+    final first = await container.read(spaceHierarchyProvider(_spaceId).future);
+    expect(first.keys, {'!a:example.org', '!b:example.org'});
+    await pumpEventQueue();
+    await store.idle;
+    expect(
+      container.read(spaceHierarchyCacheProvider)[_spaceId]?.keys.toSet(),
+      {'!a:example.org', '!b:example.org'},
+    );
+
+    container.invalidate(spaceHierarchyProvider(_spaceId));
+    final second = await container.read(
+      spaceHierarchyProvider(_spaceId).future,
+    );
+    expect(second.keys, {'!c:example.org'});
+    await pumpEventQueue();
+    await store.idle;
+
+    expect(
+      container.read(spaceHierarchyCacheProvider)[_spaceId]?.keys.toSet(),
+      {'!a:example.org', '!b:example.org'},
+    );
+    expect((await store.load())[_spaceId]?.keys.toSet(), {
+      '!a:example.org',
+      '!b:example.org',
+    });
+  });
+
+  test('resetForLogout 後に完了した取得はキャッシュへ反映しない', () async {
+    SharedPreferences.setMockInitialValues({});
+    final firstPage = Completer<GetSpaceHierarchyResponse>();
+    when(
+      () => client.getSpaceHierarchy(
+        any(),
+        maxDepth: any(named: 'maxDepth'),
+        limit: any(named: 'limit'),
+        from: any(named: 'from'),
+      ),
+    ).thenAnswer((_) => firstPage.future);
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    final store = container.read(spaceHierarchyCacheStoreProvider);
+    final cache = container.read(spaceHierarchyCacheProvider.notifier);
+    await pumpEventQueue();
+    final sub = container.listen(spaceHierarchyProvider(_spaceId), (_, _) {});
+    addTearDown(sub.close);
+    await Future<void>.delayed(Duration.zero);
+
+    await cache.resetForLogout();
+    firstPage.complete(
+      GetSpaceHierarchyResponse(rooms: [_room('!a:example.org')]),
+    );
+    final result = await container.read(
+      spaceHierarchyProvider(_spaceId).future,
+    );
+    expect(result.keys, {'!a:example.org'});
+    await pumpEventQueue();
+    await store.idle;
+
+    expect(container.read(spaceHierarchyCacheProvider), isEmpty);
+    expect(await store.load(), isEmpty);
   });
 
   test('プロバイダーが破棄されたら次のページを取得しない', () async {

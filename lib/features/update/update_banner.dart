@@ -50,21 +50,23 @@ class UpdateBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     final title = update.title;
     final compact = isCompactLayout(context);
     return Material(
-      color: MvColors.accentSurface,
+      color: colors.accentSurface,
       child: SafeArea(
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.system_update_alt,
                 size: 18,
-                color: MvColors.accentBright,
+                color: colors.accentBright,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -73,15 +75,15 @@ class UpdateBanner extends ConsumerWidget {
                     children: [
                       TextSpan(
                         text: l10n.updateBannerAvailable(update.buildNumber),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: MvColors.textStrong,
+                          color: colors.textStrong,
                         ),
                       ),
                       if (title != null && !compact)
                         TextSpan(
                           text: '  $title',
-                          style: const TextStyle(color: MvColors.textSoft),
+                          style: TextStyle(color: colors.textSoft),
                         ),
                     ],
                   ),

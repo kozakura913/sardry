@@ -157,6 +157,8 @@ class VoiceController {
     Future<bool> Function()? requestBluetoothPermission,
     bool Function()? isAudioBackendAvailable,
     @visibleForTesting lk.Room Function(lk.RoomOptions options)? lkRoomFactory,
+    @visibleForTesting
+    Duration streamAudioSaveDebounce = const Duration(milliseconds: 200),
   }) : _settings = settings,
        // 公開引数名を broadcastSettings に保つため、フィールドは非公開のまま初期化する。
        // ignore: prefer_initializing_formals
@@ -285,6 +287,7 @@ class VoiceController {
       isDeafened: () => _deafened,
       applyNoiseSuppressionToUserRooms: (userId) =>
           _audioControl.applyNoiseSuppressionToUserRooms(userId),
+      streamAudioSaveDebounce: streamAudioSaveDebounce,
     );
     _audioControl = VoiceAudioControlController(
       audioPreferences: _audioPreferences,
@@ -1201,6 +1204,12 @@ class VoiceController {
 
   /// 指定した配信の視聴（購読）を終了する。
   void unwatchStream(String streamId) => _participants.unwatchStream(streamId);
+
+  /// 視聴中の配信を最小化して下部の「その他の配信」に小画面表示する。
+  ///
+  /// 購読は継続するため、映像・音声はそのまま再生され続ける。
+  void minimizeStream(String streamId) =>
+      _participants.minimizeStream(streamId);
 
   /// 配信 ID に対応する映像トラックを返す（UI の VideoTrackRenderer 用）。
   lk.VideoTrack? videoTrackFor(String streamId) =>

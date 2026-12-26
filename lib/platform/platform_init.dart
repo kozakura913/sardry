@@ -19,6 +19,7 @@ import '../features/voice/voice_providers.dart';
 import 'android_call_service.dart';
 import 'desktop_connectivity.dart';
 import 'desktop_shell.dart';
+import 'keep_screen_on.dart';
 import 'notification_settings.dart';
 import 'notifications.dart';
 
@@ -91,6 +92,7 @@ class PlatformIntegration extends ConsumerStatefulWidget {
     @visibleForTesting this.desktop,
     @visibleForTesting this.android,
     @visibleForTesting this.notifications,
+    @visibleForTesting this.keepScreenOn,
   });
   final Widget child;
 
@@ -106,6 +108,10 @@ class PlatformIntegration extends ConsumerStatefulWidget {
   @visibleForTesting
   final NotificationService? notifications;
 
+  /// テスト用に差し替える画面常時点灯制御（未指定なら生成）。
+  @visibleForTesting
+  final KeepScreenOn? keepScreenOn;
+
   @override
   ConsumerState<PlatformIntegration> createState() =>
       _PlatformIntegrationState();
@@ -116,6 +122,7 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
   DesktopShell? _desktop;
   AndroidCallService? _android;
   NotificationService? _notifications;
+  KeepScreenOn? _keepScreenOn;
   bool _appResumed = true;
 
   /// 直近 `_onCallState` に渡した通話中ルーム名。sync tick での不要な再通知を防ぐ。
@@ -189,6 +196,10 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
           l10n: () => ref.read(appLocalizationsProvider),
         );
     unawaited(notifications.start());
+
+    _keepScreenOn = widget.keepScreenOn ?? KeepScreenOn();
+    // マウント時点ですでに視聴中の場合は初回同期する（ref.listen は初期値を通知しない）。
+    _syncKeepScreenOn(ref.read(voiceCallStateProvider).value);
   }
 
   bool get _windowFocused => _appResumed && (_desktop?.isFocused ?? true);
@@ -206,7 +217,7 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
         )) {
       unawaited(_voice.setCameraEnabled(false));
     }
-    // 復帰時に未参加チャンネル名などのスペース階層キャッシュを最新化する。
+    // 復帰時に未参加ルーム名などのスペース階層キャッシュを最新化する。
     if (state == AppLifecycleState.resumed && mounted) {
       final spaceId = ref.read(navProvider).spaceId;
       if (spaceId != null) {
@@ -299,6 +310,15 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
         roomName: roomName,
       ),
     );
+    _syncKeepScreenOn(call);
+  }
+
+  void _syncKeepScreenOn(VoiceCallState? call) {
+    final keepScreenOn = _keepScreenOn;
+    if (keepScreenOn == null) return;
+    final nav = ref.read(navProvider);
+    final enabled = call != null && shouldKeepScreenOn(call: call, nav: nav);
+    unawaited(keepScreenOn.setEnabled(enabled));
   }
 
   @override
@@ -307,6 +327,7 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
     unawaited(_desktop?.dispose());
     unawaited(_android?.dispose());
     unawaited(_notifications?.dispose());
+    unawaited(_keepScreenOn?.dispose());
     super.dispose();
   }
 
@@ -327,6 +348,10 @@ class _PlatformIntegrationState extends ConsumerState<PlatformIntegration>
     // 開いたルームの通知は消す
     ref.listen(navProvider.select((s) => s.roomId), (_, roomId) {
       if (roomId != null) unawaited(_notifications?.cancelRoom(roomId));
+    });
+    // 配信視聴中だけ画面を常時点灯にする。
+    ref.listen(navProvider.select((s) => (s.roomId, s.mainView)), (_, _) {
+      _syncKeepScreenOn(ref.read(voiceCallStateProvider).value);
     });
     // ロケール変更をトレイと通話中通知へ即時反映する
     ref.listen(appLocalizationsProvider, (_, _) {

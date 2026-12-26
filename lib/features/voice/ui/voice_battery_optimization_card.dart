@@ -20,27 +20,29 @@ class VoiceBatteryOptimizationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     final (icon, color, message) = switch (ignoring) {
       true => (
         Icons.battery_saver_rounded,
-        MvColors.online,
+        colors.online,
         l10n.voiceSettingsBatteryExempt,
       ),
       false => (
         Icons.battery_alert_rounded,
-        MvColors.warning,
+        colors.warning,
         l10n.voiceSettingsBatteryNotExempt,
       ),
       null => (
         Icons.battery_unknown_rounded,
-        MvColors.textDim,
+        colors.textDim,
         l10n.voiceSettingsBatteryChecking,
       ),
     };
     return MvCard(
       shadow: false,
-      color: MvColors.cardRaised,
+      color: colors.cardRaised,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -67,16 +69,16 @@ class VoiceBatteryOptimizationCard extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: MvColors.accentSurface,
+                  color: colors.accentSurface,
                   borderRadius: MvRadius.brPill,
-                  border: Border.all(color: MvColors.accentBright),
+                  border: Border.all(color: colors.accentBright),
                 ),
                 child: Text(
                   l10n.voiceSettingsOpenBatterySettings,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: MvColors.accentText,
+                    color: colors.accentText,
                   ),
                 ),
               ),

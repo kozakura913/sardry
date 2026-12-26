@@ -19,7 +19,27 @@ import '../voice/voice_providers.dart';
 ///
 /// `split(':')` ではポート付きドメインや IPv6 リテラルが途中で切れてしまうため、
 /// SDK の [RoomId.domain] を使う（Issue #25）。
+/// Room v12 のドメインなしルーム ID（`!hash`）では空文字を返す。
 String roomServerName(String roomId) => RoomId(roomId).domain ?? '';
+
+/// ルーム情報に表示するサーバー名を解決する。
+///
+/// 1. Room v1〜v11 のルーム ID に含まれるドメイン
+/// 2. Room v12 等のドメインなしルーム ID では `m.room.create` の送信者ドメイン
+/// 3. それでも取れない場合は正規エイリアス（`m.room.canonical_alias`）のドメイン
+/// いずれも取得できない場合は空文字を返す。
+String resolveRoomServerName(Room room) {
+  final fromRoomId = roomServerName(room.id);
+  if (fromRoomId.isNotEmpty) return fromRoomId;
+
+  final fromCreator = room.getState(EventTypes.RoomCreate)?.senderId.domain;
+  if (fromCreator != null && fromCreator.isNotEmpty) return fromCreator;
+
+  final fromAlias = room.canonicalAlias.domain;
+  if (fromAlias != null && fromAlias.isNotEmpty) return fromAlias;
+
+  return '';
+}
 
 /// メンバーの一覧（サーバーから全員分を取得する）。
 final roomMembersProvider = FutureProvider.autoDispose
@@ -37,6 +57,8 @@ class RightColumn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final text = context.appText;
+
     final l10n = context.l10n;
     final nav = ref.watch(navProvider);
     final threadRootId = nav.threadRootId;
@@ -76,7 +98,7 @@ class RightColumn extends ConsumerWidget {
                                   : l10n.shellMembersTab,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: MvText.header,
+                              style: text.header,
                             ),
                           ),
                         ],
@@ -108,22 +130,125 @@ class RightColumn extends ConsumerWidget {
   }
 }
 
+/// メンバー一覧でのロール区分。
+///
+/// チャット側の権限タグ（`powerTagOf`）と基準を揃え、
+/// Room v12+ の作成者（[PowerLevel.owner]）も [admin] にまとめる。
+enum MemberRoleGroup { admin, moderator, member }
+
+/// メンバー一覧で通話参加中表示を収集する対象ルームを返す。
+///
+/// スペースを選択中なら、そのスペース直下と参加済み子スペース直下の
+/// 参加済み非スペースルームを返す（[buildRoomTree] と同じ 1 階層展開）。
+/// ただし現在開いている [roomId] がその範囲に含まれない場合は、
+/// [roomId] 自身だけを返す。
+/// ホーム（[spaceId] が null）やスペースが見つからない・未参加の場合も、
+/// 現在開いている [roomId] 自身だけを返す。
+List<Room> voicePresenceScopeRooms(
+  Client client, {
+  required String roomId,
+  required String? spaceId,
+}) {
+  final result = <Room>[];
+  final seen = <String>{};
+
+  void addRoom(Room? room) {
+    if (room == null) return;
+    if (room.isSpace || room.membership != Membership.join) return;
+    if (!seen.add(room.id)) return;
+    result.add(room);
+  }
+
+  // 子（孫）を buildRoomTree と同じ順序（order → 名前 → ID）で並べる。
+  List<({String? order, Room room})> sortedChildren(Room parent) {
+    final children = <({String? order, Room room})>[];
+    final childIds = <String>{};
+    for (final ref in parent.spaceChildren) {
+      final id = ref.roomId;
+      if (id == null || id == parent.id || !childIds.add(id)) continue;
+      final child = client.getRoomById(RoomId(id));
+      if (child == null || child.membership != Membership.join) continue;
+      children.add((order: ref.order, room: child));
+    }
+    children.sort(
+      (a, b) => compareSpaceChildren(
+        (order: a.order, name: a.room.getLocalizedDisplayname(), id: a.room.id),
+        (order: b.order, name: b.room.getLocalizedDisplayname(), id: b.room.id),
+      ),
+    );
+    return children;
+  }
+
+  if (spaceId != null) {
+    final space = client.getRoomById(RoomId(spaceId));
+    if (space != null && space.isSpace && space.membership == Membership.join) {
+      seen.add(space.id);
+      final children = sortedChildren(space);
+      final childSpaces = <Room>[];
+      for (final child in children) {
+        if (child.room.isSpace) {
+          childSpaces.add(child.room);
+        } else {
+          addRoom(child.room);
+        }
+      }
+      // 子スペース配下は 1 階層だけ、子スペースの並び順どおりに追加する。
+      for (final childSpace in childSpaces) {
+        for (final grand in sortedChildren(childSpace)) {
+          if (grand.room.isSpace) continue;
+          addRoom(grand.room);
+        }
+      }
+      if (result.any((r) => r.id == roomId)) {
+        return result;
+      }
+      // 現在のルームが選択中スペースの範囲外なら、現在のルーム自身に
+      // フォールバックする。
+      result.clear();
+      seen.clear();
+    }
+  }
+
+  addRoom(client.getRoomById(RoomId(roomId)));
+  return result;
+}
+
+/// 権限レベルからメンバー一覧のロール区分を返す。
+MemberRoleGroup memberRoleGroupOf(PowerLevel powerLevel) {
+  if (powerLevel.level >= PowerLevel.defaultAdminLevel) {
+    return MemberRoleGroup.admin;
+  }
+  if (powerLevel.level >= PowerLevel.defaultModeratorLevel) {
+    return MemberRoleGroup.moderator;
+  }
+  return MemberRoleGroup.member;
+}
+
 class MemberList extends ConsumerWidget {
   const MemberList({super.key, required this.roomId});
   final String roomId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final client = ref.watch(clientProvider);
+    final spaceId = ref.watch(navProvider.select((n) => n.spaceId));
+    ref.watch(syncTickProvider);
+    final room = client.getRoomById(RoomId(roomId));
     final members = ref.watch(roomMembersProvider(roomId));
     final users = members.value ?? const <User>[];
 
-    // 誰がどの通話に参加しているか（全ルーム分）。
+    // 誰がどの通話に参加しているか（選択中スペースまたは現在のルームの範囲）。
     final inCall = <String, String>{};
     final muted = <String>{};
-    for (final r in client.rooms) {
-      if (r.membership != Membership.join) continue;
+    for (final r in voicePresenceScopeRooms(
+      client,
+      roomId: roomId,
+      spaceId: spaceId,
+    )) {
       final ps =
           ref.watch(roomVoiceParticipantsProvider(r.id)).value ??
           const <VoiceParticipant>[];
@@ -133,31 +258,42 @@ class MemberList extends ConsumerWidget {
       }
     }
 
-    bool isOnline(User u) {
-      if (u.id == client.userID || inCall.containsKey(u.id)) return true;
-      // ignore: deprecated_member_use
-      final p = client.presences[u.id];
-      return p != null && p.presence == PresenceType.online;
+    PowerLevel powerLevelOf(User u) =>
+        room?.getPowerLevelByUserId(UserId(u.id)) ?? PowerLevel.user;
+
+    int compareUsers(User a, User b) {
+      final byPower = powerLevelOf(b).level.compareTo(powerLevelOf(a).level);
+      if (byPower != 0) return byPower;
+      final byName = _byName(a, b);
+      if (byName != 0) return byName;
+      return a.id.compareTo(b.id);
     }
 
-    final online = users.where(isOnline).toList()..sort(_byName);
-    final offline = users.where((u) => !isOnline(u)).toList()..sort(_byName);
+    final admins = <User>[];
+    final moderators = <User>[];
+    final regularMembers = <User>[];
+    for (final u in users) {
+      switch (memberRoleGroupOf(powerLevelOf(u))) {
+        case MemberRoleGroup.admin:
+          admins.add(u);
+        case MemberRoleGroup.moderator:
+          moderators.add(u);
+        case MemberRoleGroup.member:
+          regularMembers.add(u);
+      }
+    }
+    admins.sort(compareUsers);
+    moderators.sort(compareUsers);
+    regularMembers.sort(compareUsers);
 
-    Widget tile(User u, {required bool on}) {
+    Widget tile(User u) {
       final name = u.calcDisplayname();
       final call = inCall[u.id];
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         child: Row(
           children: [
-            MvAvatar(
-              name: name,
-              seed: u.id,
-              mxc: u.avatarUrl,
-              size: 32,
-              dim: !on,
-              presence: on ? PresenceDot.online : PresenceDot.none,
-            ),
+            MvAvatar(name: name, seed: u.id, mxc: u.avatarUrl, size: 32),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -166,20 +302,15 @@ class MemberList extends ConsumerWidget {
                   Text(
                     u.id == client.userID ? l10n.shellSelf(name) : name,
                     overflow: TextOverflow.ellipsis,
-                    style: on
-                        ? MvText.user
-                        : MvText.user.copyWith(
-                            color: MvColors.textDim,
-                            fontWeight: FontWeight.w500,
-                          ),
+                    style: text.user,
                   ),
                   if (call != null)
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.volume_up,
                           size: 11,
-                          color: MvColors.accentText,
+                          color: colors.accentText,
                         ),
                         const SizedBox(width: 3),
                         Flexible(
@@ -188,9 +319,9 @@ class MemberList extends ConsumerWidget {
                                 ? l10n.shellInCallMuted(call)
                                 : l10n.shellInCall(call),
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10.5,
-                              color: MvColors.accentText,
+                              color: colors.accentText,
                             ),
                           ),
                         ),
@@ -212,17 +343,17 @@ class MemberList extends ConsumerWidget {
             padding: EdgeInsets.all(20),
             child: Center(child: CircularProgressIndicator()),
           ),
-        if (online.isNotEmpty) ...[
-          _header(l10n.shellOnlineSection(online.length)),
-          for (final u in online) tile(u, on: true),
+        if (admins.isNotEmpty) ...[
+          _header(context, l10n.shellAdminsSection(admins.length)),
+          for (final u in admins) tile(u),
         ],
-        if (offline.isNotEmpty) ...[
-          _header(
-            online.isEmpty
-                ? l10n.shellMembersSection(offline.length)
-                : l10n.shellOfflineSection(offline.length),
-          ),
-          for (final u in offline) tile(u, on: online.isEmpty),
+        if (moderators.isNotEmpty) ...[
+          _header(context, l10n.shellModeratorsSection(moderators.length)),
+          for (final u in moderators) tile(u),
+        ],
+        if (regularMembers.isNotEmpty) ...[
+          _header(context, l10n.shellMembersSection(regularMembers.length)),
+          for (final u in regularMembers) tile(u),
         ],
       ],
     );
@@ -233,9 +364,9 @@ class MemberList extends ConsumerWidget {
       .toLowerCase()
       .compareTo(b.calcDisplayname().toLowerCase());
 
-  Widget _header(String t) => Padding(
+  Widget _header(BuildContext context, String t) => Padding(
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-    child: Text(t, style: MvText.category),
+    child: Text(t, style: context.appText.category),
   );
 }
 
@@ -246,11 +377,18 @@ class RoomInfoWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final client = ref.watch(clientProvider);
+    ref.watch(syncTickProvider);
     final room = client.getRoomById(RoomId(roomId));
     if (room == null) return const SizedBox.shrink();
-    final server = roomServerName(room.id);
+    final resolvedServer = resolveRoomServerName(room);
+    final server = resolvedServer.isNotEmpty
+        ? resolvedServer
+        : l10n.shellServerUnknown;
     final call = ref.watch(voiceCallStateProvider).value;
     final inThis = call?.roomId == roomId && (call?.isActive ?? false);
 
@@ -258,7 +396,7 @@ class RoomInfoWidget extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Text(k, style: MvText.dim),
+          Text(k, style: text.dim),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -266,7 +404,7 @@ class RoomInfoWidget extends ConsumerWidget {
               maxLines: 1,
               textAlign: TextAlign.right,
               overflow: TextOverflow.ellipsis,
-              style: MvText.code,
+              style: text.code,
             ),
           ),
         ],
@@ -281,10 +419,10 @@ class RoomInfoWidget extends ConsumerWidget {
         children: [
           Text(
             l10n.shellRoomInfo,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              color: MvColors.accentText,
+              color: colors.accentText,
             ),
           ),
           const SizedBox(height: 6),

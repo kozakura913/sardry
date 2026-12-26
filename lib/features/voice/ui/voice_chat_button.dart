@@ -17,6 +17,8 @@ class VoiceChatButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
     // 未読ドットだけリアルタイム更新するため、この小ウィジェット内で syncTick を監視する。
     ref.watch(syncTickProvider);
     final sidePaneOpen =
@@ -34,12 +36,12 @@ class VoiceChatButton extends ConsumerWidget {
         Tooltip(
           message: tooltip,
           child: Material(
-            color: sidePaneOpen ? MvColors.accentSurface : MvColors.input,
+            color: sidePaneOpen ? colors.accentSurface : colors.input,
             shape: CircleBorder(
               side: BorderSide(
                 color: sidePaneOpen
-                    ? MvColors.accentBright
-                    : Colors.transparent,
+                    ? colors.accentBright
+                    : colors.accentBright.withValues(alpha: 0),
               ),
             ),
             child: InkWell(
@@ -58,7 +60,7 @@ class VoiceChatButton extends ConsumerWidget {
                 child: Icon(
                   Icons.chat_bubble_outline,
                   size: 18,
-                  color: sidePaneOpen ? MvColors.accentBright : MvColors.text,
+                  color: sidePaneOpen ? colors.accentBright : colors.text,
                 ),
               ),
             ),
@@ -73,9 +75,9 @@ class VoiceChatButton extends ConsumerWidget {
                 width: 10,
                 height: 10,
                 decoration: BoxDecoration(
-                  color: MvColors.danger,
+                  color: colors.danger,
                   shape: BoxShape.circle,
-                  border: Border.all(color: MvColors.card, width: 1.5),
+                  border: Border.all(color: colors.card, width: 1.5),
                 ),
               ),
             ),

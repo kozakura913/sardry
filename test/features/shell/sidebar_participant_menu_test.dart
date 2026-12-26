@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/theme.dart';
-import 'package:sardry/features/shell/channel_sidebar.dart';
+import 'package:sardry/features/shell/room_sidebar.dart';
 import 'package:sardry/features/shell/voice_participant_row.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
 import 'package:sardry/features/voice/ui/participant_volume_popover.dart';
@@ -51,18 +51,18 @@ Future<void> _pump(
             .overrideWith((ref) => Stream.value(participants)),
       ],
       child: MaterialApp(
-        theme: buildMvTheme(),
+        theme: buildAppTheme(AppBuiltinThemes.green.dark),
         locale: const Locale('ja'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const Scaffold(
           body: SizedBox(
             width: 240,
-            child: VoiceChannelTile(
-              entry: ChannelEntry(
+            child: VoiceRoomTile(
+              entry: RoomEntry(
                 roomId: _roomId,
                 name: '雑談ボイス',
-                kind: ChannelKind.voice,
+                kind: RoomKind.voice,
                 joined: true,
               ),
               selected: false,
@@ -91,7 +91,7 @@ void main() {
     status: VoiceConnectionStatus.connected,
   );
 
-  testWidgets('参加中チャンネルのリモート参加者を右クリックすると音量・ミュート・ノイズ除去を調整できる', (tester) async {
+  testWidgets('参加中ルームのリモート参加者を右クリックすると音量・ミュート・ノイズ除去を調整できる', (tester) async {
     await _pump(
       tester,
       controller: vc,
@@ -143,7 +143,7 @@ void main() {
     ).called(1);
   });
 
-  testWidgets('参加中チャンネルのリモート参加者を長押ししても同じポップオーバーが開く', (tester) async {
+  testWidgets('参加中ルームのリモート参加者を長押ししても同じポップオーバーが開く', (tester) async {
     await _pump(
       tester,
       controller: vc,
@@ -196,7 +196,7 @@ void main() {
     expect(find.byType(ParticipantVolumePopover), findsNothing);
   });
 
-  testWidgets('未参加チャンネル（未接続）のリモート参加者は右クリック・長押ししても開かない', (tester) async {
+  testWidgets('未参加ルーム（未接続）のリモート参加者は右クリック・長押ししても開かない', (tester) async {
     await _pump(
       tester,
       controller: vc,
@@ -216,7 +216,7 @@ void main() {
     expect(find.byType(ParticipantVolumePopover), findsNothing);
   });
 
-  testWidgets('別ルーム通話中の未参加チャンネルのリモート参加者は右クリックしても開かない', (tester) async {
+  testWidgets('別ルーム通話中の未参加ルームのリモート参加者は右クリックしても開かない', (tester) async {
     await _pump(
       tester,
       controller: vc,
@@ -327,7 +327,7 @@ void main() {
               .overrideWith((ref) => Stream.value([_p('alice')])),
         ],
         child: MaterialApp(
-          theme: buildMvTheme(),
+          theme: buildAppTheme(AppBuiltinThemes.green.dark),
           locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -335,11 +335,11 @@ void main() {
             key: scaffoldKey,
             drawer: const Drawer(
               child: SafeArea(
-                child: VoiceChannelTile(
-                  entry: ChannelEntry(
+                child: VoiceRoomTile(
+                  entry: RoomEntry(
                     roomId: _roomId,
                     name: '雑談ボイス',
-                    kind: ChannelKind.voice,
+                    kind: RoomKind.voice,
                     joined: true,
                   ),
                   selected: false,

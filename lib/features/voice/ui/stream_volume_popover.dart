@@ -38,19 +38,22 @@ class StreamVolumePopoverState extends State<StreamVolumePopover> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final boosted = !_muted && _volume > kDefaultParticipantVolume;
     return Container(
       width: 268,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       decoration: BoxDecoration(
-        color: MvColors.cardRaised,
+        color: colors.cardRaised,
         borderRadius: MvRadius.brLg,
-        border: Border.all(color: MvColors.accent.withValues(alpha: 0.6)),
-        boxShadow: const [
+        border: Border.all(color: colors.accent.withValues(alpha: 0.6)),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x66000000),
+            color: colors.shadow,
             blurRadius: 18,
-            offset: Offset(0, 6),
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -66,21 +69,21 @@ class StreamVolumePopoverState extends State<StreamVolumePopover> {
                   child: Text(
                     context.l10n.voiceStreamVolume(widget.stream.displayName),
                     overflow: TextOverflow.ellipsis,
-                    style: MvText.user,
+                    style: text.user,
                   ),
                 ),
                 if (widget.stream.hasAudio)
                   Text(
                     '${(_volume * 100).round()}%',
                     style: boosted
-                        ? MvText.code.copyWith(color: MvColors.warning)
-                        : MvText.code,
+                        ? text.code.copyWith(color: colors.warning)
+                        : text.code,
                   ),
               ],
             ),
             if (!widget.stream.hasAudio) ...[
               const SizedBox(height: 8),
-              Text(context.l10n.voiceNoStreamAudio, style: MvText.dim),
+              Text(context.l10n.voiceNoStreamAudio, style: text.dim),
             ] else ...[
               Slider(
                 min: kMinParticipantVolume,
@@ -89,8 +92,8 @@ class StreamVolumePopoverState extends State<StreamVolumePopover> {
                 // ミュート中も音量は変えられる（#85）。解除したときにこの音量で鳴る。
                 // ミュート中であることが分かるよう、色だけ落とす。
                 activeColor: _muted
-                    ? MvColors.textMuted
-                    : (boosted ? MvColors.warning : null),
+                    ? colors.textMuted
+                    : (boosted ? colors.warning : null),
                 onChanged: _setVolume,
               ),
               Padding(
@@ -98,7 +101,7 @@ class StreamVolumePopoverState extends State<StreamVolumePopover> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('0%', style: MvText.handle),
+                    Text('0%', style: text.handle),
                     InkWell(
                       borderRadius: MvRadius.brSm,
                       onTap: () => _setVolume(kDefaultParticipantVolume),
@@ -111,14 +114,14 @@ class StreamVolumePopoverState extends State<StreamVolumePopover> {
                           ),
                           child: Text(
                             '100%',
-                            style: MvText.handle.copyWith(
-                              color: MvColors.textMuted,
+                            style: text.handle.copyWith(
+                              color: colors.textMuted,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    Text('200%', style: MvText.handle),
+                    Text('200%', style: text.handle),
                   ],
                 ),
               ),

@@ -1,4 +1,4 @@
-// スペース・チャンネル・DM の作成と参加。
+// スペース・ルーム・DM の作成と参加。
 
 import 'dart:async';
 
@@ -9,17 +9,18 @@ import 'package:matrix/matrix.dart';
 import '../../core/app_config.dart';
 import '../../core/client_manager.dart';
 import '../../core/logging.dart';
+import 'space_hierarchy_cache.dart';
 import 'space_tree.dart';
 
 export 'space_dialogs.dart';
 
-/// チャンネルを作成し、スペースの子として登録する。
-/// ボイスチャンネルは Element の「ビデオルーム」と同じルームタイプにする。
-Future<RoomId> createChannel(
+/// ルームを作成し、スペースの子として登録する。
+/// ボイスルームは Element の「ビデオルーム」と同じルームタイプにする。
+Future<RoomId> createRoom(
   Client client, {
   required Room parent,
   required String name,
-  required ChannelKind kind,
+  required RoomKind kind,
   bool encrypted = true,
   String? topic,
 }) async {
@@ -52,11 +53,11 @@ Future<RoomId> createChannel(
     name: name,
     topic: topic,
     preset: CreateRoomPreset.privateChat,
-    creationContent: kind == ChannelKind.voice
+    creationContent: kind == RoomKind.voice
         ? {'type': AppConfig.voiceRoomType}
         : null,
     initialState: initialState,
-    powerLevelContentOverride: kind == ChannelKind.voice
+    powerLevelContentOverride: kind == RoomKind.voice
         ? {
             'events': {
               // 通話のメンバーシップは誰でも送れるようにする（Element Call と同じ）。
@@ -199,30 +200,30 @@ Future<RoomId> joinRoomAndWait(
   return joinedId;
 }
 
-/// サイドバーの未参加チャンネルに参加する。
+/// サイドバーの未参加ルームに参加する。
 ///
-/// 未参加の子スペース（カテゴリ）配下のチャンネルは、その子スペースの
+/// 未参加の子スペース（カテゴリ）配下のルームは、その子スペースの
 /// メンバーシップが参加条件になっている（restricted）ため、先に親へ参加する。
-/// 親への参加に失敗しても（public なチャンネル等）子の参加は試みる。
-Future<RoomId> joinChannel(Client client, ChannelEntry ch) async {
-  final parentSpaceId = ch.parentSpaceId;
-  if (parentSpaceId != null && !ch.parentSpaceJoined) {
+/// 親への参加に失敗しても（public なルーム等）子の参加は試みる。
+Future<RoomId> joinRoom(Client client, RoomEntry entry) async {
+  final parentSpaceId = entry.parentSpaceId;
+  if (parentSpaceId != null && !entry.parentSpaceJoined) {
     try {
       // restricted の判定はサーバー側のメンバーシップで行われるため、
       // 親の /sync 反映は待たない（待つと子の参加まで最大 15 秒遅れる）。
       await client.joinRoom(
         parentSpaceId,
-        via: resolveJoinVia(parentSpaceId, ch.parentSpaceVia),
+        via: resolveJoinVia(parentSpaceId, entry.parentSpaceVia),
       );
     } catch (e, s) {
       log('spaces')
-          .warning('親スペース $parentSpaceId に参加できませんでした。チャンネル参加を続行します', e, s);
+          .warning('親スペース $parentSpaceId に参加できませんでした。ルーム参加を続行します', e, s);
     }
   }
   return joinRoomAndWait(
     client,
-    ch.roomId,
-    via: resolveJoinVia(ch.roomId, ch.via),
+    entry.roomId,
+    via: resolveJoinVia(entry.roomId, entry.via),
   );
 }
 
@@ -232,7 +233,7 @@ const spaceHierarchyPageLimit = 200;
 /// 無限ページングを避けるための最大ページ数。
 const spaceHierarchyMaxPages = 50;
 
-/// スペース階層 API（未参加チャンネル・カテゴリ）の自動更新間隔。
+/// スペース階層 API（未参加ルーム・カテゴリ）の自動更新間隔。
 /// `Duration.zero` 以下にすると定期更新を無効化する（テスト用）。
 final spaceHierarchyRefreshIntervalProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 60),
@@ -258,15 +259,14 @@ bool _isAppForeground() {
 /// スペース階層 API を `next_batch` で最後までページングし、ルーム ID ごとの
 /// 情報を返す。同じルームが複数ページに含まれても最初の 1 件だけを採用する。
 ///
-/// サーバーが同じトークンを返した場合やページ数が [maxPages] に達した場合は、
-/// 取得済みの結果を返して打ち切る。
-///
-/// 途中ページの取得に失敗した場合は、それまでに取得できた結果を返す。
+/// `complete` は全ページを取得し終えたときだけ true になる。サーバーが同じ
+/// トークンを返した場合・ページ数が [maxPages] に達した場合・途中ページの
+/// 取得に失敗した場合・[shouldContinue] が false を返した場合は、取得済みの
+/// 結果を返して `complete: false` で打ち切る。
 /// 1 ページ目から失敗した場合は呼び出し側が直前の成功データを保持できるよう
 /// 例外をそのまま投げる。
-/// [shouldContinue] が false を返した場合は、次のページを取得せずに打ち切る
-/// （autoDispose されたプロバイダーが残りのページを取得し続けないため）。
-Future<Map<String, SpaceRoomInfo>> fetchSpaceHierarchy(
+Future<({Map<String, SpaceRoomInfo> rooms, bool complete})>
+_fetchSpaceHierarchy(
   Client client,
   String spaceId, {
   int limit = spaceHierarchyPageLimit,
@@ -277,7 +277,9 @@ Future<Map<String, SpaceRoomInfo>> fetchSpaceHierarchy(
   final seenTokens = <String>{};
   String? from;
   for (var page = 0; page < maxPages; page++) {
-    if (shouldContinue != null && !shouldContinue()) return rooms;
+    if (shouldContinue != null && !shouldContinue()) {
+      return (rooms: rooms, complete: false);
+    }
     final GetSpaceHierarchyResponse res;
     try {
       res = await client.getSpaceHierarchy(
@@ -289,21 +291,40 @@ Future<Map<String, SpaceRoomInfo>> fetchSpaceHierarchy(
     } catch (e, s) {
       log('spaces').warning('スペース $spaceId の階層取得に失敗したため中断します', e, s);
       if (rooms.isEmpty) rethrow;
-      return rooms;
+      return (rooms: rooms, complete: false);
     }
     for (final r in res.rooms) {
       rooms.putIfAbsent(r.roomId, () => hierarchyChunkToInfo(r));
     }
     final next = res.nextBatch;
-    if (next == null || next.isEmpty) return rooms;
+    if (next == null || next.isEmpty) return (rooms: rooms, complete: true);
     if (!seenTokens.add(next)) {
       log('spaces').warning('スペース $spaceId の階層ページングで同じトークンが返されたため中断します');
-      return rooms;
+      return (rooms: rooms, complete: false);
     }
     from = next;
   }
   log('spaces').warning('スペース $spaceId の階層ページングが上限 $maxPages ページに達したため中断します');
-  return rooms;
+  return (rooms: rooms, complete: false);
+}
+
+/// スペース階層 API を `next_batch` で最後までページングし、ルーム ID ごとの
+/// 情報を返す。途中ページの失敗などで打ち切った場合は取得済みの結果を返す。
+Future<Map<String, SpaceRoomInfo>> fetchSpaceHierarchy(
+  Client client,
+  String spaceId, {
+  int limit = spaceHierarchyPageLimit,
+  int maxPages = spaceHierarchyMaxPages,
+  bool Function()? shouldContinue,
+}) async {
+  final fetched = await _fetchSpaceHierarchy(
+    client,
+    spaceId,
+    limit: limit,
+    maxPages: maxPages,
+    shouldContinue: shouldContinue,
+  );
+  return fetched.rooms;
 }
 
 /// スペース階層 API で、まだ参加していない子ルームの情報を取得する。
@@ -363,11 +384,20 @@ final spaceHierarchyProvider = FutureProvider.autoDispose
           unawaited(stateSub.cancel());
         });
 
-        return fetchSpaceHierarchy(
+        final cache = ref.read(spaceHierarchyCacheProvider.notifier);
+        final cacheGeneration = cache.generation;
+        final fetched = await _fetchSpaceHierarchy(
           client,
           spaceId,
           shouldContinue: () => !disposed && ref.mounted,
         );
+        if (fetched.complete &&
+            !disposed &&
+            ref.mounted &&
+            cache.generation == cacheGeneration) {
+          cache.put(spaceId, fetched.rooms, generation: cacheGeneration);
+        }
+        return fetched.rooms;
       },
       // 定期更新・復帰更新・手動更新で再取得するため、Riverpod 既定の指数バックオフ再試行は無効化する。
       retry: (_, _) => null,

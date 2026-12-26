@@ -14,9 +14,11 @@ _MockRoom _mockRoom(
   String id, {
   Membership membership = Membership.join,
   bool isSpace = false,
+  String canonicalAlias = '',
 }) {
   final room = _MockRoom();
   when(() => room.id).thenReturn(RoomId(id));
+  when(() => room.canonicalAlias).thenReturn(RoomAlias(canonicalAlias));
   when(() => room.getLocalizedDisplayname()).thenReturn(id);
   when(() => room.isSpace).thenReturn(isSpace);
   when(() => room.membership).thenReturn(membership);
@@ -39,7 +41,7 @@ void main() {
     bool joined = true,
   }) => SpaceRoomInfo(id: id, name: name, isVoice: voice, joined: joined);
 
-  group('buildChannelTree', () {
+  group('buildRoomTree', () {
     test('直下のルームをテキスト / ボイスの既定カテゴリに分ける', () {
       final rooms = {
         '!a': room('!a', '一般'),
@@ -56,11 +58,11 @@ void main() {
           SpaceChildRef('!c'),
         ],
       );
-      final tree = buildChannelTree(space, (id) => rooms[id], l10n: l10n);
+      final tree = buildRoomTree(space, (id) => rooms[id], l10n: l10n);
       expect(tree.map((c) => c.id), ['default:text', 'default:voice']);
-      expect(tree.map((c) => c.name), ['テキストチャンネル', 'ボイスチャンネル']);
-      expect(tree[0].channels.map((c) => c.name), ['一般', '雑談']);
-      expect(tree[1].channels.single.kind, ChannelKind.voice);
+      expect(tree.map((c) => c.name), ['テキストルーム', 'ボイスルーム']);
+      expect(tree[0].rooms.map((c) => c.name), ['一般', '雑談']);
+      expect(tree[1].rooms.single.kind, RoomKind.voice);
     });
 
     test('order があるものを先に辞書順、残りは名前順に並べる', () {
@@ -84,11 +86,11 @@ void main() {
           SpaceChildRef('!4', order: 'a'),
         ],
       );
-      final names = buildChannelTree(
+      final names = buildRoomTree(
         space,
         (id) => rooms[id],
         l10n: l10n,
-      )[0].channels.map((c) => c.name);
+      )[0].rooms.map((c) => c.name);
       expect(names, ['gamma', 'zeta', 'alpha', 'Beta']);
     });
 
@@ -103,11 +105,11 @@ void main() {
           const SpaceChildRef('!2', order: '\n'),
         ],
       );
-      final names = buildChannelTree(
+      final names = buildRoomTree(
         space,
         (id) => rooms[id],
         l10n: l10n,
-      )[0].channels.map((c) => c.name);
+      )[0].rooms.map((c) => c.name);
       expect(names, ['a', 'b']);
     });
 
@@ -134,14 +136,11 @@ void main() {
         isSpace: true,
         children: [SpaceChildRef('!sub')],
       );
-      final tree = buildChannelTree(space, (id) => rooms[id], l10n: l10n);
+      final tree = buildRoomTree(space, (id) => rooms[id], l10n: l10n);
       final sub = tree.firstWhere((c) => c.id == '!sub');
       expect(sub.name, 'バックエンド');
-      expect(sub.channels.map((c) => c.name), ['api']);
-      expect(
-        tree.expand((c) => c.channels).any((c) => c.name == 'deep'),
-        isFalse,
-      );
+      expect(sub.rooms.map((c) => c.name), ['api']);
+      expect(tree.expand((c) => c.rooms).any((c) => c.name == 'deep'), isFalse);
     });
 
     test('知らないルーム・重複・自分自身は無視し、未参加ルームは設定で除外できる', () {
@@ -161,27 +160,27 @@ void main() {
         ],
       );
       expect(
-        buildChannelTree(
+        buildRoomTree(
           space,
           (id) => rooms[id],
           l10n: l10n,
-        )[0].channels.map((c) => c.roomId),
+        )[0].rooms.map((c) => c.roomId),
         ['!a', '!u'],
       );
       expect(
-        buildChannelTree(
+        buildRoomTree(
           space,
           (id) => rooms[id],
           includeUnjoined: false,
           l10n: l10n,
-        )[0].channels.map((c) => c.roomId),
+        )[0].rooms.map((c) => c.roomId),
         ['!a'],
       );
     });
   });
 
   group('via と親スペース情報', () {
-    test('直下チャンネルは m.space.child の via を引き継ぐ', () {
+    test('直下ルームは m.space.child の via を引き継ぐ', () {
       final rooms = {'!a:example.org': room('!a:example.org', 'a')};
       const space = SpaceRoomInfo(
         id: '!s:example.org',
@@ -194,18 +193,18 @@ void main() {
           ),
         ],
       );
-      final ch = buildChannelTree(
+      final entry = buildRoomTree(
         space,
         (id) => rooms[id],
         l10n: l10n,
-      )[0].channels.single;
-      expect(ch.via, ['hs.example.org']);
-      expect(ch.parentSpaceId, isNull);
-      expect(ch.parentSpaceJoined, isTrue);
-      expect(ch.parentSpaceVia, isEmpty);
+      )[0].rooms.single;
+      expect(entry.via, ['hs.example.org']);
+      expect(entry.parentSpaceId, isNull);
+      expect(entry.parentSpaceJoined, isTrue);
+      expect(entry.parentSpaceVia, isEmpty);
     });
 
-    test('未参加の子スペース配下チャンネルは親の情報も引き継ぐ', () {
+    test('未参加の子スペース配下ルームは親の情報も引き継ぐ', () {
       final rooms = <String, SpaceRoomInfo>{
         '!sub:example.org': const SpaceRoomInfo(
           id: '!sub:example.org',
@@ -213,10 +212,10 @@ void main() {
           isSpace: true,
           joined: false,
           children: [
-            SpaceChildRef('!ch:example.org', via: ['child.example.org']),
+            SpaceChildRef('!room:example.org', via: ['child.example.org']),
           ],
         ),
-        '!ch:example.org': room('!ch:example.org', 'ch', joined: false),
+        '!room:example.org': room('!room:example.org', 'room', joined: false),
       };
       const space = SpaceRoomInfo(
         id: '!s:example.org',
@@ -226,15 +225,15 @@ void main() {
           SpaceChildRef('!sub:example.org', via: ['sub.example.org']),
         ],
       );
-      final ch = buildChannelTree(
+      final entry = buildRoomTree(
         space,
         (id) => rooms[id],
         l10n: l10n,
-      ).firstWhere((c) => c.id == '!sub:example.org').channels.single;
-      expect(ch.via, ['child.example.org']);
-      expect(ch.parentSpaceId, '!sub:example.org');
-      expect(ch.parentSpaceJoined, isFalse);
-      expect(ch.parentSpaceVia, ['sub.example.org']);
+      ).firstWhere((c) => c.id == '!sub:example.org').rooms.single;
+      expect(entry.via, ['child.example.org']);
+      expect(entry.parentSpaceId, '!sub:example.org');
+      expect(entry.parentSpaceJoined, isFalse);
+      expect(entry.parentSpaceVia, ['sub.example.org']);
     });
 
     test('参加済みの子スペース配下なら parentSpaceJoined は true', () {
@@ -243,9 +242,9 @@ void main() {
           id: '!sub:example.org',
           name: 'sub',
           isSpace: true,
-          children: [SpaceChildRef('!ch:example.org')],
+          children: [SpaceChildRef('!room:example.org')],
         ),
-        '!ch:example.org': room('!ch:example.org', 'ch'),
+        '!room:example.org': room('!room:example.org', 'room'),
       };
       const space = SpaceRoomInfo(
         id: '!s:example.org',
@@ -253,12 +252,12 @@ void main() {
         isSpace: true,
         children: [SpaceChildRef('!sub:example.org')],
       );
-      final ch = buildChannelTree(
+      final entry = buildRoomTree(
         space,
         (id) => rooms[id],
         l10n: l10n,
-      ).firstWhere((c) => c.id == '!sub:example.org').channels.single;
-      expect(ch.parentSpaceJoined, isTrue);
+      ).firstWhere((c) => c.id == '!sub:example.org').rooms.single;
+      expect(entry.parentSpaceJoined, isTrue);
     });
   });
 
@@ -278,7 +277,7 @@ void main() {
       expect(info.joined, isFalse);
     });
 
-    test('招待中の子スペースでも階層 API があれば配下のチャンネルを出す', () {
+    test('招待中の子スペースでも階層 API があれば配下のルームを出す', () {
       final invited = _mockRoom(
         '!sub:example.org',
         membership: Membership.invite,
@@ -294,12 +293,12 @@ void main() {
           isSpace: true,
           joined: false,
           children: [
-            SpaceChildRef('!ch:example.org', via: ['hs.example.org']),
+            SpaceChildRef('!room:example.org', via: ['hs.example.org']),
           ],
         ),
-        '!ch:example.org': SpaceRoomInfo(
-          id: '!ch:example.org',
-          name: 'ch',
+        '!room:example.org': SpaceRoomInfo(
+          id: '!room:example.org',
+          name: 'room',
           joined: false,
         ),
       };
@@ -316,13 +315,13 @@ void main() {
           SpaceChildRef('!sub:example.org', via: ['hs.example.org']),
         ],
       );
-      final tree = buildChannelTree(
+      final tree = buildRoomTree(
         space,
         (id) => spaceRoomInfo(client, hierarchy, id),
         l10n: l10n,
       );
       final sub = tree.firstWhere((c) => c.id == '!sub:example.org');
-      expect(sub.channels.map((c) => c.roomId), ['!ch:example.org']);
+      expect(sub.rooms.map((c) => c.roomId), ['!room:example.org']);
     });
 
     test('SDK に知らないルームは階層 API の結果にフォールバックする', () {
@@ -343,6 +342,30 @@ void main() {
   });
 
   group('hierarchyChunkToInfo', () {
+    test('canonicalAlias を SpaceRoomInfo に引き継ぐ', () {
+      final chunk = SpaceRoomsChunk$2(
+        guestCanJoin: false,
+        numJoinedMembers: 1,
+        roomId: const RoomId('!room:example.org'),
+        roomType: 'm.room',
+        worldReadable: false,
+        canonicalAlias: const RoomAlias('#general:example.org'),
+        childrenState: [],
+      );
+
+      final info = hierarchyChunkToInfo(chunk);
+      expect(info.canonicalAlias, '#general:example.org');
+    });
+
+    test('roomToInfo は canonicalAlias を保持し、空文字は null にする', () {
+      final room = _mockRoom(
+        '!room:example.org',
+        canonicalAlias: '#general:example.org',
+      );
+      expect(roomToInfo(room).canonicalAlias, '#general:example.org');
+      expect(roomToInfo(_mockRoom('!room:example.org')).canonicalAlias, isNull);
+    });
+
     test('childrenState の via を SpaceChildRef に引き継ぐ', () {
       final chunk = SpaceRoomsChunk$2(
         guestCanJoin: false,
@@ -357,7 +380,7 @@ void main() {
               'via': ['hs.example.org'],
             },
             senderId: const UserId('@a:example.org'),
-            stateKey: '!ch:example.org',
+            stateKey: '!room:example.org',
             originServerTs: DateTime.fromMillisecondsSinceEpoch(0),
           ),
         ],
@@ -365,7 +388,7 @@ void main() {
 
       final info = hierarchyChunkToInfo(chunk);
       expect(info.joined, isFalse);
-      expect(info.children.single.roomId, '!ch:example.org');
+      expect(info.children.single.roomId, '!room:example.org');
       expect(info.children.single.via, ['hs.example.org']);
     });
   });

@@ -1,4 +1,4 @@
-// ボイスチャンネル参加前のプレビュー画面とサイドバータップ挙動のウィジェットテスト。
+// ボイスルーム参加前のプレビュー画面とサイドバータップ挙動のウィジェットテスト。
 
 import 'dart:async';
 
@@ -9,12 +9,12 @@ import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sardry/app/navigation.dart';
 import 'package:sardry/core/client_manager.dart';
-import 'package:sardry/features/shell/channel_sidebar.dart';
+import 'package:sardry/features/shell/room_sidebar.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
 import 'package:sardry/features/voice/audio_settings.dart';
 import 'package:sardry/features/voice/broadcast_settings.dart';
 import 'package:sardry/features/voice/ui/participant_tile.dart';
-import 'package:sardry/features/voice/ui/voice_channel_view.dart';
+import 'package:sardry/features/voice/ui/voice_room_view.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
@@ -116,7 +116,7 @@ void main() {
           locale: Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(body: VoiceChannelView(roomId: roomId)),
+          home: Scaffold(body: VoiceRoomView(roomId: roomId)),
         ),
       ),
     );
@@ -124,7 +124,7 @@ void main() {
     return container;
   }
 
-  group('VoiceChannelTile', () {
+  group('VoiceRoomTile', () {
     testWidgets('タップしても通話に自動参加せず MainView.voice を開くだけにする', (tester) async {
       var navigated = 0;
       final container = ProviderContainer(
@@ -140,10 +140,10 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      const entry = ChannelEntry(
+      const entry = RoomEntry(
         roomId: roomId,
         name: '雑談ボイス',
-        kind: ChannelKind.voice,
+        kind: RoomKind.voice,
         joined: true,
       );
 
@@ -157,7 +157,7 @@ void main() {
             home: Scaffold(
               body: SizedBox(
                 width: 240,
-                child: VoiceChannelTile(
+                child: VoiceRoomTile(
                   entry: entry,
                   selected: false,
                   onNavigate: () => navigated++,
@@ -212,10 +212,10 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      const entry = ChannelEntry(
+      const entry = RoomEntry(
         roomId: roomId,
         name: '雑談ボイス',
-        kind: ChannelKind.voice,
+        kind: RoomKind.voice,
         joined: true,
       );
 
@@ -229,7 +229,7 @@ void main() {
             home: Scaffold(
               body: SizedBox(
                 width: 240,
-                child: VoiceChannelTile(entry: entry, selected: false),
+                child: VoiceRoomTile(entry: entry, selected: false),
               ),
             ),
           ),
@@ -271,10 +271,10 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      const entry = ChannelEntry(
+      const entry = RoomEntry(
         roomId: roomId,
         name: '未参加ボイス',
-        kind: ChannelKind.voice,
+        kind: RoomKind.voice,
         joined: false,
       );
 
@@ -288,7 +288,7 @@ void main() {
             home: Scaffold(
               body: SizedBox(
                 width: 240,
-                child: VoiceChannelTile(entry: entry, selected: false),
+                child: VoiceRoomTile(entry: entry, selected: false),
               ),
             ),
           ),
@@ -305,7 +305,7 @@ void main() {
       verifyNever(() => voiceController.join(any()));
     });
 
-    testWidgets('未参加チャンネルを連続タップしても参加リクエストは 1 回だけ', (tester) async {
+    testWidgets('未参加ルームを連続タップしても参加リクエストは 1 回だけ', (tester) async {
       final syncClient = Client('voice-preview-test', database: _FakeDb());
       when(() => client.onSync).thenReturn(syncClient.onSync);
       final joinedRoom = _MockRoom();
@@ -330,10 +330,10 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      const entry = ChannelEntry(
+      const entry = RoomEntry(
         roomId: roomId,
         name: '未参加ボイス',
-        kind: ChannelKind.voice,
+        kind: RoomKind.voice,
         joined: false,
       );
 
@@ -347,7 +347,7 @@ void main() {
             home: Scaffold(
               body: SizedBox(
                 width: 240,
-                child: VoiceChannelTile(entry: entry, selected: false),
+                child: VoiceRoomTile(entry: entry, selected: false),
               ),
             ),
           ),
@@ -367,7 +367,7 @@ void main() {
     });
   });
 
-  group('VoiceChannelView プレビュー', () {
+  group('VoiceRoomView プレビュー', () {
     testWidgets('未参加・参加者あり: ユーザー一覧と下部の「通話に参加」ボタンを表示し、プレビュー中は音量メニューを開かない', (
       tester,
     ) async {
@@ -386,7 +386,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Slider), findsNothing);
 
-      final joinButton = find.byKey(const Key('voiceChannelView.joinButton'));
+      final joinButton = find.byKey(const Key('voiceRoomView.joinButton'));
       expect(joinButton, findsOneWidget);
       expect(find.text('通話に参加'), findsOneWidget);
 
@@ -439,7 +439,7 @@ void main() {
       expect(find.byType(ParticipantTile), findsNothing);
       expect(find.text('通話に参加'), findsOneWidget);
 
-      final joinButton = find.byKey(const Key('voiceChannelView.joinButton'));
+      final joinButton = find.byKey(const Key('voiceRoomView.joinButton'));
       expect(joinButton, findsOneWidget);
 
       await tester.tap(joinButton);
@@ -467,7 +467,7 @@ void main() {
       expect(find.text('この通話に移動'), findsOneWidget);
       expect(find.text('通話に参加'), findsNothing);
 
-      final joinButton = find.byKey(const Key('voiceChannelView.joinButton'));
+      final joinButton = find.byKey(const Key('voiceRoomView.joinButton'));
       await tester.tap(joinButton);
       await tester.pump();
       // 参加処理完了前の連打は無視される。
@@ -493,7 +493,7 @@ void main() {
       );
 
       expect(find.text('接続に失敗しました'), findsOneWidget);
-      final joinButton = find.byKey(const Key('voiceChannelView.joinButton'));
+      final joinButton = find.byKey(const Key('voiceRoomView.joinButton'));
       expect(joinButton, findsOneWidget);
 
       await tester.tap(joinButton);
@@ -512,10 +512,7 @@ void main() {
         participants: const [alice],
       );
 
-      expect(
-        find.byKey(const Key('voiceChannelView.joinButton')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('voiceRoomView.joinButton')), findsNothing);
       expect(find.text('通話に参加'), findsNothing);
       expect(find.byIcon(Icons.call_end), findsOneWidget);
     });
@@ -537,7 +534,7 @@ void main() {
         expect(find.text('この通話ルームのチャットを開く'), findsNothing);
         expect(find.byType(ListTile), findsNothing);
         expect(
-          find.byKey(const Key('voiceChannelView.joinButton')),
+          find.byKey(const Key('voiceRoomView.joinButton')),
           findsOneWidget,
         );
 
@@ -549,7 +546,7 @@ void main() {
   });
 
   group('NavController スペース切替時の MainView 復元', () {
-    test('ボイスチャンネルを開いていたスペースに戻ると MainView.voice が復元される', () {
+    test('ボイスルームを開いていたスペースに戻ると MainView.voice が復元される', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 

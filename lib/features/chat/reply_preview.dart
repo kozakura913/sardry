@@ -21,6 +21,8 @@ class ReplyPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     return TimelineEventBuilder(
       timeline: timeline,
       eventId: eventId,
@@ -32,18 +34,18 @@ class ReplyPreview extends StatelessWidget {
           margin: const EdgeInsets.only(bottom: 4, top: 2),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           constraints: const BoxConstraints(maxWidth: 520),
-          decoration: const BoxDecoration(
-            color: MvColors.cardRaised,
-            borderRadius: BorderRadius.horizontal(right: MvRadius.sm),
+          decoration: BoxDecoration(
+            color: colors.cardRaised,
+            borderRadius: const BorderRadius.horizontal(right: MvRadius.sm),
             border: Border(
-              left: BorderSide(color: MvColors.accentBright, width: 3),
+              left: BorderSide(color: colors.accentBright, width: 3),
             ),
           ),
           child: Text(
             '↩ $text',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11.5, color: MvColors.textMuted),
+            style: TextStyle(fontSize: 11.5, color: colors.textMuted),
           ),
         );
       },

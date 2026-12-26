@@ -87,6 +87,8 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final colors = context.appColors;
+    final text = context.appText;
     final runtime = ref.watch(whipRuntimeProvider);
     final session = runtime.session;
     final keyPrefix = widget.keyPrefix;
@@ -97,13 +99,13 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
       key: Key('$keyPrefix.whipStatsSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.voiceWhipStatsTitle, style: MvText.section),
+        Text(l10n.voiceWhipStatsTitle, style: text.section),
         const SizedBox(height: 2),
-        Text(l10n.voiceWhipStatsDescription, style: MvText.dim),
+        Text(l10n.voiceWhipStatsDescription, style: text.dim),
         const SizedBox(height: 10),
         MvCard(
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -117,7 +119,7 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
                   Text(
                     l10n.voiceWhipSendStatsMissing,
                     key: Key('$keyPrefix.whipSendStatsMissing'),
-                    style: MvText.dim,
+                    style: text.dim,
                   ),
                 ],
                 const SizedBox(height: 10),
@@ -137,18 +139,15 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
                   Text(
                     l10n.voiceWhipDroppedWarning(_relayStats!.dropped),
                     key: Key('$keyPrefix.whipDroppedWarning'),
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: MvColors.warning,
-                    ),
+                    style: TextStyle(fontSize: 11.5, color: colors.warning),
                   ),
                 ],
               ] else if (session != null) ...[
                 const SizedBox(height: 10),
-                Text(l10n.voiceWhipNoStats, style: MvText.dim),
+                Text(l10n.voiceWhipNoStats, style: text.dim),
               ] else ...[
                 const SizedBox(height: 10),
-                Text(l10n.voiceWhipIdle, style: MvText.dim),
+                Text(l10n.voiceWhipIdle, style: text.dim),
               ],
             ],
           ),
@@ -178,7 +177,7 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
       WhipStateEnded(:final reason) => _statusRow(
         icon: Icons.error_outline,
         text: formatVoiceError(reason, l10n),
-        color: MvColors.danger,
+        color: context.appColors.danger,
       ),
     };
   }
@@ -222,7 +221,7 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
             _statChip(
               l10n.voiceWhipStatSendGap,
               '${relayStats.frames - _sendStats!.framesSent}',
-              color: MvColors.warning,
+              color: context.appColors.warning,
             ),
           _statChip(l10n.voiceWhipStatSendPli, '${_sendStats!.pliCount}'),
           _statChip(l10n.voiceWhipStatSendFir, '${_sendStats!.firCount}'),
@@ -252,12 +251,15 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
     Color? color,
   }) => Row(
     children: [
-      Icon(icon, size: 16, color: color ?? MvColors.accentBright),
+      Icon(icon, size: 16, color: color ?? context.appColors.accentBright),
       const SizedBox(width: 8),
       Expanded(
         child: Text(
           text,
-          style: TextStyle(fontSize: 12, color: color ?? MvColors.textSoft),
+          style: TextStyle(
+            fontSize: 12,
+            color: color ?? context.appColors.textSoft,
+          ),
         ),
       ),
     ],
@@ -266,11 +268,14 @@ class _WhipStatsSectionState extends ConsumerState<WhipStatsSection> {
   Widget _statChip(String label, String value, {Color? color}) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(label, style: MvText.dim),
+      Text(label, style: context.appText.dim),
       const SizedBox(width: 6),
       Text(
         value,
-        style: TextStyle(fontSize: 12, color: color ?? MvColors.textStrong),
+        style: TextStyle(
+          fontSize: 12,
+          color: color ?? context.appColors.textStrong,
+        ),
       ),
     ],
   );

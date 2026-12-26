@@ -34,13 +34,15 @@ class NativePickerSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     final prepared = this.prepared;
     final nativeError = this.nativeError;
     return MvCard(
       key: const Key('screenSharePicker.nativePickerHint'),
       shadow: false,
-      color: MvColors.cardRaised,
+      color: colors.cardRaised,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -51,7 +53,7 @@ class NativePickerSection extends ConsumerWidget {
               child: AspectRatio(
                 aspectRatio: 16 / 9,
                 child: ColoredBox(
-                  color: MvColors.background,
+                  color: colors.background,
                   child:
                       (nativePreviewBuilder ??
                               ref.watch(
@@ -74,7 +76,7 @@ class NativePickerSection extends ConsumerWidget {
                     ? Icons.check_circle_outline
                     : Icons.screen_share_outlined,
                 size: 16,
-                color: MvColors.accentBright,
+                color: colors.accentBright,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -82,10 +84,7 @@ class NativePickerSection extends ConsumerWidget {
                   prepared != null
                       ? l10n.voiceScreenShareNativeSelected
                       : l10n.voiceScreenShareNativePickerHint,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: MvColors.textSoft,
-                  ),
+                  style: TextStyle(fontSize: 12, color: colors.textSoft),
                 ),
               ),
             ],
@@ -94,7 +93,7 @@ class NativePickerSection extends ConsumerWidget {
             const SizedBox(height: 8),
             Text(
               formatVoiceError(nativeError, l10n),
-              style: const TextStyle(fontSize: 11.5, color: MvColors.danger),
+              style: TextStyle(fontSize: 11.5, color: colors.danger),
             ),
           ],
           const SizedBox(height: 12),
@@ -133,24 +132,26 @@ class PickerHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 10, 6),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.screen_share_outlined,
             size: 18,
-            color: MvColors.accentBright,
+            color: colors.accentBright,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               l10n.voiceScreenSharePickerTitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
-                color: MvColors.textStrong,
+                color: colors.textStrong,
               ),
             ),
           ),
@@ -197,6 +198,8 @@ class PickerTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
@@ -206,9 +209,9 @@ class PickerTabs extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: MvColors.input,
+                color: colors.input,
                 borderRadius: MvRadius.brPill,
-                border: Border.all(color: MvColors.border),
+                border: Border.all(color: colors.border),
               ),
               child: Row(
                 children: [
@@ -276,56 +279,57 @@ class PickerTab extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: Semantics(
-      button: true,
-      selected: selected,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            key: tabKey,
-            onTap: onTap,
-            borderRadius: MvRadius.brPill,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                gradient: selected ? MvColors.accentGradient : null,
-                borderRadius: MvRadius.brPill,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    icon,
-                    size: 14,
-                    color: selected ? MvColors.onAccent : MvColors.textMuted,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: selected
-                            ? MvColors.onAccent
-                            : MvColors.textMuted,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: tabKey,
+              onTap: onTap,
+              borderRadius: MvRadius.brPill,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: selected ? colors.accentGradient : null,
+                  borderRadius: MvRadius.brPill,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 14,
+                      color: selected ? colors.onAccent : colors.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: selected ? colors.onAccent : colors.textMuted,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class SourceArea extends StatelessWidget {
@@ -350,6 +354,8 @@ class SourceArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     if (loading) {
       return const Padding(
@@ -362,13 +368,13 @@ class SourceArea extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 28),
         child: Column(
           children: [
-            const Icon(Icons.error_outline, size: 28, color: MvColors.danger),
+            Icon(Icons.error_outline, size: 28, color: colors.danger),
             const SizedBox(height: 8),
             Text(
               // 取得失敗の詳細は listScreenShareSources 側でログに残している。
               l10n.voiceScreenShareSourcesError,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: MvColors.textMuted),
+              style: TextStyle(fontSize: 12, color: colors.textMuted),
             ),
             const SizedBox(height: 10),
             OutlinedButton(
@@ -388,7 +394,7 @@ class SourceArea extends StatelessWidget {
             Icon(
               windowsTab ? Icons.web_asset_outlined : Icons.monitor_outlined,
               size: 30,
-              color: MvColors.textDim,
+              color: colors.textDim,
             ),
             const SizedBox(height: 8),
             Text(
@@ -401,7 +407,7 @@ class SourceArea extends StatelessWidget {
                     : 'screenSharePicker.emptyScreens',
               ),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: MvColors.textMuted),
+              style: TextStyle(fontSize: 12, color: colors.textMuted),
             ),
           ],
         ),
@@ -463,18 +469,18 @@ class QuickSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            const Icon(Icons.tune, size: 15, color: MvColors.textMuted),
+            Icon(Icons.tune, size: 15, color: colors.textMuted),
             const SizedBox(width: 6),
-            Text(
-              l10n.voiceScreenShareQuickSettingsTitle,
-              style: MvText.section,
-            ),
+            Text(l10n.voiceScreenShareQuickSettingsTitle, style: text.section),
           ],
         ),
         const SizedBox(height: 12),
@@ -484,7 +490,7 @@ class QuickSettings extends StatelessWidget {
           onResolutionChanged: onResolutionChanged,
           onFpsChanged: onFpsChanged,
           onBitrateChanged: onBitrateChanged,
-          labelStyle: MvText.dim,
+          labelStyle: text.dim,
           sliderHeaderPadding: const EdgeInsets.symmetric(horizontal: 2),
         ),
         const SizedBox(height: 14),
@@ -492,7 +498,7 @@ class QuickSettings extends StatelessWidget {
           keyPrefix: 'screenSharePicker',
           value: settings.screenShareCodec,
           onChanged: onCodecChanged,
-          labelStyle: MvText.dim,
+          labelStyle: text.dim,
         ),
         const SizedBox(height: 12),
         KeyedSubtree(

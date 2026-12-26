@@ -20,7 +20,7 @@
 # FVM を使わない環境（~/sdk/flutter）では先に PATH を通す
 export PATH="$HOME/sdk/flutter/bin:$HOME/.cargo/bin:$PATH"
 flutter analyze
-flutter test
+flutter test -j "$(nproc)"
 xvfb-run -a flutter test integration_test -d linux
 flutter build linux --release
 ```
@@ -37,8 +37,8 @@ Linux のビルドが CMake のキャッシュ（`Permission denied: /usr/local/
 | `lib/core/` | `Client` の生成、保存領域、ログ |
 | `lib/features/auth/` | ログイン（OAuth 2.0 / SSO / パスワード） |
 | `lib/features/e2ee/` | クロス署名、リカバリーキー、デバイス検証 |
-| `lib/features/spaces/` | スペース → カテゴリ → チャンネルへの変換 |
-| `lib/features/shell/` | サーバーレール、チャンネルサイドバー、メンバー一覧、通話ステータス |
+| `lib/features/spaces/` | スペース → カテゴリ → ルームへの変換 |
+| `lib/features/shell/` | スペースレール、ルームサイドバー、メンバー一覧、通話ステータス |
 | `lib/features/chat/` | タイムライン、コンポーザ、リアクション、スレッド |
 | `lib/features/voice/rtc/` | MatrixRTC（Element Call 互換）の自前実装。Flutter に依存しない純粋な Dart にする |
 | `lib/features/voice/` | 通話の制御、音声設定、VAD、PTT、通話画面 |
@@ -47,6 +47,7 @@ Linux のビルドが CMake のキャッシュ（`Permission denied: /usr/local/
 ## 実装上の約束
 
 - 状態管理は Riverpod 3（`Notifier` / `Provider` / `StreamProvider`）。legacy の `StateProvider` は使わない。
+- UI 文言・識別子・ファイル名・ドキュメントでは Matrix 標準の用語（**スペース** / **ルーム**）を使い、Discord 由来の「サーバー」「チャンネル」は使わない（Matrix の「ホームサーバー」を除く）。
 - Material は Flutter 3.50 から `package:material_ui/material_ui.dart` を import する。
 - 色・角丸・余白は `lib/app/theme.dart` の `MvColors` / `MvRadius` を使い、ハードコードしない。
 - MatrixRTC 層は matrix SDK の VoIP モジュール（`com.famedly.call.member`）を**使わない**。
@@ -57,7 +58,7 @@ Linux のビルドが CMake のキャッシュ（`Permission denied: /usr/local/
 ## クラス・ファイルの肥大化防止（God class 防止）
 
 - 1 ファイル内の各クラスは単一責務に保つ（複数の小さなモデル・状態型を 1 ファイルに置くこと自体は禁止しない）。
-- 目安として 1 ファイル 500 行、1 クラス 400 行を超えたら責務が複数ないか確認し、切り出せるロジック・Widget・状態を別ファイル / 別クラスへ分割する。新設する手書きの Dart ファイルは原則 500 行以内、やむを得ない場合も 1,000 行を超えないようにする。既存の巨大ファイルは触るついでに分割する。`*.freezed.dart` と `lib/l10n/generated/` の Dart ファイルは行数制限の対象外（ただしコミット対象で、format / analyze の対象からは外さない）。
+- 目安として 1 ファイル 500 行、1 クラス 400 行を超えたら責務が複数ないか確認し、切り出せるロジック・Widget・状態を別ファイル / 別クラスへ分割する。新設する手書きの Dart ファイルは原則 500 行以内、やむを得ない場合も 1,000 行を超えないようにする（`test/` の分割基準は後述の「テストの書き方・運用ルール」に従う）。既存の巨大ファイルは触るついでに分割する。`*.freezed.dart` と `lib/l10n/generated/` の Dart ファイルは行数制限の対象外（ただしコミット対象で、format / analyze の対象からは外さない）。
 - UI: 新規・分割時は、複数の private Widget を 1 ファイルに詰め込まない。まとまった Widget は別ファイルに出し、外部参照が必要なら public クラスにする。既存の import パスを維持したい場合は barrel（`export`）を使ってよい。
 - コントローラ / サービス: 状態・ライフサイクル・設定・参加者管理など責務が増えたら、既存の `VoiceCameraController` 等のように小さな協調クラスへコールバック注入で委譲する。既存の `VoiceController` は段階的な分割の途中であり、新規の責務は協調クラスへ委譲してこれ以上肥大化させない。
 - 複雑なパース・変換・選択処理はモデルと分け、テストしやすい単位で切り出す（単純な `toJson` / `fromJson` はモデル内にあってよい）。`lib/features/voice/rtc/` は Widgets / Material に依存しない純 Dart を基本とする（例外: `matrix_key_provider.dart` はメディア E2EE の都合で `livekit_client` / `flutter_webrtc` に依存する）。
@@ -91,5 +92,33 @@ UI に表示する文言はハードコードせず、`flutter_localizations` + 
 ```bash
 flutter gen-l10n
 flutter analyze
-flutter test
+flutter test -j "$(nproc)"
 ```
+
+## テストの書き方・運用ルール
+
+Flutter のテストは `*_test.dart` ごとにプロセス起動・ロードと初回 `testWidgets` のウォームアップ（計 3〜4 秒/ファイル）が発生するため、ファイル細分化・重いセットアップの重複・過剰なテストを避けつつ、重要領域は手厚く守る。
+
+### ファイル構成（細切れ防止）
+- 新機能・バグ修正のたびに数件だけの `*_test.dart` を新設しない。まず同一ドメインの既存 `*_test.dart` に `group(...)` として追記する。
+- テストファイルの行数目安は `lib/` より緩く **1,000 行程度まで** 許容する。肥大化してきた場合はテストを細かく分割する前に、共通の Fake / Mock / `pump*` ヘルパーを `*_test_support.dart` / `*_test_helpers.dart` へ切り出す（ヘルパーは `*_test.dart` にしない）。
+- 削除・移動済み UI の非存在確認（`findsNothing`）のためだけに独立したテストファイルを作らない。回帰ガードが必要な場合は、対象画面を既に描画している既存テストへ数行追記する。
+
+### レイヤ分離と重複回避
+- 純粋関数・パース・クランプ・設定モデル・Notifier の分岐網羅は高速な単体テスト（`test()`）で行い、Widget / 統合テスト（`testWidgets()`）は UI 操作・配線・状態反映・代表エラー導線に絞る。
+- 同一ウィジェットを描画するだけの画面（例: `SettingsPage` の広幅・狭幅）で全項目ごとにレイアウト別の重複テストを書かない。レイアウト切替・遷移導線自体は代表テストで担保する。
+- Widget テストでは、アプリ全体の配線検証が必要な場合を除き `SardryApp` や `SettingsPage` 全体を起動せず対象セクション / Widget を直接マウントする。
+
+### 重点保護領域（手厚く維持する例外）
+- **プライバシー・セキュリティに直結する処理**（画像添付時の EXIF/GPS 除去、HEIC 変換・確認ダイアログ、メタデータ除去失敗時の確認・除外、画像リサイズ・WebP 変換、ログアウト時のセッション・キャッシュ消去、E2EE 鍵管理・検証）は、下流パッケージ（`sardry_image_tools` 等）で単体テスト済みであっても、**アプリ側の各入力経路（選択・貼り付け・ドロップ・送信）からダイアログ・フォールバックまで結合 / Widget テストで手厚く維持する**。
+- 重点保護領域のテストを高速化する場合は、テストケースを削減せず、フィクスチャ読み込みや画像生成のメモリキャッシュ（呼び出しごとに `Uint8List.fromList` でコピー返却）など **検証内容を落とさない最適化のみ** を行う。
+
+### 実行コスト・フレーキー・偽陽性の防止
+- DB や `handleSync` を実際に検証しないテストに `sqflite_common_ffi` / `MatrixSdkDatabase.init` を持ち込まない。軽量な `_FakeDb` + テスト用 `Client` またはモックを使う。
+- 実時間の `Future.delayed` スリープやポーリングを避け、`fakeAsync`、`Completer` ベースの完了待機、テスト用の短いデバウンス時間注入を使う。強制フラッシュ用テストメソッドで本番のタイマー発火・再スケジュール経路をバイパスして検証を空洞化させない。
+- `verify(...)` で操作後の呼び出しを検証する際は、初期 `build()` 等の既存呼び出しで偽陽性にならないよう操作直前に `clearInteractions(...)` を使う。また、画面内に常時存在するラベル（例: スライダー目盛りの `0%` / `100%`）と重なる検証では `findsWidgets` ではなく件数指定（`findsNWidgets(...)`）や旧表示の `findsNothing` を併用する。
+- テスト実行は既定並列度（コア数半分）ではなく `flutter test -j "$(nproc)"` を使う。CI ワークフローで Native Assets（`.dart_tool/hooks_runner`）をキャッシュする場合は、PR 用（`build-pr.yaml`）と `main` 用（`build-nightly.yaml`）で同じ完全一致キーを揃え、新規 PR 初回でもキャッシュヒットするようにする。
+
+### 書かない・脆くしないテスト
+- 定数値・カラーコードの固定値写経、ARB の日本語文言リテラルの直接比較、Freezed 自動生成の `==` / `hashCode` / `copyWith` のみのテストは書かない（例外: テーマ編集の警告判定に直結する `contrastRequirement` や、WCAG コントラスト比のような品質不変条件の検証は維持する）。
+- 過度なサブピクセル座標固定（`closeTo(..., 0.1)` 等）、デバッグログ文字列の完全一致、外部パッケージ内部の `Key` への依存を避け、振る舞い・状態・意味的な配置で検証する。

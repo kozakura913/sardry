@@ -1,4 +1,4 @@
-// サイドバーのボイスチャンネル参加者にローカルミュートを表示するウィジェットテスト（#119）。
+// サイドバーのボイスルーム参加者にローカルミュートを表示するウィジェットテスト（#119）。
 
 import 'dart:async';
 
@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sardry/app/theme.dart';
 import 'package:sardry/app/widgets/mv_avatar.dart';
-import 'package:sardry/features/shell/channel_sidebar.dart';
+import 'package:sardry/features/shell/room_sidebar.dart';
 import 'package:sardry/features/spaces/space_tree.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
@@ -30,7 +30,8 @@ bool _hasSpeakingRing(WidgetTester tester) => find
         RoundedRectangleBorder(:final side) => side,
         _ => null,
       };
-      return side?.color == MvColors.accentBright && side?.width == 2;
+      return side?.color == AppBuiltinThemes.green.dark.accentBright &&
+          side?.width == 2;
     })
     .evaluate()
     .isNotEmpty;
@@ -48,18 +49,19 @@ Future<void> _pump(
         roomVoiceParticipantsProvider(_roomId)
             .overrideWith((ref) => Stream.value(participants)),
       ],
-      child: const MaterialApp(
-        locale: Locale('ja'),
+      child: MaterialApp(
+        theme: buildAppTheme(AppBuiltinThemes.green.dark),
+        locale: const Locale('ja'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
+        home: const Scaffold(
           body: SizedBox(
             width: 240,
-            child: VoiceChannelTile(
-              entry: ChannelEntry(
+            child: VoiceRoomTile(
+              entry: RoomEntry(
                 roomId: _roomId,
                 name: '雑談ボイス',
-                kind: ChannelKind.voice,
+                kind: RoomKind.voice,
                 joined: true,
               ),
               selected: false,
@@ -77,7 +79,8 @@ Finder _liveBadgeFinder() => find.ancestor(
   matching: find.byWidgetPredicate((widget) {
     if (widget is! Container) return false;
     final decoration = widget.decoration;
-    return decoration is BoxDecoration && decoration.color == MvColors.danger;
+    return decoration is BoxDecoration &&
+        decoration.color == AppBuiltinThemes.green.dark.danger;
   }),
 );
 
@@ -125,7 +128,10 @@ void main() {
 
     expect(find.byTooltip(_localMute), findsOneWidget);
     expect(find.byIcon(Icons.volume_off), findsOneWidget);
-    expect(_iconColor(tester, Icons.volume_off), MvColors.danger);
+    expect(
+      _iconColor(tester, Icons.volume_off),
+      AppBuiltinThemes.green.dark.danger,
+    );
   });
 
   testWidgets('ローカルミュートした相手が発話中でもアイコンを出し、発話中タグは出さない', (tester) async {
@@ -155,8 +161,14 @@ void main() {
     expect(find.text('発話中'), findsNothing);
     expect(find.byIcon(Icons.mic_off), findsOneWidget);
     expect(find.byIcon(Icons.headset_off), findsOneWidget);
-    expect(_iconColor(tester, Icons.mic_off), MvColors.textSoft);
-    expect(_iconColor(tester, Icons.headset_off), MvColors.textSoft);
+    expect(
+      _iconColor(tester, Icons.mic_off),
+      AppBuiltinThemes.green.dark.textSoft,
+    );
+    expect(
+      _iconColor(tester, Icons.headset_off),
+      AppBuiltinThemes.green.dark.textSoft,
+    );
   });
 
   testWidgets('ローカルミュートかつ発話中でもマイクミュートアイコンを並べて出す', (tester) async {
@@ -166,8 +178,14 @@ void main() {
 
     expect(find.byIcon(Icons.volume_off), findsOneWidget);
     expect(find.byIcon(Icons.mic_off), findsOneWidget);
-    expect(_iconColor(tester, Icons.volume_off), MvColors.danger);
-    expect(_iconColor(tester, Icons.mic_off), MvColors.textSoft);
+    expect(
+      _iconColor(tester, Icons.volume_off),
+      AppBuiltinThemes.green.dark.danger,
+    );
+    expect(
+      _iconColor(tester, Icons.mic_off),
+      AppBuiltinThemes.green.dark.textSoft,
+    );
     expect(find.text('発話中'), findsNothing);
   });
 
@@ -197,21 +215,27 @@ void main() {
     expect(find.byIcon(Icons.volume_off), findsNothing);
     expect(find.byIcon(Icons.mic_off), findsOneWidget);
     expect(find.byIcon(Icons.headset_off), findsOneWidget);
-    expect(_iconColor(tester, Icons.mic_off), MvColors.textSoft);
-    expect(_iconColor(tester, Icons.headset_off), MvColors.textSoft);
+    expect(
+      _iconColor(tester, Icons.mic_off),
+      AppBuiltinThemes.green.dark.textSoft,
+    );
+    expect(
+      _iconColor(tester, Icons.headset_off),
+      AppBuiltinThemes.green.dark.textSoft,
+    );
   });
 
   testWidgets('発話中でもアバターのサイズと参加者行の高さは変わらない', (tester) async {
     await _pump(tester, [_p('bob')]);
     expect(_hasSpeakingRing(tester), isFalse);
     final idleAvatarSize = tester.getSize(find.byType(MvAvatar));
-    final idleTileSize = tester.getSize(find.byType(VoiceChannelTile));
+    final idleTileSize = tester.getSize(find.byType(VoiceRoomTile));
     final idleNameTop = tester.getTopLeft(find.text('bob')).dy;
 
     await _pump(tester, [_p('bob', isSpeaking: true)]);
     expect(_hasSpeakingRing(tester), isTrue);
     final speakingAvatarSize = tester.getSize(find.byType(MvAvatar));
-    final speakingTileSize = tester.getSize(find.byType(VoiceChannelTile));
+    final speakingTileSize = tester.getSize(find.byType(VoiceRoomTile));
     final speakingNameTop = tester.getTopLeft(find.text('bob')).dy;
 
     expect(idleAvatarSize, const Size(22, 22));
@@ -230,7 +254,10 @@ void main() {
     final badge = _liveBadgeFinder();
     expect(badge, findsOneWidget);
     final text = tester.widget<Text>(find.text('LIVE'));
-    expect(text.style?.color, Colors.white);
+    expect(
+      text.style?.color,
+      buildAppTheme(AppBuiltinThemes.green.dark).colorScheme.onError,
+    );
     expect(text.style?.fontWeight, FontWeight.w800);
     expect(tester.getSize(badge).height, lessThanOrEqualTo(22));
   });
@@ -303,9 +330,18 @@ void main() {
     expect(find.byIcon(Icons.volume_off), findsOneWidget);
     expect(find.byIcon(Icons.mic_off), findsOneWidget);
     expect(find.byIcon(Icons.headset_off), findsOneWidget);
-    expect(_iconColor(tester, Icons.volume_off), MvColors.danger);
-    expect(_iconColor(tester, Icons.mic_off), MvColors.textSoft);
-    expect(_iconColor(tester, Icons.headset_off), MvColors.textSoft);
+    expect(
+      _iconColor(tester, Icons.volume_off),
+      AppBuiltinThemes.green.dark.danger,
+    );
+    expect(
+      _iconColor(tester, Icons.mic_off),
+      AppBuiltinThemes.green.dark.textSoft,
+    );
+    expect(
+      _iconColor(tester, Icons.headset_off),
+      AppBuiltinThemes.green.dark.textSoft,
+    );
     // バッジとアイコンが重ならないよう間隔が空いている。
     final badgeRect = tester.getRect(_liveBadgeFinder().first);
     final iconRect = tester.getRect(find.byIcon(Icons.volume_off));
@@ -336,12 +372,12 @@ void main() {
 
   testWidgets('LIVE バッジを出しても参加者行の高さは変わらない', (tester) async {
     await _pump(tester, [_p('alice')], call: _activeCall(const []));
-    final idleTileSize = tester.getSize(find.byType(VoiceChannelTile));
+    final idleTileSize = tester.getSize(find.byType(VoiceRoomTile));
     final idleNameTop = tester.getTopLeft(find.text('alice')).dy;
 
     await _pump(tester, [_p('alice')], call: _activeCall([_stream('alice')]));
     expect(find.text('LIVE'), findsOneWidget);
-    final liveTileSize = tester.getSize(find.byType(VoiceChannelTile));
+    final liveTileSize = tester.getSize(find.byType(VoiceRoomTile));
     final liveNameTop = tester.getTopLeft(find.text('alice')).dy;
 
     expect(liveTileSize, idleTileSize);
@@ -363,18 +399,19 @@ void main() {
           roomVoiceParticipantsProvider(_roomId)
               .overrideWith((ref) => controller.stream),
         ],
-        child: const MaterialApp(
-          locale: Locale('ja'),
+        child: MaterialApp(
+          theme: buildAppTheme(AppBuiltinThemes.green.dark),
+          locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
+          home: const Scaffold(
             body: SizedBox(
               width: 240,
-              child: VoiceChannelTile(
-                entry: ChannelEntry(
+              child: VoiceRoomTile(
+                entry: RoomEntry(
                   roomId: _roomId,
                   name: '雑談ボイス',
-                  kind: ChannelKind.voice,
+                  kind: RoomKind.voice,
                   joined: true,
                 ),
                 selected: false,

@@ -30,6 +30,7 @@ class VideoStreamTile extends StatelessWidget {
     this.onFullscreen,
     this.onStopWatching,
     this.onSwitchCamera,
+    this.semanticsLabel,
     this.compact = false,
   });
 
@@ -38,6 +39,9 @@ class VideoStreamTile extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback? onToggleAudioMute;
   final ValueChanged<Offset>? onOpenAudioMenu;
+
+  /// ライブ表示タイルの読み上げラベル。null なら配信者名などの表示内容に任せる。
+  final String? semanticsLabel;
 
   /// 右上のフルスクリーンボタンを押したときの動作。null ならボタンを出さない。
   final VoidCallback? onFullscreen;
@@ -53,8 +57,14 @@ class VideoStreamTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final radius = compact ? MvRadius.brLg : MvRadius.brXl;
     final isPlaceholder = videoBuilder == null;
+    final semanticLabel = isPlaceholder
+        ? '${stream.displayName} ${context.l10n.voiceStreamWatch}'
+        : semanticsLabel;
+    final hasExplicitSemantics = isPlaceholder || semanticsLabel != null;
     final showAudioMute =
         !isPlaceholder && stream.hasAudio && onToggleAudioMute != null;
     final showStopWatching = !isPlaceholder && onStopWatching != null;
@@ -67,21 +77,19 @@ class VideoStreamTile extends StatelessWidget {
               }})'
         : stream.displayName;
     final card = Material(
-      color: isPlaceholder ? MvColors.cardRaised : MvColors.background,
+      color: isPlaceholder ? colors.cardRaised : colors.background,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: const BorderSide(color: MvColors.borderStrong, width: 1.2),
+        side: BorderSide(color: colors.borderStrong, width: 1.2),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
         children: [
           Semantics(
-            button: isPlaceholder,
-            label: isPlaceholder
-                ? '${stream.displayName} ${context.l10n.voiceStreamWatch}'
-                : null,
-            excludeSemantics: isPlaceholder,
+            button: hasExplicitSemantics,
+            label: semanticLabel,
+            excludeSemantics: hasExplicitSemantics,
             child: InkWell(
               onTap: onSelect,
               child: Stack(
@@ -101,7 +109,7 @@ class VideoStreamTile extends StatelessWidget {
                         vertical: compact ? 2 : 3,
                       ),
                       decoration: BoxDecoration(
-                        color: MvColors.background.withValues(alpha: 0.84),
+                        color: colors.background.withValues(alpha: 0.84),
                         borderRadius: MvRadius.brPill,
                       ),
                       child: Text(
@@ -109,7 +117,7 @@ class VideoStreamTile extends StatelessWidget {
                         style: TextStyle(
                           fontSize: compact ? 10 : 11,
                           fontWeight: FontWeight.w700,
-                          color: MvColors.accentText,
+                          color: colors.accentText,
                         ),
                       ),
                     ),
@@ -127,7 +135,7 @@ class VideoStreamTile extends StatelessWidget {
                           vertical: compact ? 2 : 4,
                         ),
                         decoration: BoxDecoration(
-                          color: MvColors.background.withValues(alpha: 0.86),
+                          color: colors.background.withValues(alpha: 0.86),
                           borderRadius: MvRadius.brPill,
                         ),
                         child: Text(
@@ -136,7 +144,7 @@ class VideoStreamTile extends StatelessWidget {
                           style: TextStyle(
                             fontSize: compact ? 11 : 12,
                             fontWeight: FontWeight.w700,
-                            color: MvColors.text,
+                            color: colors.text,
                           ),
                         ),
                       ),
@@ -159,7 +167,7 @@ class VideoStreamTile extends StatelessWidget {
                 children: [
                   if (showSwitchCamera)
                     StreamCameraSwitchButton(
-                      key: const Key('voiceChannelView.switchCameraButton'),
+                      key: const Key('voiceRoomView.switchCameraButton'),
                       compact: compact,
                       onPressed: onSwitchCamera!,
                     ),

@@ -8,7 +8,17 @@ import 'package:sardry/features/voice/stream_audio_settings.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FakeDb extends Fake implements DatabaseApi {}
+
+class _TestClient extends Client {
+  _TestClient(super.name) : super(database: _FakeDb()) {
+    userID = const UserId('@me:example.org');
+  }
+
+  @override
+  DeviceId? get deviceID => const DeviceId('DEV0');
+}
 
 class _FakeStreamAudioSettingsStore extends StreamAudioSettingsStore {
   _FakeStreamAudioSettingsStore([
@@ -21,6 +31,29 @@ class _FakeStreamAudioSettingsStore extends StreamAudioSettingsStore {
   Completer<void>? saveStarted;
   bool failNextSave = false;
   int saveCount = 0;
+  int completedSaveCount = 0;
+  final List<({int target, Completer<void> completer})> _saveWaiters = [];
+
+  Future<void> waitForSaveCount(
+    int targetCount, {
+    Duration timeout = const Duration(seconds: 2),
+  }) {
+    if (completedSaveCount >= targetCount) return Future<void>.value();
+    final completer = Completer<void>();
+    _saveWaiters.add((target: targetCount, completer: completer));
+    return completer.future.timeout(timeout);
+  }
+
+  void _notifySaveCompleted() {
+    completedSaveCount++;
+    _saveWaiters.removeWhere((w) {
+      if (completedSaveCount >= w.target) {
+        if (!w.completer.isCompleted) w.completer.complete();
+        return true;
+      }
+      return false;
+    });
+  }
 
   @override
   Future<Map<String, StreamAudioSettings>> load() async {
@@ -31,25 +64,37 @@ class _FakeStreamAudioSettingsStore extends StreamAudioSettingsStore {
   @override
   Future<void> save(Map<String, StreamAudioSettings> settings) async {
     saveCount++;
-    final started = saveStarted;
-    if (started != null && !started.isCompleted) started.complete();
-    if (saveGate != null) await saveGate!.future;
-    if (failNextSave) {
-      failNextSave = false;
-      throw StateError('simulated save failure');
+    try {
+      final started = saveStarted;
+      if (started != null && !started.isCompleted) started.complete();
+      if (saveGate != null) await saveGate!.future;
+      if (failNextSave) {
+        failNextSave = false;
+        throw StateError('simulated save failure');
+      }
+      saved
+        ..clear()
+        ..addAll(settings);
+    } finally {
+      _notifySaveCompleted();
     }
-    saved
-      ..clear()
-      ..addAll(settings);
   }
 }
 
 const _streamId = '@alice:example.org|AAA|screenShare';
 const _otherStreamId = '@bob:example.org|BBB|screenShare';
 
-/// 保存のデバウンス（200ms）と書き込み完了を待つ。
-Future<void> _waitForStreamAudioSave() =>
-    Future<void>.delayed(const Duration(milliseconds: 300));
+const _streamAudioSaveDebounce = Duration(milliseconds: 5);
+
+VoiceController _createController(
+  Client client,
+  _FakeStreamAudioSettingsStore store, {
+  Duration streamAudioSaveDebounce = _streamAudioSaveDebounce,
+}) => VoiceController(
+  client,
+  streamAudioSettingsStore: store,
+  streamAudioSaveDebounce: streamAudioSaveDebounce,
+);
 
 void main() {
   group('StreamAudioSettings.fromJson', () {
@@ -162,34 +207,18 @@ void main() {
   group('VoiceController 配信音声設定', () {
     late Client client;
 
-    setUpAll(sqfliteFfiInit);
-
-    setUp(() async {
-      client = Client(
-        'stream-audio-test',
-        database: await MatrixSdkDatabase.init(
-          'stream_audio_test_${DateTime.now().microsecondsSinceEpoch}',
-          database: await databaseFactoryFfi.openDatabase(
-            ':memory:',
-            options: OpenDatabaseOptions(singleInstance: false),
-          ),
-          sqfliteFactory: databaseFactoryFfi,
-        ),
-      );
-    });
-
-    tearDown(() async {
-      await client.dispose(closeDatabase: true);
+    setUp(() {
+      client = _TestClient('stream-audio-test');
     });
 
     test('setStreamAudioVolume / setStreamAudioMuted の値が保存される', () async {
       final store = _FakeStreamAudioSettingsStore();
-      final vc = VoiceController(client, streamAudioSettingsStore: store);
+      final vc = _createController(client, store);
       addTearDown(vc.dispose);
 
       await vc.setStreamAudioVolume(_streamId, 0.5);
       await vc.setStreamAudioMuted(_streamId, true);
-      await _waitForStreamAudioSave();
+      await store.waitForSaveCount(1);
 
       expect(
         store.saved[_streamId],
@@ -199,7 +228,7 @@ void main() {
       // 100%・ミュート解除に戻したら保存データからも消える。
       await vc.setStreamAudioVolume(_streamId, 1.0);
       await vc.setStreamAudioMuted(_streamId, false);
-      await _waitForStreamAudioSave();
+      await store.waitForSaveCount(2);
 
       expect(store.saved, isEmpty);
     });
@@ -209,7 +238,7 @@ void main() {
       store
         ..saveStarted = Completer<void>()
         ..saveGate = Completer<void>();
-      final vc = VoiceController(client, streamAudioSettingsStore: store);
+      final vc = _createController(client, store);
       addTearDown(vc.dispose);
 
       await vc.setStreamAudioVolume(_streamId, 0.5);
@@ -219,7 +248,7 @@ void main() {
       await vc.setStreamAudioVolume(_streamId, 0.7);
       await vc.setStreamAudioVolume(_streamId, 0.9);
       store.saveGate!.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await store.waitForSaveCount(2);
 
       expect(store.saved[_streamId]?.volume, 0.9);
     });
@@ -230,7 +259,7 @@ void main() {
         _otherStreamId: const StreamAudioSettings(volume: 0.4),
       });
       store.loadGate = Completer<void>();
-      final vc = VoiceController(client, streamAudioSettingsStore: store);
+      final vc = _createController(client, store);
       addTearDown(vc.dispose);
 
       final restore = vc.restoreStreamAudioPreferences();
@@ -238,12 +267,13 @@ void main() {
       // 復元完了前に音量を変更してミュートを解除する。
       await vc.setStreamAudioVolume(_streamId, 0.5);
       await vc.setStreamAudioMuted(_streamId, false);
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      // デバウンス（5ms）より長く待っても復元完了前は保存されない。
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(store.saveCount, 0);
 
       store.loadGate!.complete();
       await restore;
-      await _waitForStreamAudioSave();
+      await store.waitForSaveCount(1);
 
       // ユーザー操作が優先され、他の配信者の設定も残る。
       expect(store.saved[_streamId], const StreamAudioSettings(volume: 0.5));
@@ -257,7 +287,7 @@ void main() {
       final store = _FakeStreamAudioSettingsStore({
         _streamId: const StreamAudioSettings(volume: 0.35, muted: true),
       });
-      final vc = VoiceController(client, streamAudioSettingsStore: store);
+      final vc = _createController(client, store);
       addTearDown(vc.dispose);
 
       await vc.restoreStreamAudioPreferences();
@@ -265,7 +295,7 @@ void main() {
 
       // ミュートは触らず音量だけ変えても、復元したミュートが残る。
       await vc.setStreamAudioVolume(_streamId, 0.8);
-      await _waitForStreamAudioSave();
+      await store.waitForSaveCount(1);
       expect(
         store.saved[_streamId],
         const StreamAudioSettings(volume: 0.8, muted: true),
@@ -273,7 +303,7 @@ void main() {
 
       // 音量は触らずミュートだけ変えても、復元した音量が残る。
       await vc.setStreamAudioMuted(_streamId, false);
-      await _waitForStreamAudioSave();
+      await store.waitForSaveCount(2);
       expect(
         store.saved[_streamId],
         const StreamAudioSettings(volume: 0.8, muted: false),
@@ -284,12 +314,19 @@ void main() {
       final store = _FakeStreamAudioSettingsStore({
         _otherStreamId: const StreamAudioSettings(volume: 0.4),
       });
-      final vc = VoiceController(client, streamAudioSettingsStore: store);
+      // タイマー発火ではなく dispose によるフラッシュを確実に検証するため長めのデバウンスを使う。
+      final vc = _createController(
+        client,
+        store,
+        streamAudioSaveDebounce: const Duration(seconds: 10),
+      );
       await vc.restoreStreamAudioPreferences();
 
       await vc.setStreamAudioVolume(_streamId, 0.6);
+      expect(store.saveCount, 0);
       await vc.dispose();
 
+      expect(store.saveCount, 1);
       expect(store.saved[_streamId], const StreamAudioSettings(volume: 0.6));
       expect(
         store.saved[_otherStreamId],
@@ -303,7 +340,7 @@ void main() {
         _streamId: const StreamAudioSettings(volume: 0.35),
       });
       store.loadGate = Completer<void>();
-      final vc = VoiceController(client, streamAudioSettingsStore: store);
+      final vc = _createController(client, store);
       addTearDown(vc.dispose);
 
       final restore = vc.restoreStreamAudioPreferences();
@@ -316,7 +353,7 @@ void main() {
       vc.migrateStreamAudioKeys(const {
         'hashedAlice': '@alice:example.org|AAA',
       });
-      await _waitForStreamAudioSave();
+      await store.waitForSaveCount(1);
 
       expect(store.saved[_streamId], const StreamAudioSettings(volume: 0.8));
       expect(store.saved.containsKey(hashedStreamId), isFalse);
@@ -328,7 +365,7 @@ void main() {
         _streamId: const StreamAudioSettings(volume: 0.35, muted: true),
       });
       store.loadGate = Completer<void>();
-      final vc = VoiceController(client, streamAudioSettingsStore: store);
+      final vc = _createController(client, store);
       addTearDown(vc.dispose);
 
       final restore = vc.restoreStreamAudioPreferences();
@@ -341,7 +378,7 @@ void main() {
 
       store.loadGate!.complete();
       await restore;
-      await _waitForStreamAudioSave();
+      await store.waitForSaveCount(1);
 
       expect(store.saved[_streamId], const StreamAudioSettings(volume: 0.35));
       expect(store.saved.containsKey(hashedStreamId), isFalse);
@@ -352,7 +389,7 @@ void main() {
         ..saveStarted = Completer<void>()
         ..saveGate = Completer<void>()
         ..failNextSave = true;
-      final vc = VoiceController(client, streamAudioSettingsStore: store);
+      final vc = _createController(client, store);
 
       await vc.setStreamAudioVolume(_streamId, 0.5);
       await store.saveStarted!.future.timeout(const Duration(seconds: 2));

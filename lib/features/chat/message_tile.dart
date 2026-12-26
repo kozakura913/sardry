@@ -19,6 +19,7 @@ import 'message_body.dart';
 import 'message_grouping.dart';
 import 'reactions.dart';
 import 'reply_preview.dart';
+import 'room_link_view.dart';
 import 'send_error.dart';
 
 export 'message_body.dart';
@@ -67,6 +68,8 @@ class _MessageTileState extends ConsumerState<MessageTile> {
   bool? _mentionsRoom;
   List<String>? _mentionsUserIds;
   EventMentionSet? _mentions;
+  String? _roomLinksFormattedText;
+  EventRoomLinkSet? _roomLinks;
 
   Event get event => widget.event;
 
@@ -97,6 +100,16 @@ class _MessageTileState extends ConsumerState<MessageTile> {
     );
   }
 
+  EventRoomLinkSet _roomLinksOf(Event display) {
+    final formattedText = display.formattedText;
+    final cached = _roomLinks;
+    if (cached != null && _roomLinksFormattedText == formattedText) {
+      return cached;
+    }
+    _roomLinksFormattedText = formattedText;
+    return _roomLinks = parseEventRoomLinks(formattedBody: formattedText);
+  }
+
   static bool _sameStringList(List<String>? a, List<String> b) {
     if (a == null || a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
@@ -107,6 +120,9 @@ class _MessageTileState extends ConsumerState<MessageTile> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final display = event.getDisplayEvent(widget.timeline);
     final actions = MessageActionsHandler(
@@ -132,6 +148,7 @@ class _MessageTileState extends ConsumerState<MessageTile> {
     final senderEmotes = _senderEmotesOf(display.formattedText);
     final myUserId = event.room.client.userID;
     final mentions = _mentionsOf(display);
+    final roomLinks = _roomLinksOf(display);
     final mentionHighlighted =
         !event.redacted &&
         isHighlightedForUser(display, myUserId, mentions: mentions);
@@ -146,14 +163,14 @@ class _MessageTileState extends ConsumerState<MessageTile> {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               children: [
-                Text(name, style: MvText.user.copyWith(fontSize: 14)),
-                if (!compact) Text(event.senderId, style: MvText.handle),
+                Text(name, style: text.user.copyWith(fontSize: 14)),
+                if (!compact) Text(event.senderId, style: text.handle),
                 if (powerTagOf(event.room, event.senderId) case final tag?)
                   MvTag(tag),
                 Text(
                   formatRelativeTime(event.originServerTs, l10n) +
                       (edited ? ' ${l10n.chatEditedSuffix}' : ''),
-                  style: MvText.time,
+                  style: text.time,
                 ),
               ],
             ),
@@ -170,9 +187,10 @@ class _MessageTileState extends ConsumerState<MessageTile> {
           catalog: emojiCatalog,
           senderEmotes: senderEmotes,
           mentions: mentions,
+          roomLinks: roomLinks,
         ),
         if (!widget.isGroupStart && edited)
-          Text(l10n.chatEditedMarker, style: MvText.time),
+          Text(l10n.chatEditedMarker, style: text.time),
         if (reactions.isNotEmpty) ...[
           const SizedBox(height: 6),
           ReactionChips(
@@ -207,7 +225,7 @@ class _MessageTileState extends ConsumerState<MessageTile> {
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
                       _hm(event.originServerTs),
-                      style: MvText.time.copyWith(fontSize: 9.5),
+                      style: text.time.copyWith(fontSize: 9.5),
                       textAlign: TextAlign.center,
                     ),
                   )
@@ -238,18 +256,18 @@ class _MessageTileState extends ConsumerState<MessageTile> {
                   duration: const Duration(milliseconds: 80),
                   decoration: BoxDecoration(
                     color: mentionHighlighted
-                        ? MvColors.accentSurface.withValues(
+                        ? colors.accentSurface.withValues(
                             alpha: highlighted ? 0.72 : 0.45,
                           )
                         : highlighted
-                        ? MvColors.cardRaised
-                        : Colors.transparent,
+                        ? colors.cardRaised
+                        : colors.cardRaised.withValues(alpha: 0),
                   ),
                   foregroundDecoration: mentionHighlighted
-                      ? const BoxDecoration(
+                      ? BoxDecoration(
                           border: Border(
                             left: BorderSide(
-                              color: MvColors.accentBright,
+                              color: colors.accentBright,
                               width: 3.5,
                             ),
                           ),
@@ -276,6 +294,8 @@ class _MessageTileState extends ConsumerState<MessageTile> {
 
   Widget _threadSummary() {
     final l10n = context.l10n;
+    final colors = context.appColors;
+    final text = context.appText;
     final replies = widget.threadReplies;
     final serverCount = event.unsigned
         ?.tryGetMap<String, Object?>('m.relations')
@@ -290,10 +310,10 @@ class _MessageTileState extends ConsumerState<MessageTile> {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Material(
-        color: MvColors.cardRaised,
+        color: colors.cardRaised,
         shape: RoundedRectangleBorder(
           borderRadius: MvRadius.brLg,
-          side: BorderSide(color: MvColors.accent.withValues(alpha: 0.35)),
+          side: BorderSide(color: colors.accent.withValues(alpha: 0.35)),
         ),
         child: InkWell(
           borderRadius: MvRadius.brLg,
@@ -303,16 +323,12 @@ class _MessageTileState extends ConsumerState<MessageTile> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.forum_outlined,
-                  size: 16,
-                  color: MvColors.info,
-                ),
+                Icon(Icons.forum_outlined, size: 16, color: colors.info),
                 const SizedBox(width: 8),
                 Text(
                   l10n.chatThreadReplyCount(count),
-                  style: const TextStyle(
-                    color: MvColors.info,
+                  style: TextStyle(
+                    color: colors.info,
                     fontWeight: FontWeight.w700,
                     fontSize: 12.5,
                   ),
@@ -321,15 +337,11 @@ class _MessageTileState extends ConsumerState<MessageTile> {
                   const SizedBox(width: 12),
                   Text(
                     l10n.chatThreadLastUpdated(formatRelativeTime(last, l10n)),
-                    style: MvText.time,
+                    style: text.time,
                   ),
                 ],
                 const SizedBox(width: 24),
-                const Icon(
-                  Icons.chevron_right,
-                  size: 16,
-                  color: MvColors.textDim,
-                ),
+                Icon(Icons.chevron_right, size: 16, color: colors.textDim),
               ],
             ),
           ),

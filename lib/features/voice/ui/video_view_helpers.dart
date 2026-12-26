@@ -25,16 +25,24 @@ lk.VideoViewMirrorMode resolveVideoMirrorMode(VoiceVideoStream stream) =>
     : lk.VideoViewMirrorMode.off;
 
 /// 配信の LiveKit 映像トラックを描画する。購読完了前はローディングを表示する。
-Widget buildLivekitVideo(VoiceController controller, VoiceVideoStream stream) {
+///
+/// [loadingColor] は購読完了前に表示するローディングスピナーの色。
+/// null の場合はテーマの `context.appColors.textSoft` を使う。
+Widget buildLivekitVideo(
+  BuildContext context,
+  VoiceController controller,
+  VoiceVideoStream stream, {
+  Color? loadingColor,
+}) {
   final track = controller.videoTrackFor(stream.streamId);
   if (track == null) {
-    return const Center(
+    return Center(
       child: SizedBox(
         width: 28,
         height: 28,
         child: CircularProgressIndicator(
           strokeWidth: 2.5,
-          color: MvColors.textSoft,
+          color: loadingColor ?? context.appColors.textSoft,
         ),
       ),
     );
@@ -55,15 +63,22 @@ Widget buildLivekitVideo(VoiceController controller, VoiceVideoStream stream) {
 /// トラックを描画する。
 Widget buildStreamVideo(
   WidgetRef ref,
+  BuildContext context,
   VoiceController controller,
-  VoiceVideoStream stream,
-) {
+  VoiceVideoStream stream, {
+  Color? loadingColor,
+}) {
   if (stream.isLocal &&
       stream.source == VoiceVideoSource.screenShare &&
       ref.watch(whipRuntimeProvider).shareActive) {
     return WhipPreviewView(key: ValueKey('whipPreview:${stream.streamId}'));
   }
-  return buildLivekitVideo(controller, stream);
+  return buildLivekitVideo(
+    context,
+    controller,
+    stream,
+    loadingColor: loadingColor,
+  );
 }
 
 /// 配信音量・ミュート・フルスクリーンを調整するポップオーバーを開く。

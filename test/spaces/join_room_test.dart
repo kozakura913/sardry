@@ -1,4 +1,4 @@
-// サイドバーからのチャンネル参加（Issue #99）のテスト。
+// サイドバーからのルーム参加（Issue #99）のテスト。
 
 import 'dart:async';
 
@@ -15,7 +15,7 @@ class _MockRoom extends Mock implements Room {}
 
 class _FakeDb extends Fake implements DatabaseApi {}
 
-const _roomId = '!ch:example.org';
+const _roomId = '!room:example.org';
 
 /// join として扱う同期イベント。
 SyncUpdate joinedSync(String roomId) => SyncUpdate(
@@ -35,7 +35,7 @@ void main() {
   setUp(() {
     client = _MockClient();
     // onSync は本物のブロードキャストストリームを使う。
-    syncClient = Client('join-channel-test', database: _FakeDb());
+    syncClient = Client('join-room-test', database: _FakeDb());
     when(() => client.onSync).thenReturn(syncClient.onSync);
     when(() => client.getRoomById(any())).thenReturn(null);
   });
@@ -53,17 +53,17 @@ void main() {
     return calls;
   }
 
-  test('未参加チャンネルへの参加時に m.space.child の via を渡す', () async {
+  test('未参加ルームへの参加時に m.space.child の via を渡す', () async {
     recordJoins();
-    const ch = ChannelEntry(
+    const entry = RoomEntry(
       roomId: _roomId,
-      name: 'ch',
-      kind: ChannelKind.text,
+      name: 'room',
+      kind: RoomKind.text,
       joined: false,
       via: ['hs.example.org', 'hs.example.org'],
     );
 
-    await joinChannel(client, ch);
+    await joinRoom(client, entry);
 
     final via =
         verify(() => client.joinRoom(_roomId, via: captureAny(named: 'via')))
@@ -75,14 +75,14 @@ void main() {
 
   test('via が空なら `!id:server` のドメイン部を via に使う', () async {
     recordJoins();
-    const ch = ChannelEntry(
+    const entry = RoomEntry(
       roomId: _roomId,
-      name: 'ch',
-      kind: ChannelKind.text,
+      name: 'room',
+      kind: RoomKind.text,
       joined: false,
     );
 
-    await joinChannel(client, ch);
+    await joinRoom(client, entry);
 
     final via =
         verify(() => client.joinRoom(_roomId, via: captureAny(named: 'via')))
@@ -95,14 +95,14 @@ void main() {
   test('Room v12 形式（`:` なし）の ID では via を渡さない', () async {
     recordJoins();
     const id = '!opaqueRoomId';
-    const ch = ChannelEntry(
+    const entry = RoomEntry(
       roomId: id,
-      name: 'ch',
-      kind: ChannelKind.text,
+      name: 'room',
+      kind: RoomKind.text,
       joined: false,
     );
 
-    await joinChannel(client, ch);
+    await joinRoom(client, entry);
 
     final via =
         verify(() => client.joinRoom(id, via: captureAny(named: 'via')))
@@ -112,12 +112,12 @@ void main() {
     expect(via, isNull);
   });
 
-  test('未参加の子スペース配下では親スペース → チャンネルの順に参加する', () async {
+  test('未参加の子スペース配下では親スペース → ルームの順に参加する', () async {
     final calls = recordJoins();
-    const ch = ChannelEntry(
+    const entry = RoomEntry(
       roomId: _roomId,
-      name: 'ch',
-      kind: ChannelKind.text,
+      name: 'room',
+      kind: RoomKind.text,
       joined: false,
       via: ['child.example.org'],
       parentSpaceId: '!sub:example.org',
@@ -125,7 +125,7 @@ void main() {
       parentSpaceVia: ['sub.example.org'],
     );
 
-    await joinChannel(client, ch);
+    await joinRoom(client, entry);
 
     expect(calls.map((c) => c.id), ['!sub:example.org', _roomId]);
     expect(calls.map((c) => c.via), [
@@ -134,14 +134,14 @@ void main() {
     ]);
   });
 
-  test('親スペースの参加が失敗しても子チャンネルの参加は試みる', () async {
+  test('親スペースの参加が失敗しても子ルームの参加は試みる', () async {
     recordJoins();
     when(() => client.joinRoom('!sub:example.org', via: any(named: 'via')))
         .thenThrow(Exception('forbidden'));
-    const ch = ChannelEntry(
+    const entry = RoomEntry(
       roomId: _roomId,
-      name: 'ch',
-      kind: ChannelKind.text,
+      name: 'room',
+      kind: RoomKind.text,
       joined: false,
       via: ['child.example.org'],
       parentSpaceId: '!sub:example.org',
@@ -149,7 +149,7 @@ void main() {
       parentSpaceVia: ['sub.example.org'],
     );
 
-    await joinChannel(client, ch);
+    await joinRoom(client, entry);
 
     verify(() => client.joinRoom(_roomId, via: any(named: 'via'))).called(1);
   });
@@ -166,16 +166,16 @@ void main() {
           return RoomId(inv.positionalArguments.first as String);
         });
     // 同期は流さない。参加済みならこれを待ってはいけない。
-    const ch = ChannelEntry(
+    const entry = RoomEntry(
       roomId: _roomId,
-      name: 'ch',
-      kind: ChannelKind.text,
+      name: 'room',
+      kind: RoomKind.text,
       joined: false,
       via: ['example.org'],
     );
 
     await expectLater(
-      joinChannel(client, ch).timeout(const Duration(seconds: 2)),
+      joinRoom(client, entry).timeout(const Duration(seconds: 2)),
       completes,
     );
   });
@@ -287,17 +287,17 @@ void main() {
     );
   });
 
-  test('子チャンネルの参加失敗は例外として伝播する', () async {
+  test('子ルームの参加失敗は例外として伝播する', () async {
     when(() => client.joinRoom(_roomId, via: any(named: 'via')))
         .thenThrow(Exception('forbidden'));
-    const ch = ChannelEntry(
+    const entry = RoomEntry(
       roomId: _roomId,
-      name: 'ch',
-      kind: ChannelKind.text,
+      name: 'room',
+      kind: RoomKind.text,
       joined: false,
     );
 
-    await expectLater(joinChannel(client, ch), throwsA(isA<Exception>()));
+    await expectLater(joinRoom(client, entry), throwsA(isA<Exception>()));
   });
 
   group('resolveJoinVia', () {

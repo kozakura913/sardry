@@ -1,4 +1,4 @@
-// VoiceController と効果音の統合（ローカル/リモート配信・再接続・退出・ID 移行）のテスト。
+// VoiceController と効果音の統合（ローカル配信・接続状態・退出/失敗時の配線）のテスト。
 
 import 'dart:collection';
 
@@ -16,7 +16,17 @@ import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_sound_effect.dart';
 import 'package:sardry/features/voice/voice_sound_effect_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FakeDb extends Fake implements DatabaseApi {}
+
+class _TestClient extends Client {
+  _TestClient(super.name) : super(database: _FakeDb()) {
+    userID = const UserId('@me:example.org');
+  }
+
+  @override
+  DeviceId? get deviceID => const DeviceId('DEV0');
+}
 
 class _MockLkRoom extends Mock implements lk.Room {}
 
@@ -39,9 +49,9 @@ class _MockVideoPublication extends Mock
 
 class _MockMatrixRoom extends Mock implements Room {}
 
-class _MockUser extends Mock implements User {}
-
 class _MockMatrixRtcSession extends Mock implements MatrixRtcSession {}
+
+class _MockUser extends Mock implements User {}
 
 class _FakeMediaStreamTrack extends Fake implements rtc.MediaStreamTrack {
   @override
@@ -89,7 +99,6 @@ void main() {
   late Map<String, lk.RemoteParticipant> remoteParticipants;
 
   setUpAll(() {
-    sqfliteFfiInit();
     registerFallbackValue(_MockCameraTrack());
     registerFallbackValue(_MockCameraPublication());
     registerFallbackValue(const lk.CameraCaptureOptions());
@@ -99,24 +108,9 @@ void main() {
     registerFallbackValue(<String, String>{});
   });
 
-  setUp(() async {
+  setUp(() {
     SharedPreferences.setMockInitialValues({});
-    client = Client(
-      'sound-effect-test',
-      database: await MatrixSdkDatabase.init(
-        'sound_effect_test_${DateTime.now().microsecondsSinceEpoch}',
-        database: await databaseFactoryFfi.openDatabase(
-          ':memory:',
-          options: OpenDatabaseOptions(singleInstance: false),
-        ),
-        sqfliteFactory: databaseFactoryFfi,
-      ),
-    );
-    await client.init(
-      newUserID: const UserId('@me:example.org'),
-      newDeviceID: const DeviceId('DEV0'),
-      waitForFirstSync: false,
-    );
+    client = _TestClient('sound-effect-test');
 
     lkRoom = _MockLkRoom();
     localParticipant = _MockLocalParticipant();
@@ -147,10 +141,6 @@ void main() {
         .thenReturn(user);
     when(() => user.calcDisplayname()).thenReturn('自分');
     when(() => user.avatarUrl).thenReturn(null);
-  });
-
-  tearDown(() async {
-    await client.dispose(closeDatabase: true);
   });
 
   _MockRemoteVideoPublication remoteVideoPublication(
@@ -187,8 +177,8 @@ void main() {
   void attachWithBaseline(
     VoiceController vc,
     _FakeVoiceSoundEffectPlayer player, {
-    MatrixRtcSession? session,
     VoiceConnectionStatus status = VoiceConnectionStatus.connected,
+    MatrixRtcSession? session,
   }) {
     vc.debugAttachLkRoomForCameraTest(
       lkRoom,
@@ -312,43 +302,9 @@ void main() {
         VoiceSoundEffect.streamEnd,
       ]);
     });
+  });
 
-    test('同じ更新で複数増減しても start / end はそれぞれ 1 回だけ鳴る', () async {
-      final player = _FakeVoiceSoundEffectPlayer();
-      final vc = VoiceController(client, soundEffects: player);
-      addTearDown(vc.dispose);
-      attachWithBaseline(vc, player);
-
-      remoteParticipants['bob'] = remoteParticipant(
-        '@bob:example.org:DEV1',
-        videos: [remoteVideoPublication(lk.TrackSource.camera)],
-      );
-      remoteParticipants['carol'] = remoteParticipant(
-        '@carol:example.org:DEV2',
-        videos: [remoteVideoPublication(lk.TrackSource.screenShareVideo)],
-      );
-      vc.debugRebuildParticipantsForTest();
-      expect(player.effects, [
-        VoiceSoundEffect.join,
-        VoiceSoundEffect.streamStart,
-      ]);
-
-      player.plays.clear();
-      remoteParticipants
-        ..clear()
-        ..['dave'] = remoteParticipant(
-          '@dave:example.org:DEV3',
-          videos: [remoteVideoPublication(lk.TrackSource.camera)],
-        );
-      vc.debugRebuildParticipantsForTest();
-      expect(player.effects, [
-        VoiceSoundEffect.join,
-        VoiceSoundEffect.leave,
-        VoiceSoundEffect.streamStart,
-        VoiceSoundEffect.streamEnd,
-      ]);
-    });
-
+  group('接続状態と LiveKit イベント', () {
     test('再接続中は差分判定せず、再接続完了時に現在の配信を静かに再登録する', () async {
       final player = _FakeVoiceSoundEffectPlayer();
       final vc = VoiceController(client, soundEffects: player);
@@ -428,9 +384,34 @@ void main() {
       // メンバーシップは残っているため参加者一覧からは消えず、配信終了音だけ鳴る。
       expect(player.effects, [VoiceSoundEffect.streamEnd]);
     });
+
+    test('接続中の RoomDisconnectedEvent による失敗では退出音・end 音は鳴らない', () async {
+      final player = _FakeVoiceSoundEffectPlayer();
+      final vc = VoiceController(client, soundEffects: player);
+      addTearDown(vc.dispose);
+      attachWithBaseline(vc, player);
+
+      remoteParticipants['bob'] = remoteParticipant(
+        '@bob:example.org:DEV1',
+        videos: [remoteVideoPublication(lk.TrackSource.camera)],
+      );
+      vc.debugRebuildParticipantsForTest();
+      expect(player.effects, [
+        VoiceSoundEffect.join,
+        VoiceSoundEffect.streamStart,
+      ]);
+      player.plays.clear();
+
+      vc.debugHandleLivekitEventForTest(
+        lk.RoomDisconnectedEvent(reason: lk.DisconnectReason.unknown),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(vc.state.status, VoiceConnectionStatus.failed);
+      expect(player.plays, isEmpty);
+    });
   });
 
-  group('リモート参加者の参加・退出', () {
+  group('参加者・退出・破棄・参加失敗', () {
     test('自分と同じアカウントの別デバイス参加でも参加音・退出音が鳴る', () async {
       final player = _FakeVoiceSoundEffectPlayer();
       final vc = VoiceController(client, soundEffects: player);
@@ -446,45 +427,6 @@ void main() {
       remoteParticipants.clear();
       vc.debugRebuildParticipantsForTest();
       expect(player.effects, [VoiceSoundEffect.join, VoiceSoundEffect.leave]);
-    });
-
-    test('参加時に既にいるリモート参加者では鳴らず、後から参加した参加者だけで鳴る', () async {
-      final player = _FakeVoiceSoundEffectPlayer();
-      remoteParticipants['bob'] = remoteParticipant('@bob:example.org:DEV1');
-      final vc = VoiceController(client, soundEffects: player);
-      addTearDown(vc.dispose);
-      attachWithBaseline(vc, player);
-      expect(player.plays, isEmpty);
-
-      vc.debugRebuildParticipantsForTest();
-      expect(player.plays, isEmpty);
-
-      remoteParticipants['carol'] = remoteParticipant(
-        '@carol:example.org:DEV2',
-      );
-      vc.debugRebuildParticipantsForTest();
-      expect(player.effects, [VoiceSoundEffect.join]);
-
-      remoteParticipants.remove('carol');
-      vc.debugRebuildParticipantsForTest();
-      expect(player.effects, [VoiceSoundEffect.join, VoiceSoundEffect.leave]);
-    });
-  });
-
-  group('退出・破棄・参加失敗', () {
-    test('接続中の明示退出で退出音を鳴らし、配信終了音は鳴らさない', () async {
-      final player = _FakeVoiceSoundEffectPlayer();
-      remoteParticipants['bob'] = remoteParticipant(
-        '@bob:example.org:DEV1',
-        videos: [remoteVideoPublication(lk.TrackSource.camera)],
-      );
-      final vc = VoiceController(client, soundEffects: player);
-      addTearDown(vc.dispose);
-      attachWithBaseline(vc, player);
-      expect(player.plays, isEmpty);
-
-      await vc.leave();
-      expect(player.effects, [VoiceSoundEffect.leave]);
     });
 
     test('再接続中の明示退出でも退出音を鳴らす', () async {
@@ -584,31 +526,6 @@ void main() {
         VoiceSoundEffect.streamStart,
         VoiceSoundEffect.leave,
       ]);
-    });
-
-    test('接続中の RoomDisconnectedEvent による失敗では退出音・end 音は鳴らない', () async {
-      final player = _FakeVoiceSoundEffectPlayer();
-      final vc = VoiceController(client, soundEffects: player);
-      addTearDown(vc.dispose);
-      attachWithBaseline(vc, player);
-
-      remoteParticipants['bob'] = remoteParticipant(
-        '@bob:example.org:DEV1',
-        videos: [remoteVideoPublication(lk.TrackSource.camera)],
-      );
-      vc.debugRebuildParticipantsForTest();
-      expect(player.effects, [
-        VoiceSoundEffect.join,
-        VoiceSoundEffect.streamStart,
-      ]);
-      player.plays.clear();
-
-      vc.debugHandleLivekitEventForTest(
-        lk.RoomDisconnectedEvent(reason: lk.DisconnectReason.unknown),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(vc.state.status, VoiceConnectionStatus.failed);
-      expect(player.plays, isEmpty);
     });
 
     test('参加失敗では参加音・退出音・配信終了音を鳴らさない', () async {

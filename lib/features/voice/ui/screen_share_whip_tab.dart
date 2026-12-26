@@ -22,6 +22,8 @@ class ScreenShareWhipTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final colors = context.appColors;
+    final text = context.appText;
     final runtime = ref.watch(whipRuntimeProvider);
     final server = runtime.server;
     final session = runtime.session;
@@ -32,7 +34,7 @@ class ScreenShareWhipTab extends ConsumerWidget {
         MvCard(
           key: const Key('screenShareWhip.serverState'),
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -47,8 +49,8 @@ class ScreenShareWhipTab extends ConsumerWidget {
                     },
                     size: 16,
                     color: server is WhipServerStartFailed
-                        ? MvColors.danger
-                        : MvColors.accentBright,
+                        ? colors.danger
+                        : colors.accentBright,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -65,15 +67,15 @@ class ScreenShareWhipTab extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 12,
                         color: server is WhipServerStartFailed
-                            ? MvColors.danger
-                            : MvColors.textSoft,
+                            ? colors.danger
+                            : colors.textSoft,
                       ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              Text(l10n.voiceWhipUrlTitle, style: MvText.dim),
+              Text(l10n.voiceWhipUrlTitle, style: text.dim),
               const SizedBox(height: 2),
               SelectableText(
                 whipUrl(
@@ -83,86 +85,104 @@ class ScreenShareWhipTab extends ConsumerWidget {
                             kDefaultWhipPort,
                 ),
                 key: const Key('screenShareWhip.url'),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: MvColors.textStrong,
-                ),
+                style: TextStyle(fontSize: 12, color: colors.textStrong),
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
         if (session != null) ...[
-          _buildPreviewCard(),
+          _buildPreviewCard(colors),
           const SizedBox(height: 12),
         ],
-        _buildSessionCard(l10n, session),
+        _buildSessionCard(l10n, session, colors, text),
       ],
     );
   }
 
-  Widget _buildPreviewCard() => const MvCard(
-    key: Key('screenShareWhip.preview'),
+  Widget _buildPreviewCard(AppPalette colors) => MvCard(
+    key: const Key('screenShareWhip.preview'),
     shadow: false,
-    color: MvColors.cardRaised,
-    padding: EdgeInsets.all(8),
-    child: ClipRRect(
+    color: colors.cardRaised,
+    padding: const EdgeInsets.all(8),
+    child: const ClipRRect(
       borderRadius: MvRadius.brLg,
       child: AspectRatio(aspectRatio: 16 / 9, child: WhipPreviewView()),
     ),
   );
 
-  Widget _buildSessionCard(AppLocalizations l10n, WhipState? session) {
+  Widget _buildSessionCard(
+    AppLocalizations l10n,
+    WhipState? session,
+    AppPalette colors,
+    AppTypography text,
+  ) {
     return MvCard(
       key: const Key('screenShareWhip.sessionState'),
       shadow: false,
-      color: MvColors.cardRaised,
+      color: colors.cardRaised,
       padding: const EdgeInsets.all(14),
       child: switch (session) {
         null || WhipStateIdle() => _statusRow(
+          colors,
           icon: Icons.wifi_tethering_off,
           text: l10n.voiceWhipIdle,
         ),
         WhipStateConnecting() => _statusRow(
+          colors,
           icon: Icons.sync,
           text: l10n.voiceWhipConnecting,
         ),
         WhipStateConnected() => _statusRow(
+          colors,
           icon: Icons.link,
           text: l10n.voiceWhipConnected,
         ),
-        final WhipStateStreaming streaming => _streamingBody(l10n, streaming),
+        final WhipStateStreaming streaming => _streamingBody(
+          l10n,
+          streaming,
+          colors,
+          text,
+        ),
         WhipStateEnded(:final reason) => _statusRow(
+          colors,
           icon: Icons.error_outline,
           text: formatVoiceError(reason, l10n),
-          color: MvColors.danger,
+          color: colors.danger,
         ),
       },
     );
   }
 
-  Widget _statusRow({
+  Widget _statusRow(
+    AppPalette colors, {
     required IconData icon,
     required String text,
     Color? color,
   }) => Row(
     children: [
-      Icon(icon, size: 16, color: color ?? MvColors.accentBright),
+      Icon(icon, size: 16, color: color ?? colors.accentBright),
       const SizedBox(width: 8),
       Expanded(
         child: Text(
           text,
-          style: TextStyle(fontSize: 12, color: color ?? MvColors.textSoft),
+          style: TextStyle(fontSize: 12, color: color ?? colors.textSoft),
         ),
       ),
     ],
   );
 
-  Widget _streamingBody(AppLocalizations l10n, WhipStateStreaming state) {
+  Widget _streamingBody(
+    AppLocalizations l10n,
+    WhipStateStreaming state,
+    AppPalette colors,
+    AppTypography text,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _statusRow(
+          colors,
           icon: Icons.play_circle_outline,
           text: l10n.voiceWhipStreaming,
         ),
@@ -175,11 +195,20 @@ class ScreenShareWhipTab extends ConsumerWidget {
               _statChip(
                 l10n.voiceWhipStatResolution,
                 '${state.width}x${state.height}',
+                colors,
+                text,
               ),
-            _statChip(l10n.voiceWhipStatCodec, state.codec.name.toUpperCase()),
+            _statChip(
+              l10n.voiceWhipStatCodec,
+              state.codec.name.toUpperCase(),
+              colors,
+              text,
+            ),
             _statChip(
               l10n.voiceWhipStatAudio,
               state.hasAudio ? l10n.voiceWhipAudioYes : l10n.voiceWhipAudioNo,
+              colors,
+              text,
             ),
           ],
         ),
@@ -187,22 +216,24 @@ class ScreenShareWhipTab extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(
             l10n.voiceWhipNoAudioNote,
-            style: const TextStyle(fontSize: 11.5, color: MvColors.textMuted),
+            style: TextStyle(fontSize: 11.5, color: colors.textMuted),
           ),
         ],
       ],
     );
   }
 
-  Widget _statChip(String label, String value) => Row(
+  Widget _statChip(
+    String label,
+    String value,
+    AppPalette colors,
+    AppTypography text,
+  ) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(label, style: MvText.dim),
+      Text(label, style: text.dim),
       const SizedBox(width: 6),
-      Text(
-        value,
-        style: const TextStyle(fontSize: 12, color: MvColors.textStrong),
-      ),
+      Text(value, style: TextStyle(fontSize: 12, color: colors.textStrong)),
     ],
   );
 }

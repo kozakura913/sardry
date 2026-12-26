@@ -13,6 +13,7 @@
   "sendKeyShiftEnterDescription": "Shift+Enter で送信、Enter で改行",
   "settingsTitle": "設定",
   "settingsSectionGeneral": "一般",
+  "settingsSectionTheme": "外観",
   "settingsSectionAccount": "アカウント",
   "settingsSectionSecurity": "暗号化とデバイス",
   "settingsSectionChat": "チャット",
@@ -70,16 +71,19 @@
   "imageAutoLoadWifiOnlyMobileOnly": "モバイル端末（Android / iOS）でのみ選択できます",
   "imageAutoLoadNeverLabel": "自動で読み込まない",
   "imageAutoLoadNeverDescription": "すべての回線で画像を自動で読み込まず、ボタンから表示します",
-  "settingsGeneralImageUploadTitle": "画像のアップロード",
-  "settingsGeneralAutoResizeUploadImages": "大きい画像を自動でリサイズする",
-  "settingsGeneralAutoResizeUploadImagesSub": "長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします",
-  "settingsGeneralConvertUploadImagesToWebp": "JPEG・PNG を WebP に変換してアップロードする",
-  "settingsGeneralConvertUploadImagesToWebpSub": "送信時に JPEG・PNG の静止画を WebP 形式へ変換してアップロードします（アニメーション画像はそのまま送信します）",
   "settingsGeneralVoiceTitle": "ボイスチャット",
   "settingsGeneralAutoWatchVideoStreams": "映像配信が開始されたら自動で再生する",
   "settingsGeneralAutoWatchVideoStreamsSub": "通話中に他の参加者が画面共有やカメラ配信を開始したときに、手動操作なしで視聴を開始します",
+  "settingsGeneralWindowTitle": "ウィンドウ",
+  "settingsGeneralCloseToTray": "閉じるとトレイに格納",
+  "settingsGeneralCloseToTraySub": "ウィンドウを閉じてもアプリと通話を続けます（終了はトレイのメニューから）",
   "settingsChatSendKeyTitle": "メッセージ送信キー",
   "settingsChatImeNote": "日本語などの IME 変換中は、変換確定の Enter で送信されません。",
+  "settingsChatImageUploadTitle": "画像のアップロード",
+  "settingsChatAutoResizeUploadImages": "大きい画像を自動でリサイズする",
+  "settingsChatAutoResizeUploadImagesSub": "長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします",
+  "settingsChatConvertUploadImagesToWebp": "JPEG・PNG を WebP に変換してアップロードする",
+  "settingsChatConvertUploadImagesToWebpSub": "送信時に JPEG・PNG の静止画を WebP 形式へ変換してアップロードします（アニメーション画像はそのまま送信します）",
   "settingsLanguageTitle": "言語",
   "settingsLanguageDescription": "表示言語を選択します。システムに従う場合は OS の設定が使われます。",
   "settingsLanguageSystem": "システムに従う",
@@ -87,12 +91,10 @@
   "settingsNotificationsShow": "通知を表示",
   "settingsNotificationsShowSub": "新着メッセージをデスクトップ / 端末の通知で知らせます",
   "settingsNotificationsMentionsOnly": "メンションと DM だけ",
-  "settingsNotificationsMentionsOnlySub": "グループのチャンネルは @メンションされたときだけ通知します",
+  "settingsNotificationsMentionsOnlySub": "グループのルームは @メンションされたときだけ通知します",
   "settingsNotificationsSound": "通知音",
   "settingsNotificationsSoundSub": "通知と一緒に音を鳴らします",
-  "settingsNotificationsCloseToTray": "閉じるとトレイに格納",
-  "settingsNotificationsCloseToTraySub": "ウィンドウを閉じてもアプリと通話を続けます（終了はトレイのメニューから）",
-  "settingsNotificationsFocusedNote": "表示中のチャンネルにフォーカスがあるときは通知しません。",
+  "settingsNotificationsFocusedNote": "表示中のルームにフォーカスがあるときは通知しません。",
   "settingsAboutDescription": "Discord 風の Matrix クライアント（チャット・音声通話）。",
   "settingsAboutLicense": "ライセンス: AGPL-3.0-or-later",
   "settingsAboutCredits": "matrix Dart SDK（AGPL-3.0）、livekit_client（Apache-2.0）ほかを使用しています。",
@@ -123,8 +125,8 @@
       }
     }
   },
-  "shellWelcomeTitle": "チャンネルを選んでください",
-  "shellWelcomeBody": "左のサイドバーからチャンネルまたは DM を開きます",
+  "shellWelcomeTitle": "ルームを選んでください",
+  "shellWelcomeBody": "左のサイドバーからルームまたは DM を開きます",
   "authTagline": "Matrix のチャットと音声通話",
   "authHomeserverLabel": "ホームサーバー",
   "authHomeserverHelp": "matrix.org などの公開サーバー、または自分のサーバーのアドレス",
@@ -186,24 +188,24 @@
   },
   "authMissingAuthCode": "認可コードを受け取れませんでした",
   "authMissingLoginToken": "ログイントークンを受け取れませんでした",
-  "spacesCreateChannelTitle": "「{space}」にチャンネルを作成",
-  "@spacesCreateChannelTitle": {
-    "description": "チャンネル作成ダイアログのタイトル",
+  "spacesCreateRoomTitle": "「{space}」にルームを作成",
+  "@spacesCreateRoomTitle": {
+    "description": "ルーム作成ダイアログのタイトル",
     "placeholders": {
       "space": {
         "type": "String"
       }
     }
   },
-  "spacesChannelKindText": "テキスト",
-  "spacesChannelKindVoice": "ボイス",
-  "spacesChannelNameHint": "チャンネル名",
-  "spacesChannelEncrypted": "エンドツーエンド暗号化",
-  "spacesChannelEncryptionIrreversible": "あとから無効にはできません",
+  "spacesRoomKindText": "テキスト",
+  "spacesRoomKindVoice": "ボイス",
+  "spacesRoomNameHint": "ルーム名",
+  "spacesRoomEncrypted": "エンドツーエンド暗号化",
+  "spacesRoomEncryptionIrreversible": "あとから無効にはできません",
   "spacesCreate": "作成",
-  "spacesCreateChannelFailed": "チャンネルを作成できませんでした: {error}",
-  "@spacesCreateChannelFailed": {
-    "description": "チャンネル作成が例外で失敗したときのスナックバー",
+  "spacesCreateRoomFailed": "ルームを作成できませんでした: {error}",
+  "@spacesCreateRoomFailed": {
+    "description": "ルーム作成が例外で失敗したときのスナックバー",
     "placeholders": {
       "error": {
         "type": "String"
@@ -237,21 +239,21 @@
       }
     }
   },
-  "spacesDefaultTextCategory": "テキストチャンネル",
-  "spacesDefaultVoiceCategory": "ボイスチャンネル",
+  "spacesDefaultTextCategory": "テキストルーム",
+  "spacesDefaultVoiceCategory": "ボイスルーム",
   "shellSpaceNotFound": "スペースが見つかりません",
   "shellSpaceMenu": "スペースのメニュー",
   "shellInviteLink": "招待リンク",
   "shellClose": "閉じる",
   "shellLeaveSpaceFailed": "スペースから退出できませんでした",
-  "shellCreateTextChannel": "テキストチャンネルを作成",
-  "shellCreateVoiceChannel": "ボイスチャンネルを作成",
+  "shellCreateTextRoom": "テキストルームを作成",
+  "shellCreateVoiceRoom": "ボイスルームを作成",
   "shellLeaveSpace": "スペースから退出",
-  "shellJoinChannelFailed": "チャンネルに参加できませんでした",
+  "shellJoinRoomFailed": "ルームに参加できませんでした",
   "shellJoin": "参加",
   "shellParticipantCount": "{count}人",
   "@shellParticipantCount": {
-    "description": "ボイスチャンネルの参加人数",
+    "description": "ボイスルームの参加人数",
     "placeholders": {
       "count": {
         "type": "int"
@@ -299,18 +301,18 @@
       }
     }
   },
-  "shellOnlineSection": "オンライン — {count}",
-  "@shellOnlineSection": {
-    "description": "メンバー一覧のオンライン見出し",
+  "shellAdminsSection": "管理者 — {count}",
+  "@shellAdminsSection": {
+    "description": "メンバー一覧の管理者見出し",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "shellOfflineSection": "オフライン — {count}",
-  "@shellOfflineSection": {
-    "description": "メンバー一覧のオフライン見出し",
+  "shellModeratorsSection": "モデレーター — {count}",
+  "@shellModeratorsSection": {
+    "description": "メンバー一覧のモデレーター見出し",
     "placeholders": {
       "count": {
         "type": "int"
@@ -319,7 +321,7 @@
   },
   "shellMembersSection": "メンバー — {count}",
   "@shellMembersSection": {
-    "description": "オンラインがいないときのメンバー一覧見出し",
+    "description": "メンバー一覧の一般メンバー見出し",
     "placeholders": {
       "count": {
         "type": "int"
@@ -331,6 +333,7 @@
   "shellEncryptionMegolm": "Megolm",
   "shellEncryptionNone": "なし",
   "shellServer": "サーバー",
+  "shellServerUnknown": "不明",
   "shellHomeTooltip": "ホーム（ダイレクトメッセージ）",
   "shellAddSpace": "スペースを作成・参加",
   "shellSettings": "設定",
@@ -570,19 +573,29 @@
   "chatLoadOlderMessages": "過去のメッセージを読み込む",
   "chatRoomWelcome": "#{room} へようこそ",
   "@chatRoomWelcome": {
-    "description": "チャンネル冒頭のようこそ表示",
+    "description": "ルーム冒頭のようこそ表示",
     "placeholders": {
       "room": {
         "type": "String"
       }
     }
   },
-  "chatRoomStartBody": "ここがこのチャンネルの始まりです。",
+  "chatRoomStartBody": "ここがこのルームの始まりです。",
   "chatInviteBody": "このルームに招待されています。",
   "chatDeclineInviteFailed": "招待を辞退できませんでした",
   "chatDeclineInvite": "辞退",
   "chatJoinRoomFailed": "ルームに参加できませんでした",
   "chatJoin": "参加",
+  "chatRoomLinkJoinTitle": "ルームに参加しますか？",
+  "chatRoomLinkJoinBody": "「{room}」に参加しますか？",
+  "@chatRoomLinkJoinBody": {
+    "description": "未参加のルームリンクを開くときの確認ダイアログ本文",
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
   "chatDownload": "ダウンロード",
   "chatChooseSaveLocation": "保存先を選択",
   "chatSavedFile": "保存しました: {name}",
@@ -728,8 +741,8 @@
       }
     }
   },
-  "chatCannotPostNoEncryption": "暗号化が利用できないため、このチャンネルには投稿できません",
-  "chatCannotPost": "このチャンネルには投稿できません",
+  "chatCannotPostNoEncryption": "暗号化が利用できないため、このルームには投稿できません",
+  "chatCannotPost": "このルームには投稿できません",
   "chatAttachFile": "ファイルを添付",
   "chatEmoji": "絵文字",
   "chatEmojiNoRecents": "最近使った絵文字はありません",
@@ -1020,6 +1033,14 @@
   "voiceLocalMute": "ローカルミュート（自分だけ消音）",
   "voiceNoiseRemoval": "ノイズ除去（RNNoise）",
   "voiceStreamWatch": "視聴する",
+  "voiceStreamMinimize": "最小化",
+  "@voiceStreamMinimize": {
+    "description": "視聴中の配信を最小化して下部のその他の配信へ移すボタン"
+  },
+  "voiceStreamRestore": "通常表示に戻す",
+  "@voiceStreamRestore": {
+    "description": "最小化中の配信タイルをタップしてメイン表示に戻す操作の読み上げラベル"
+  },
   "voiceStreamStopWatching": "視聴を終了",
   "voiceStreamAudioUnmute": "配信音声のミュートを解除",
   "voiceStreamAudioMute": "この配信の音声だけミュート",
@@ -1417,7 +1438,7 @@
   },
   "chatVoiceChatJoined": "{who} がボイスチャットに参加しました",
   "@chatVoiceChatJoined": {
-    "description": "ボイスチャンネルの通話への参加をタイムラインに表示する",
+    "description": "ボイスルームの通話への参加をタイムラインに表示する",
     "placeholders": {
       "who": {
         "type": "String"
@@ -1426,7 +1447,7 @@
   },
   "chatVoiceChatLeft": "{who} がボイスチャットから退出しました",
   "@chatVoiceChatLeft": {
-    "description": "ボイスチャンネルの通話からの退出をタイムラインに表示する",
+    "description": "ボイスルームの通話からの退出をタイムラインに表示する",
     "placeholders": {
       "who": {
         "type": "String"
@@ -1529,5 +1550,205 @@
     }
   },
   "updateErrorInvalidManifest": "Nightly の情報を読めません",
-  "updateErrorConnectionFailed": "GitHub に接続できません"
+  "updateErrorConnectionFailed": "GitHub に接続できません",
+  "settingsThemeModeTitle": "外観モード",
+  "settingsThemeModeSystem": "システムに従う",
+  "settingsThemeModeLight": "ライト",
+  "settingsThemeModeDark": "ダーク",
+  "settingsThemeColorTitle": "カラーテーマ",
+  "settingsThemeBuiltinGreen": "グリーン",
+  "settingsThemeBuiltinPink": "ピンク",
+  "settingsThemeBuiltinBlue": "ブルー",
+  "settingsThemeBuiltinOrange": "オレンジ",
+  "settingsThemeBuiltinPurple": "パープル",
+  "settingsThemeBuiltinGray": "グレー",
+  "settingsThemeCustomTitle": "カスタムテーマ",
+  "settingsThemeCustomEmpty": "カスタムテーマはまだありません。",
+  "settingsThemeCustomMeta": "ダーク / ライト ・ カスタム",
+  "settingsThemeCustomNote": "カスタムテーマは JSON ファイルとして書き出し・読み込みできます。",
+  "settingsThemeCreate": "新規作成",
+  "settingsThemeImport": "ファイルから読み込む",
+  "settingsThemeEdit": "編集",
+  "settingsThemeExport": "書き出す",
+  "settingsThemeDuplicate": "複製",
+  "settingsThemeDelete": "削除",
+  "settingsThemeDeleteConfirmTitle": "テーマを削除しますか？",
+  "settingsThemeDeleteConfirmBody": "「{name}」を削除します。この操作は取り消せません。",
+  "@settingsThemeDeleteConfirmBody": {
+    "description": "カスタムテーマ削除確認ダイアログの本文",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeCopyName": "{name}のコピー",
+  "@settingsThemeCopyName": {
+    "description": "カスタムテーマを複製したときの名前",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeEditorTitleNew": "テーマを新規作成",
+  "settingsThemeEditorTitleEdit": "テーマを編集",
+  "settingsThemeEditorUntitled": "新しいテーマ",
+  "settingsThemeEditorNameLabel": "テーマ名",
+  "settingsThemeEditorId": "ID: {id}",
+  "@settingsThemeEditorId": {
+    "description": "テーマエディタに表示するテーマ ID",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeEditorMainColorsTitle": "主要カラー",
+  "settingsThemeEditorMainColorsHint": "色をタップして編集",
+  "settingsThemeEditorDetailsOpen": "詳細設定を開く",
+  "settingsThemeEditorDetailsClose": "詳細設定を閉じる",
+  "settingsThemeEditorDetailsTitle": "詳細カラー（28 トークン）",
+  "settingsThemeEditorSaveNote": "保存するとダーク・ライト両方のパレットが保存されます。",
+  "settingsThemeEditorNameInvalid": "テーマ名は 1〜40 文字で入力してください",
+  "settingsThemeEditorPreviewTitle": "ライブプレビュー（{name}・{mode}）",
+  "@settingsThemeEditorPreviewTitle": {
+    "description": "テーマエディタのライブプレビュー見出し",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeEditorPreviewRoomGeneral": "一般",
+  "settingsThemeEditorPreviewRoomRandom": "雑談",
+  "settingsThemeEditorPreviewRoomNotice": "お知らせ",
+  "settingsThemeEditorPreviewRoomVoice": "ボイス",
+  "settingsThemeEditorPreviewUser": "ユーザー",
+  "settingsThemeEditorPreviewMessage": "こんにちは、サンプルメッセージです",
+  "settingsThemeEditorPreviewInput": "メッセージを送信",
+  "settingsThemeEditorPreviewButton": "送信",
+  "settingsThemeTokenBackground": "背景",
+  "settingsThemeTokenBase": "下地",
+  "settingsThemeTokenCard": "カード",
+  "settingsThemeTokenCardRaised": "カード内パネル",
+  "settingsThemeTokenInput": "入力欄",
+  "settingsThemeTokenHover": "ホバー",
+  "settingsThemeTokenBorder": "境界線",
+  "settingsThemeTokenBorderStrong": "強い境界線",
+  "settingsThemeTokenTextStrong": "強調テキスト",
+  "settingsThemeTokenText": "テキスト",
+  "settingsThemeTokenTextSoft": "ソフトテキスト",
+  "settingsThemeTokenTextMuted": "補助テキスト",
+  "settingsThemeTokenTextDim": "淡いテキスト",
+  "settingsThemeTokenAccent": "アクセント",
+  "settingsThemeTokenAccentBright": "明るいアクセント",
+  "settingsThemeTokenAccentGradientEnd": "グラデーション終端",
+  "settingsThemeTokenAccentText": "アクセント文字",
+  "settingsThemeTokenAccentCode": "コード文字",
+  "settingsThemeTokenAccentSurface": "アクセント面",
+  "settingsThemeTokenAccentSurfaceDeep": "アクセント面（濃）",
+  "settingsThemeTokenOnAccent": "アクセント上の文字",
+  "settingsThemeTokenDanger": "危険",
+  "settingsThemeTokenDangerSurface": "危険の面",
+  "settingsThemeTokenWarning": "警告",
+  "settingsThemeTokenInfo": "情報",
+  "settingsThemeTokenOnline": "オンライン",
+  "settingsThemeTokenIdle": "離席",
+  "settingsThemeTokenShadow": "影",
+  "settingsThemeTokenGroupSurfaces": "面",
+  "settingsThemeTokenGroupText": "テキスト",
+  "settingsThemeTokenGroupAccent": "アクセント",
+  "settingsThemeTokenGroupStatus": "ステータス",
+  "settingsThemeTokenGroupEffect": "効果",
+  "settingsThemePickerTitle": "{label}を選択",
+  "@settingsThemePickerTitle": {
+    "description": "カラーピッカーダイアログのタイトル",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemePickerPresets": "プリセット",
+  "settingsThemePickerContrast": "コントラスト: {ratio}:1",
+  "@settingsThemePickerContrast": {
+    "description": "カラーピッカーに表示するコントラスト比",
+    "placeholders": {
+      "ratio": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeContrastTitle": "コントラスト",
+  "settingsThemeContrastBodyCard": "本文 / カード",
+  "settingsThemeContrastAccentTextCard": "アクセント文字 / カード",
+  "settingsThemeContrastAccentTextSurface": "アクセント文字 / アクセント面",
+  "settingsThemeContrastOnAccent": "アクセント上の文字 / 明るいアクセント",
+  "settingsThemeContrastGood": "良好",
+  "settingsThemeContrastLow": "不足",
+  "settingsThemeContrastLowDetail": "コントラスト不足 ({ratio}:1)",
+  "@settingsThemeContrastLowDetail": {
+    "description": "コントラスト不足の詳細表示",
+    "placeholders": {
+      "ratio": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeEditorExport": "ファイルに書き出す",
+  "settingsThemeEditorPreviewRoomLounge": "ラウンジ",
+  "settingsThemeExportDialogTitle": "テーマを書き出す",
+  "settingsThemeExportSuccess": "{fileName} を書き出しました",
+  "@settingsThemeExportSuccess": {
+    "description": "テーマ書き出し成功のスナックバー",
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeExportFailed": "書き出しに失敗しました: {error}",
+  "@settingsThemeExportFailed": {
+    "description": "テーマ書き出し失敗のスナックバー",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeImportDialogTitle": "テーマファイルを読み込む",
+  "settingsThemeImportSuccess": "「{name}」を読み込みました",
+  "@settingsThemeImportSuccess": {
+    "description": "テーマ読み込み成功のスナックバー",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeImportFailed": "読み込みに失敗しました: {error}",
+  "@settingsThemeImportFailed": {
+    "description": "テーマ読み込み失敗のスナックバー",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeErrorReadFailed": "ファイルを読み込めませんでした",
+  "settingsThemeErrorInvalidJson": "JSON ファイルとして読み込めませんでした",
+  "settingsThemeErrorSchema": "テーマファイルの形式（schema）が一致しません",
+  "settingsThemeErrorVersion": "対応していないテーマファイルのバージョンです",
+  "settingsThemeErrorMissingToken": "テーマの色設定が不足しています",
+  "settingsThemeErrorInvalidColor": "色の形式が正しくありません（#RRGGBB または #AARRGGBB）",
+  "settingsThemeErrorInvalidName": "テーマ名が正しくありません（1〜40 文字）",
+  "settingsThemeErrorInvalidId": "テーマ ID が正しくありません",
+  "settingsThemeErrorInvalidStructure": "テーマファイルの構造が正しくありません",
+  "settingsThemeErrorWriteFailed": "ファイルを書き出せませんでした",
+  "settingsThemeErrorSaveFailed": "テーマ設定を保存できませんでした",
+  "settingsThemeEditorPreviewMessage2": "ここにメッセージが表示されます"
 }

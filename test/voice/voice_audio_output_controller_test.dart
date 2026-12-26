@@ -374,4 +374,98 @@ void main() {
       expect(selected, [pulseDefault]);
     });
   });
+
+  group('VoiceSettingsController のデバイス列挙・検索', () {
+    VoiceSettingsController createController({
+      Future<List<lk.MediaDevice>> Function()? audioInputs,
+      Future<List<lk.MediaDevice>> Function()? audioOutputs,
+      Future<List<lk.MediaDevice>> Function()? enumerateAudioDevices,
+    }) {
+      const settings = AudioSettings();
+      return VoiceSettingsController(
+        settings: () => settings,
+        setSettings: (_) {},
+        broadcastSettings: () => const BroadcastSettings(),
+        setBroadcastSettings: (_) {},
+        micMeter: VoiceMicMeterController(
+          settings: () => settings,
+          isNeeded: () => false,
+          isTransmitting: () => false,
+          onTransmitStateChanged: () {},
+          onSpeakingChanged: () {},
+        ),
+        state: () => const VoiceCallState(),
+        emit: (_) {},
+        isSelfMuted: () => false,
+        isDeafened: () => false,
+        isGateOpen: () => true,
+        lkRoom: () => null,
+        micTrack: () => null,
+        allLkRooms: () => const [],
+        applyOwnKeyIndex: () async {},
+        applyTransmit: () async {},
+        applyNoiseSuppressionToAllRooms: () async {},
+        rebuildParticipants: () {},
+        activeOrStartingCameraFacing: () => null,
+        setCameraEnabled: (_) async {},
+        cameraActive: () => false,
+        applyCameraEncoding: (_) async {},
+        screenShareSharing: () => false,
+        applyScreenShareEncoding: (_) async {},
+        audioOutput: VoiceAudioOutputController(
+          findDevice: (_, {required input}) async => null,
+        ),
+        audioInputs: audioInputs,
+        audioOutputs: audioOutputs,
+        enumerateAudioDevices: enumerateAudioDevices,
+        isAudioBackendAvailable: () => true,
+      );
+    }
+
+    test('listAudioDevices は入出力デバイスだけを変換して返す', () async {
+      final controller = createController(
+        enumerateAudioDevices: () async => const [
+          lk.MediaDevice('mic-1', '内蔵マイク', 'audioinput', 'g1'),
+          lk.MediaDevice('speaker-1', 'スピーカー', 'audiooutput', null),
+          lk.MediaDevice('cam-1', 'カメラ', 'videoinput', 'g2'),
+        ],
+      );
+
+      final devices = await controller.listAudioDevices();
+      expect(devices.map((d) => d.id), ['mic-1', 'speaker-1']);
+      expect(devices.map((d) => d.isInput), [true, false]);
+      expect(devices.first.label, '内蔵マイク');
+    });
+
+    test('listAudioDevices は列挙が例外でも空リストにフォールバックする', () async {
+      final controller = createController(
+        enumerateAudioDevices: () async => throw StateError('denied'),
+      );
+
+      expect(await controller.listAudioDevices(), isEmpty);
+    });
+
+    test('findDevice は入力・出力それぞれから一致するデバイスを返す', () async {
+      const mic = lk.MediaDevice('mic-1', '内蔵マイク', 'audioinput', null);
+      const speaker = lk.MediaDevice('speaker-1', 'スピーカー', 'audiooutput', null);
+      final controller = createController(
+        audioInputs: () async => const [mic],
+        audioOutputs: () async => const [speaker],
+      );
+
+      expect(await controller.findDevice('mic-1', input: true), mic);
+      expect(await controller.findDevice('speaker-1', input: false), speaker);
+      expect(await controller.findDevice('unknown', input: true), isNull);
+    });
+
+    test('findDevice は検索が例外でも null にフォールバックする', () async {
+      final controller = createController(
+        audioInputs: () async => throw StateError('denied'),
+        audioOutputs: () async => throw StateError('denied'),
+      );
+
+      expect(await controller.findDevice('mic-1', input: true), isNull);
+      expect(await controller.findDevice('speaker-1', input: false), isNull);
+    });
+  });
 }

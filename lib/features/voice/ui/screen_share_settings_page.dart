@@ -33,6 +33,9 @@ class ScreenShareSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final settings =
         ref.watch(broadcastSettingsProvider).value ?? const BroadcastSettings();
@@ -49,9 +52,10 @@ class ScreenShareSettingsPage extends ConsumerWidget {
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 2),
-        Text(l10n.voiceScreenShareSettingsDescription, style: MvText.dim),
+        Text(l10n.voiceScreenShareSettingsDescription, style: text.dim),
         const SizedBox(height: 20),
         _buildCard(
+          colors,
           child: ScreenShareQualityControls(
             keyPrefix: 'screenShareSettings',
             settings: settings,
@@ -65,6 +69,7 @@ class ScreenShareSettingsPage extends ConsumerWidget {
         ),
         const SizedBox(height: 10),
         _buildCard(
+          colors,
           child: ScreenShareCodecControls(
             keyPrefix: 'screenShareSettings',
             value: settings.screenShareCodec,
@@ -103,11 +108,11 @@ class ScreenShareSettingsPage extends ConsumerWidget {
         const SizedBox(height: 12),
         MvCard(
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Text(
             l10n.voiceScreenShareApplyNote,
-            style: const TextStyle(fontSize: 11, color: MvColors.textMuted),
+            style: TextStyle(fontSize: 11, color: colors.textMuted),
           ),
         ),
       ],
@@ -122,9 +127,9 @@ class ScreenShareSettingsPage extends ConsumerWidget {
           );
   }
 
-  Widget _buildCard({required Widget child}) => MvCard(
+  Widget _buildCard(AppPalette colors, {required Widget child}) => MvCard(
     shadow: false,
-    color: MvColors.cardRaised,
+    color: colors.cardRaised,
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
     child: child,
   );
@@ -171,6 +176,8 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final colors = context.appColors;
+    final text = context.appText;
     final config = ref.watch(whipConfigProvider).value;
     final runtime = ref.watch(whipRuntimeProvider);
     final server = runtime.server;
@@ -179,9 +186,9 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.voiceWhipSettingsTitle, style: MvText.section),
+        Text(l10n.voiceWhipSettingsTitle, style: text.section),
         const SizedBox(height: 2),
-        Text(l10n.voiceWhipSettingsDescription, style: MvText.dim),
+        Text(l10n.voiceWhipSettingsDescription, style: text.dim),
         const SizedBox(height: 10),
         KeyedSubtree(
           key: const Key('screenShareSettings.whipPreviewToggle'),
@@ -200,12 +207,12 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
         MvCard(
           key: const Key('screenShareSettings.whipSection'),
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(l10n.voiceWhipUrlTitle, style: MvText.dim),
+              Text(l10n.voiceWhipUrlTitle, style: text.dim),
               const SizedBox(height: 2),
               Row(
                 children: [
@@ -215,9 +222,9 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
                         server is WhipServerListening ? server.port : port,
                       ),
                       key: const Key('screenShareSettings.whipUrl'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: MvColors.textStrong,
+                        color: colors.textStrong,
                       ),
                     ),
                   ),
@@ -236,7 +243,7 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
                 ],
               ),
               const SizedBox(height: 10),
-              Text(l10n.voiceWhipTokenTitle, style: MvText.dim),
+              Text(l10n.voiceWhipTokenTitle, style: text.dim),
               const SizedBox(height: 2),
               Row(
                 children: [
@@ -244,9 +251,9 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
                     child: SelectableText(
                       config?.token ?? '',
                       key: const Key('screenShareSettings.whipToken'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: MvColors.textStrong,
+                        color: colors.textStrong,
                       ),
                     ),
                   ),
@@ -272,10 +279,10 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
               ),
               Text(
                 l10n.voiceWhipTokenRegenerateNote,
-                style: const TextStyle(fontSize: 11, color: MvColors.textMuted),
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
               ),
               const SizedBox(height: 10),
-              Text(l10n.voiceWhipPortTitle, style: MvText.dim),
+              Text(l10n.voiceWhipPortTitle, style: text.dim),
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -310,8 +317,8 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
                 style: TextStyle(
                   fontSize: 11.5,
                   color: server is WhipServerStartFailed
-                      ? MvColors.danger
-                      : MvColors.textMuted,
+                      ? colors.danger
+                      : colors.textMuted,
                 ),
               ),
             ],
@@ -320,16 +327,16 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
         const SizedBox(height: 10),
         MvCard(
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(l10n.voiceWhipRecommendedTitle, style: MvText.dim),
+              Text(l10n.voiceWhipRecommendedTitle, style: text.dim),
               const SizedBox(height: 4),
               Text(
                 l10n.voiceWhipRecommendedBody,
-                style: const TextStyle(fontSize: 11, color: MvColors.textMuted),
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
               ),
             ],
           ),

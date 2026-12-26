@@ -51,10 +51,13 @@ class _ScreenShareQualityControlsState
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final settings = widget.settings;
     final prefix = widget.keyPrefix;
-    final labelStyle = widget.labelStyle ?? MvText.section;
+    final labelStyle = widget.labelStyle ?? text.section;
     final bitrate =
         (_draggingBitrate ?? settings.screenShareBitrateKbps.toDouble()).clamp(
           kMinScreenShareBitrateKbps.toDouble(),
@@ -110,9 +113,9 @@ class _ScreenShareQualityControlsState
               icon: const Icon(Icons.auto_awesome, size: 14),
               label: Text(l10n.voiceScreenShareBitrateAutoAction),
               style: OutlinedButton.styleFrom(
-                foregroundColor: MvColors.accentText,
-                backgroundColor: MvColors.accentSurface,
-                side: const BorderSide(color: MvColors.accent),
+                foregroundColor: colors.accentText,
+                backgroundColor: colors.accentSurface,
+                side: BorderSide(color: colors.accent),
                 shape: const RoundedRectangleBorder(
                   borderRadius: MvRadius.brPill,
                 ),
@@ -169,13 +172,15 @@ class ScreenShareCodecControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final text = context.appText;
+
     final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           l10n.voiceScreenShareCodecTitle,
-          style: labelStyle ?? MvText.section,
+          style: labelStyle ?? text.section,
         ),
         const SizedBox(height: 6),
         ScreenShareCodecChips(
@@ -184,7 +189,7 @@ class ScreenShareCodecControls extends StatelessWidget {
           onChanged: onChanged,
         ),
         const SizedBox(height: 4),
-        Text(l10n.voiceScreenShareCodecNote, style: MvText.handle),
+        Text(l10n.voiceScreenShareCodecNote, style: text.handle),
       ],
     );
   }

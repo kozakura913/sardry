@@ -13,25 +13,31 @@ import 'fullscreen_video_view.dart';
 import 'participant_tile.dart';
 import 'video_stream_tile.dart';
 import 'video_view_helpers.dart';
+import 'voice_stream_feedback.dart';
 
-/// 未視聴の配信（プレースホルダカード）と参加者のコンパクトタイルを
-/// 横スクロールで表示する下部ストリップ。
+/// 最小化中の配信（ライブ小画面）・未視聴の配信（プレースホルダカード）と
+/// 参加者のコンパクトタイルを横スクロールで表示する下部ストリップ。
 class StreamBottomStrip extends ConsumerWidget {
   const StreamBottomStrip({
     super.key,
     required this.roomId,
+    required this.minimizedStreams,
     required this.otherStreams,
     required this.participants,
     required this.compact,
   });
 
   final String roomId;
+  final List<VoiceVideoStream> minimizedStreams;
   final List<VoiceVideoStream> otherStreams;
   final List<VoiceParticipant> participants;
   final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final controller = ref.read(voiceControllerProvider);
     final stripHeight = compact ? 104.0 : 120.0;
     final smallStreamWidth = compact ? 172.0 : 204.0;
@@ -45,19 +51,21 @@ class StreamBottomStrip extends ConsumerWidget {
       );
     }
 
+    final otherStreamCount = minimizedStreams.length + otherStreams.length;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
           child: Text(
-            otherStreams.isNotEmpty
+            otherStreamCount > 0
                 ? context.l10n.voiceOthersAndParticipants(
-                    otherStreams.length,
+                    otherStreamCount,
                     participants.length,
                   )
                 : context.l10n.voiceParticipantsTitle(participants.length),
-            style: MvText.dim.copyWith(color: MvColors.textSoft),
+            style: text.dim.copyWith(color: colors.textSoft),
           ),
         ),
         SizedBox(
@@ -65,11 +73,47 @@ class StreamBottomStrip extends ConsumerWidget {
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            itemCount: otherStreams.length + participants.length,
+            itemCount: otherStreamCount + participants.length,
             separatorBuilder: (_, _) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
-              if (index < otherStreams.length) {
-                final s = otherStreams[index];
+              if (index < minimizedStreams.length) {
+                final s = minimizedStreams[index];
+                return SizedBox(
+                  width: smallStreamWidth,
+                  child: VideoStreamTile(
+                    key: ValueKey('minimized:${s.streamId}'),
+                    stream: s,
+                    compact: true,
+                    semanticsLabel:
+                        '${s.displayName} ${context.l10n.voiceStreamRestore}',
+                    videoBuilder: (ctx) =>
+                        buildLivekitVideo(ctx, controller, s),
+                    onSelect: () => controller.watchStream(s.streamId),
+                    onOpenAudioMenu: s.isLocal
+                        ? null
+                        : (pos) => unawaited(
+                            openStreamAudioMenu(
+                              context,
+                              controller,
+                              s,
+                              pos,
+                              onFullscreenChanged: (value) {
+                                if (value) openFullscreen(s);
+                              },
+                            ),
+                          ),
+                    onStopWatching: () {
+                      if (s.isLocal) {
+                        unawaited(stopLocalStreamWithFeedback(context, ref, s));
+                      } else {
+                        controller.unwatchStream(s.streamId);
+                      }
+                    },
+                  ),
+                );
+              }
+              if (index < otherStreamCount) {
+                final s = otherStreams[index - minimizedStreams.length];
                 return SizedBox(
                   width: smallStreamWidth,
                   child: VideoStreamTile(
@@ -93,7 +137,7 @@ class StreamBottomStrip extends ConsumerWidget {
                   ),
                 );
               }
-              final p = participants[index - otherStreams.length];
+              final p = participants[index - otherStreamCount];
               return SizedBox(
                 width: participantWidth,
                 child: ParticipantTile(

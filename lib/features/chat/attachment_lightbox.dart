@@ -106,28 +106,30 @@ class _LightboxLoadError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     return GestureDetector(
       onTap: () {},
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           borderRadius: MvRadius.brLg,
-          border: Border.all(color: MvColors.border),
+          border: Border.all(color: colors.border),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.broken_image_outlined,
-              color: MvColors.textMuted,
+              color: colors.textMuted,
               size: 32,
             ),
             const SizedBox(height: 12),
             Text(
               l10n.chatAttachmentLoadFailed,
-              style: const TextStyle(fontSize: 13, color: MvColors.text),
+              style: TextStyle(fontSize: 13, color: colors.text),
             ),
             const SizedBox(height: 12),
             FilledButton.icon(

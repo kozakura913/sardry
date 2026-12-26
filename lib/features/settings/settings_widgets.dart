@@ -28,71 +28,73 @@ class SettingsChoiceCard extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Semantics(
-      checked: selected,
-      enabled: enabled,
-      inMutuallyExclusiveGroup: true,
-      child: Material(
-        color: selected
-            ? MvColors.accentSurface.withValues(alpha: 0.45)
-            : MvColors.cardRaised,
-        shape: RoundedRectangleBorder(
-          borderRadius: MvRadius.brLg,
-          side: BorderSide(color: selected ? MvColors.accent : MvColors.border),
-        ),
-        child: InkWell(
-          key: tapKey,
-          borderRadius: MvRadius.brLg,
-          onTap: enabled ? onTap : null,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            child: Row(
-              children: [
-                Icon(
-                  selected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  size: 20,
-                  color: !enabled
-                      ? MvColors.textMuted
-                      : selected
-                      ? MvColors.accentBright
-                      : MvColors.textMuted,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: enabled ? null : MvColors.textMuted,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle!,
-                          style: enabled
-                              ? MvText.handle
-                              : MvText.handle.copyWith(
-                                  color: MvColors.textMuted,
-                                ),
-                        ),
-                      ],
-                    ],
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        checked: selected,
+        enabled: enabled,
+        inMutuallyExclusiveGroup: true,
+        child: Material(
+          color: selected
+              ? colors.accentSurface.withValues(alpha: 0.45)
+              : colors.cardRaised,
+          shape: RoundedRectangleBorder(
+            borderRadius: MvRadius.brLg,
+            side: BorderSide(color: selected ? colors.accent : colors.border),
+          ),
+          child: InkWell(
+            key: tapKey,
+            borderRadius: MvRadius.brLg,
+            onTap: enabled ? onTap : null,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Row(
+                children: [
+                  Icon(
+                    selected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    size: 20,
+                    color: !enabled
+                        ? colors.textMuted
+                        : selected
+                        ? colors.accentBright
+                        : colors.textMuted,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: enabled ? null : colors.textMuted,
+                          ),
+                        ),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle!,
+                            style: enabled
+                                ? text.handle
+                                : text.handle.copyWith(color: colors.textMuted),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

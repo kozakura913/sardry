@@ -83,19 +83,22 @@ class _ParticipantVolumePopoverState
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final boosted = !_muted && _volume > kDefaultParticipantVolume;
     return Container(
       width: 260,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       decoration: BoxDecoration(
-        color: MvColors.cardRaised,
+        color: colors.cardRaised,
         borderRadius: MvRadius.brLg,
-        border: Border.all(color: MvColors.accent.withValues(alpha: 0.6)),
-        boxShadow: const [
+        border: Border.all(color: colors.accent.withValues(alpha: 0.6)),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x66000000),
+            color: colors.shadow,
             blurRadius: 18,
-            offset: Offset(0, 6),
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -113,14 +116,14 @@ class _ParticipantVolumePopoverState
                       widget.participant.displayName,
                     ),
                     overflow: TextOverflow.ellipsis,
-                    style: MvText.user,
+                    style: text.user,
                   ),
                 ),
                 Text(
                   '${(_volume * 100).round()}%',
                   style: boosted
-                      ? MvText.code.copyWith(color: MvColors.warning)
-                      : MvText.code,
+                      ? text.code.copyWith(color: colors.warning)
+                      : text.code,
                 ),
               ],
             ),
@@ -128,7 +131,7 @@ class _ParticipantVolumePopoverState
               min: kMinParticipantVolume,
               max: kMaxParticipantVolume,
               value: _volume,
-              activeColor: boosted ? MvColors.warning : null,
+              activeColor: boosted ? colors.warning : null,
               onChanged: _muted ? null : _setVolume,
             ),
             Padding(
@@ -136,7 +139,7 @@ class _ParticipantVolumePopoverState
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('0%', style: MvText.handle),
+                  Text('0%', style: text.handle),
                   InkWell(
                     borderRadius: MvRadius.brSm,
                     onTap: _muted
@@ -152,15 +155,13 @@ class _ParticipantVolumePopoverState
                         child: Text(
                           '100%',
                           style: _muted
-                              ? MvText.handle
-                              : MvText.handle.copyWith(
-                                  color: MvColors.textMuted,
-                                ),
+                              ? text.handle
+                              : text.handle.copyWith(color: colors.textMuted),
                         ),
                       ),
                     ),
                   ),
-                  Text('200%', style: MvText.handle),
+                  Text('200%', style: text.handle),
                 ],
               ),
             ),

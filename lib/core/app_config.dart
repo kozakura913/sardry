@@ -61,7 +61,7 @@ abstract final class AppConfig {
     'https://github.com/shiroha-a/niboshi',
   );
 
-  /// ボイスチャンネル（Element の「ビデオルーム」と同じルームタイプ）。
+  /// ボイスルーム（Element の「ビデオルーム」と同じルームタイプ）。
   static const voiceRoomType = 'org.matrix.msc3417.call';
 
   /// 画像パック（stable / MSC2545）。state event と account data。

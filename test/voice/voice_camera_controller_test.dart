@@ -3,6 +3,8 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
@@ -12,8 +14,19 @@ import 'package:sardry/features/voice/broadcast_settings.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_error_format.dart';
 import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/platform/platform_init.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FakeDb extends Fake implements DatabaseApi {}
+
+class _TestClient extends Client {
+  _TestClient(super.name) : super(database: _FakeDb()) {
+    userID = const UserId('@me:example.org');
+  }
+
+  @override
+  DeviceId? get deviceID => const DeviceId('DEV0');
+}
 
 class _MockLkRoom extends Mock implements lk.Room {}
 
@@ -74,7 +87,6 @@ void main() {
   late _MockCameraPublication publication;
 
   setUpAll(() {
-    sqfliteFfiInit();
     registerFallbackValue(_MockCameraTrack());
     registerFallbackValue(_MockCameraPublication());
     registerFallbackValue(const lk.CameraCaptureOptions());
@@ -84,24 +96,9 @@ void main() {
     registerFallbackValue(const UserId('@me:example.org'));
   });
 
-  setUp(() async {
+  setUp(() {
     SharedPreferences.setMockInitialValues({});
-    client = Client(
-      'camera-test',
-      database: await MatrixSdkDatabase.init(
-        'camera_test_${DateTime.now().microsecondsSinceEpoch}',
-        database: await databaseFactoryFfi.openDatabase(
-          ':memory:',
-          options: OpenDatabaseOptions(singleInstance: false),
-        ),
-        sqfliteFactory: databaseFactoryFfi,
-      ),
-    );
-    await client.init(
-      newUserID: const UserId('@me:example.org'),
-      newDeviceID: const DeviceId('DEV0'),
-      waitForFirstSync: false,
-    );
+    client = _TestClient('camera-test');
 
     room = _MockLkRoom();
     participant = _MockLocalParticipant();
@@ -118,10 +115,6 @@ void main() {
         .thenAnswer((_) async {});
     when(() => room.disconnect()).thenAnswer((_) async {});
     when(() => room.dispose()).thenAnswer((_) async => true);
-  });
-
-  tearDown(() async {
-    await client.dispose(closeDatabase: true);
   });
 
   _MockCameraTrack cameraTrack() {
@@ -330,6 +323,40 @@ void main() {
       expect(local.displayName, '自分');
       expect(vc.state.watchedStreamIds, contains(localStreamId));
       expect(vc.videoTrackFor(localStreamId), same(track));
+    });
+
+    test('最小化中のローカルカメラを停止すると watched と minimized の両方から消える', () async {
+      final track = cameraTrack();
+      final matrixRoom = _MockMatrixRoom();
+      final user = _MockUser();
+      when(() => matrixRoom.id)
+          .thenReturn(const RoomId('!camera-test:example.org'));
+      when(() => matrixRoom.unsafeGetUserFromMemoryOrFallback(any()))
+          .thenReturn(user);
+      when(() => user.calcDisplayname()).thenReturn('自分');
+      when(() => user.avatarUrl).thenReturn(null);
+      final vc = createController(
+        factory: (options) => defaultFactory(options, track: track),
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      when(
+        () => participant.publishVideoTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).thenAnswer((_) async => publication);
+
+      await vc.setCameraEnabled(true);
+      const localStreamId = '@me:example.org|DEV0|camera';
+      vc.minimizeStream(localStreamId);
+      expect(vc.state.watchedStreamIds, contains(localStreamId));
+      expect(vc.state.minimizedStreamIds, {localStreamId});
+
+      await vc.setCameraEnabled(false);
+
+      expect(vc.state.watchedStreamIds, isNot(contains(localStreamId)));
+      expect(vc.state.minimizedStreamIds, isEmpty);
     });
 
     test('publish 失敗は publishFailed になり、トラックを解放して配信状態を戻さない', () async {
@@ -1190,6 +1217,96 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(encoding.maxBitrate, 900000);
       verify(() => sender.setParameters(readyParams)).called(1);
+    });
+  });
+
+  group('isCameraPermissionDenied', () {
+    test('PlatformException の message に NotAllowedError があれば拒否', () {
+      expect(
+        VoiceController.isCameraPermissionDenied(
+          PlatformException(
+            code: 'CameraAccessDenied',
+            message: 'Unable to getUserMedia: DOMException, NotAllowedError',
+          ),
+        ),
+        isTrue,
+      );
+    });
+
+    test('flutter_webrtc が throw する String 例外も拒否として扱う', () {
+      expect(
+        VoiceController.isCameraPermissionDenied(
+          'Unable to getUserMedia: DOMException, NotAllowedError',
+        ),
+        isTrue,
+      );
+    });
+
+    test('権限拒否以外の例外は false', () {
+      expect(
+        VoiceController.isCameraPermissionDenied(
+          PlatformException(code: 'CameraAccess', message: 'NotFoundError'),
+        ),
+        isFalse,
+      );
+      expect(
+        VoiceController.isCameraPermissionDenied(StateError('camera busy')),
+        isFalse,
+      );
+    });
+  });
+
+  group('shouldStopCameraOnLifecycle', () {
+    test('Android / iOS の paused でカメラ配信中なら停止する', () {
+      expect(
+        shouldStopCameraOnLifecycle(
+          AppLifecycleState.paused,
+          isMobile: true,
+          cameraActive: true,
+        ),
+        isTrue,
+      );
+    });
+
+    test('inactive / resumed / detached では停止しない', () {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+        AppLifecycleState.detached,
+        AppLifecycleState.hidden,
+      ]) {
+        expect(
+          shouldStopCameraOnLifecycle(
+            state,
+            isMobile: true,
+            cameraActive: true,
+          ),
+          isFalse,
+          reason: state.name,
+        );
+      }
+    });
+
+    test('カメラ停止中は何もしない', () {
+      expect(
+        shouldStopCameraOnLifecycle(
+          AppLifecycleState.paused,
+          isMobile: true,
+          cameraActive: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('モバイル以外では停止しない', () {
+      expect(
+        shouldStopCameraOnLifecycle(
+          AppLifecycleState.paused,
+          isMobile: false,
+          cameraActive: true,
+        ),
+        isFalse,
+      );
     });
   });
 }

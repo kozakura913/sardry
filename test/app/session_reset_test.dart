@@ -15,6 +15,8 @@ import 'package:sardry/features/chat/composer_state.dart';
 import 'package:sardry/features/chat/composer_ui_state.dart';
 import 'package:sardry/features/e2ee/bootstrap_wizard.dart';
 import 'package:sardry/features/e2ee/key_backup.dart';
+import 'package:sardry/features/spaces/space_hierarchy_cache.dart';
+import 'package:sardry/features/spaces/space_tree.dart';
 import 'package:sardry/features/voice/audio_settings.dart';
 import 'package:sardry/features/voice/broadcast_settings.dart';
 import 'package:sardry/features/voice/voice_models.dart';
@@ -139,6 +141,29 @@ void main() {
         roomId: '!after:example.org',
       ),
     );
+  });
+
+  test('resetSessionProviders がスペース階層キャッシュを消去する', () async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final store = container.read(spaceHierarchyCacheStoreProvider);
+    final cache = container.read(spaceHierarchyCacheProvider.notifier);
+    // 初回ロード完了後に put して、保存先へ反映されることを確認する。
+    await pumpEventQueue();
+    cache.put('!space:example.org', {
+      '!room:example.org': const SpaceRoomInfo(
+        id: '!room:example.org',
+        name: 'room',
+      ),
+    });
+    await store.idle;
+    expect(await store.load(), isNotEmpty);
+
+    await resetSessionProviders(container);
+    expect(container.read(spaceHierarchyCacheProvider), isEmpty);
+    await store.idle;
+    expect(await store.load(), isEmpty);
   });
 
   test(

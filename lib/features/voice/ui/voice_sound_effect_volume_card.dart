@@ -23,11 +23,14 @@ class VoiceSoundEffectVolumeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final clamped = clampSoundEffectVolume(volume);
     final percent = (clamped * 100).round();
     return MvCard(
       shadow: false,
-      color: MvColors.cardRaised,
+      color: colors.cardRaised,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -43,7 +46,7 @@ class VoiceSoundEffectVolumeCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Text('$percent%', style: MvText.code),
+              Text('$percent%', style: text.code),
             ],
           ),
           Slider(
@@ -64,7 +67,7 @@ class VoiceSoundEffectVolumeCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(
               children: [
-                Text('0%', style: MvText.handle),
+                Text('0%', style: text.handle),
                 const Spacer(),
                 InkWell(
                   key: const Key('voiceSoundEffectVolume.reset'),
@@ -79,15 +82,13 @@ class VoiceSoundEffectVolumeCard extends StatelessWidget {
                       ),
                       child: Text(
                         context.l10n.voiceReset100,
-                        style: MvText.handle.copyWith(
-                          color: MvColors.textMuted,
-                        ),
+                        style: text.handle.copyWith(color: colors.textMuted),
                       ),
                     ),
                   ),
                 ),
                 const Spacer(),
-                Text('100%', style: MvText.handle),
+                Text('100%', style: text.handle),
               ],
             ),
           ),

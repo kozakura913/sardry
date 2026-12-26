@@ -126,7 +126,7 @@ Future<ProviderContainer> _pumpShell(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-        theme: buildMvTheme(),
+        theme: buildAppTheme(AppBuiltinThemes.green.dark),
         locale: const Locale('ja'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -215,18 +215,6 @@ void main() {
     expect(find.byType(ThreadPanel), findsOneWidget);
   });
 
-  testWidgets('初期表示でスレッド状態が残っていてもドロワーを自動で開かず選択を解除する', (tester) async {
-    final fixture = _Fixture();
-    final container = await _pumpShell(
-      tester,
-      fixture: fixture,
-      prepareThread: true,
-    );
-
-    expect(_scaffoldState(tester).isEndDrawerOpen, isFalse);
-    expect(container.read(navProvider).threadRootId, isNull);
-  });
-
   testWidgets('初期表示で残ったスレッド状態を解除したあと、同じスレッドを開くとドロワーが開く', (tester) async {
     final fixture = _Fixture();
     final container = await _pumpShell(
@@ -234,6 +222,7 @@ void main() {
       fixture: fixture,
       prepareThread: true,
     );
+    expect(_scaffoldState(tester).isEndDrawerOpen, isFalse);
     expect(container.read(navProvider).threadRootId, isNull);
 
     container.read(navProvider.notifier).openThread(_rootId);

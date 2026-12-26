@@ -83,7 +83,7 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
 
     final inner = _buildBody(context, source, enabled, settled, builder);
     return DecoratedBox(
-      decoration: const BoxDecoration(color: MvColors.background),
+      decoration: BoxDecoration(color: context.appColors.background),
       child: Center(key: const Key('whipPreview.body'), child: inner),
     );
   }
@@ -96,6 +96,7 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
     Widget Function(WhipPreviewSource source)? builder,
   ) {
     final l10n = context.l10n;
+    final colors = context.appColors;
     if (!enabled) {
       return _placeholder(
         Icons.visibility_off_outlined,
@@ -113,7 +114,7 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
       return _placeholder(
         Icons.error_outline,
         l10n.voiceWhipPreviewFailed,
-        color: MvColors.danger,
+        color: colors.danger,
       );
     }
     final renderer = _renderer;
@@ -257,7 +258,7 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
   );
 
   Widget _placeholder(IconData icon, String text, {Color? color}) {
-    final resolved = color ?? MvColors.textSoft;
+    final resolved = color ?? context.appColors.textSoft;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -273,7 +274,7 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
   }
 
   Widget _overlay(String text) => Container(
-    color: MvColors.background.withValues(alpha: 0.72),
+    color: context.appColors.background.withValues(alpha: 0.72),
     alignment: Alignment.center,
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -286,7 +287,7 @@ class _WhipPreviewViewState extends ConsumerState<WhipPreviewView> {
         const SizedBox(height: 10),
         Text(
           text,
-          style: const TextStyle(fontSize: 12, color: MvColors.textSoft),
+          style: TextStyle(fontSize: 12, color: context.appColors.textSoft),
         ),
       ],
     ),

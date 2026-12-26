@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,12 +13,13 @@ import 'package:sardry/core/client_manager.dart';
 import 'package:sardry/features/voice/audio_settings.dart';
 import 'package:sardry/features/voice/broadcast_settings.dart';
 import 'package:sardry/features/voice/ui/fullscreen_video_view.dart';
+import 'package:sardry/features/voice/ui/participant_grid.dart';
 import 'package:sardry/features/voice/ui/participant_tile.dart';
 import 'package:sardry/features/voice/ui/stream_grid_layout.dart';
 import 'package:sardry/features/voice/ui/stream_selector_layout.dart';
 import 'package:sardry/features/voice/ui/stream_stage_tile.dart';
 import 'package:sardry/features/voice/ui/video_stream_tile.dart';
-import 'package:sardry/features/voice/ui/voice_channel_view.dart';
+import 'package:sardry/features/voice/ui/voice_room_view.dart';
 import 'package:sardry/features/voice/ui/watched_streams_layout.dart';
 import 'package:sardry/features/voice/ui/zoomable_video_viewport.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
@@ -141,6 +143,7 @@ void main() {
     when(() => controller.videoTrackFor(any())).thenReturn(null);
     when(() => controller.watchStream(any())).thenAnswer((_) {});
     when(() => controller.unwatchStream(any())).thenAnswer((_) {});
+    when(() => controller.minimizeStream(any())).thenAnswer((_) {});
     when(() => controller.setStreamAudioMuted(any(), any()))
         .thenAnswer((_) async {});
     when(() => controller.setStreamAudioVolume(any(), any()))
@@ -154,6 +157,7 @@ void main() {
   VoiceCallState joinedState({
     List<VoiceVideoStream> streams = const [],
     Set<String> watched = const {},
+    Set<String> minimized = const {},
     bool cameraEnabled = false,
   }) => VoiceCallState(
     roomId: roomId,
@@ -161,6 +165,7 @@ void main() {
     participants: const [alice],
     videoStreams: streams,
     watchedStreamIds: watched,
+    minimizedStreamIds: minimized,
     cameraEnabled: cameraEnabled,
   );
 
@@ -198,11 +203,11 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: buildMvTheme(),
+          theme: buildAppTheme(AppBuiltinThemes.green.dark),
           locale: const Locale('ja'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const Scaffold(body: VoiceChannelView(roomId: roomId)),
+          home: const Scaffold(body: VoiceRoomView(roomId: roomId)),
         ),
       ),
     );
@@ -212,7 +217,7 @@ void main() {
   }
 
   group('視聴本数によるレイアウト出し分け', () {
-    testWidgets('視聴中 0 本なら選択画面を表示する', (tester) async {
+    testWidgets('視聴中 0 本なら選択画面、1 本なら単一ステージと下部ストリップを表示する', (tester) async {
       await pumpCall(tester, callState: joinedState(streams: const [s1, s2]));
 
       expect(find.byType(StreamSelectorLayout), findsOneWidget);
@@ -220,9 +225,7 @@ void main() {
       expect(find.byType(VideoStreamTile), findsNWidgets(2));
       expect(find.byType(StreamStageTile), findsNothing);
       expect(find.text('視聴する'), findsNWidgets(2));
-    });
 
-    testWidgets('視聴中 1 本なら単一ステージ（ズーム可能）と下部ストリップを表示する', (tester) async {
       await pumpCall(
         tester,
         callState: joinedState(streams: const [s1, s2], watched: {s1.streamId}),
@@ -244,7 +247,7 @@ void main() {
       expect(find.byType(ParticipantTile), findsOneWidget);
     });
 
-    testWidgets('視聴中 2 本なら 2 列グリッド（ズームなし）を表示する', (tester) async {
+    testWidgets('視聴中 2 本以上は 16:9 のグリッド表示になり、狭い幅では 1 列になる', (tester) async {
       await pumpCall(
         tester,
         callState: joinedState(
@@ -256,12 +259,25 @@ void main() {
       expect(find.byType(StreamGridStage), findsOneWidget);
       expect(find.byType(StreamStageTile), findsNWidgets(2));
       expect(find.byType(ZoomableVideoViewport), findsNothing);
-
       final r1 = tester.getRect(find.byKey(ValueKey(s1.streamId)));
       final r2 = tester.getRect(find.byKey(ValueKey(s2.streamId)));
       expect(r1.top, closeTo(r2.top, 0.01));
       expect(r1.width / r1.height, closeTo(16 / 9, 0.01));
-      expect(r2.width / r2.height, closeTo(16 / 9, 0.01));
+
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          streams: const [s1, s2],
+          watched: {s1.streamId, s2.streamId},
+        ),
+        size: const Size(400, 900),
+      );
+
+      final narrow1 = tester.getRect(find.byKey(ValueKey(s1.streamId)));
+      final narrow2 = tester.getRect(find.byKey(ValueKey(s2.streamId)));
+      expect(narrow2.top, greaterThan(narrow1.bottom));
+      expect(narrow1.left, closeTo(narrow2.left, 0.01));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('視聴中 3 本は上段 2・下段 1 の中央寄せグリッドになる', (tester) async {
@@ -305,23 +321,6 @@ void main() {
       expect(r3.top, greaterThan(r1.bottom));
       expect(r1.left, closeTo(r3.left, 0.01));
       expect(r2.left, closeTo(r4.left, 0.01));
-    });
-
-    testWidgets('狭い幅（400px）では 2 本でも 1 列に制限される', (tester) async {
-      await pumpCall(
-        tester,
-        callState: joinedState(
-          streams: const [s1, s2],
-          watched: {s1.streamId, s2.streamId},
-        ),
-        size: const Size(400, 900),
-      );
-
-      final r1 = tester.getRect(find.byKey(ValueKey(s1.streamId)));
-      final r2 = tester.getRect(find.byKey(ValueKey(s2.streamId)));
-      expect(r2.top, greaterThan(r1.bottom));
-      expect(r1.left, closeTo(r2.left, 0.01));
-      expect(tester.takeException(), isNull);
     });
 
     testWidgets('視聴中 5 本は 3 列グリッドになり、最終行が中央寄せになる', (tester) async {
@@ -412,8 +411,38 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('横広環境でも極端に配信数が多い場合は下限 200px で縦スクロールできる', (tester) async {
-      final streams = [for (var i = 0; i < 36; i++) remoteStream(i)];
+    testWidgets('グリッドが縦に収まらない場合はスクロールして最後のタイルを表示できる', (tester) async {
+      final streams = [for (var i = 0; i < 10; i++) remoteStream(i)];
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          streams: streams,
+          watched: {for (final s in streams) s.streamId},
+        ),
+        size: const Size(800, 600),
+      );
+
+      expect(find.byType(StreamStageTile), findsNWidgets(10));
+      expect(tester.takeException(), isNull);
+
+      final scrollView = find.descendant(
+        of: find.byType(StreamGridStage),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(scrollView, findsOneWidget);
+      final lastTile = find.byKey(ValueKey(streams.last.streamId));
+      expect(lastTile.hitTestable(), findsNothing);
+
+      await tester.ensureVisible(lastTile);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(lastTile.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('配信数が多い場合は下限 200px で縦スクロールして最後のタイルを表示できる', (tester) async {
+      final streams = [for (var i = 0; i < 31; i++) remoteStream(i)];
       await pumpCall(
         tester,
         callState: joinedState(
@@ -437,36 +466,6 @@ void main() {
       expect(scrollableState.position.maxScrollExtent, greaterThan(0));
 
       final lastTile = find.byKey(ValueKey(streams.last.streamId));
-      await tester.ensureVisible(lastTile);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(lastTile.hitTestable(), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('グリッドが縦に収まらない場合はスクロールして最後のタイルを表示できる', (tester) async {
-      final streams = [for (var i = 0; i < 10; i++) remoteStream(i)];
-      await pumpCall(
-        tester,
-        callState: joinedState(
-          streams: streams,
-          watched: {for (final s in streams) s.streamId},
-        ),
-        size: const Size(800, 600),
-      );
-
-      expect(find.byType(StreamStageTile), findsNWidgets(10));
-      expect(tester.takeException(), isNull);
-
-      final scrollView = find.descendant(
-        of: find.byType(StreamGridStage),
-        matching: find.byType(SingleChildScrollView),
-      );
-      expect(scrollView, findsOneWidget);
-      final lastTile = find.byKey(ValueKey(streams.last.streamId));
-      expect(lastTile.hitTestable(), findsNothing);
-
       await tester.ensureVisible(lastTile);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -531,7 +530,7 @@ void main() {
       verifyNever(() => controller.unwatchStream(any()));
     });
 
-    testWidgets('グリッドタイルの音声ミュート・カメラ切替ボタンが動作する', (tester) async {
+    testWidgets('グリッドタイルに音声ミュートボタンを出さず、カメラ切替ボタンが動作する', (tester) async {
       await pumpCall(
         tester,
         callState: joinedState(
@@ -542,15 +541,13 @@ void main() {
       );
 
       expect(find.byType(StreamGridStage), findsOneWidget);
-
-      await tester.tap(
+      expect(
         find.descendant(
-          of: find.byKey(ValueKey(s1.streamId)),
+          of: find.byType(StreamStageTile),
           matching: find.byType(StreamAudioMuteButton),
         ),
+        findsNothing,
       );
-      await tester.pump();
-      verify(() => controller.setStreamAudioMuted(s1.streamId, true)).called(1);
 
       final switchButton = find.descendant(
         of: find.byKey(ValueKey(localCamera.streamId)),
@@ -564,6 +561,24 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       verify(() => controller.switchCamera()).called(1);
+    });
+
+    testWidgets('ステージタイルの最小化ボタンで minimizeStream が呼ばれる', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(streams: const [s1, s2], watched: {s1.streamId}),
+      );
+
+      final minimizeButton = find.descendant(
+        of: find.byType(StreamStageTile),
+        matching: find.byType(StreamMinimizeButton),
+      );
+      expect(minimizeButton, findsOneWidget);
+
+      await tester.tap(minimizeButton);
+      await tester.pump();
+
+      verify(() => controller.minimizeStream(s1.streamId)).called(1);
     });
 
     testWidgets('グリッドタイルはシングルクリックで何もせず、ダブルクリックでフルスクリーンを開く', (tester) async {
@@ -633,6 +648,162 @@ void main() {
 
       final l10n = lookupAppLocalizations(const Locale('ja'));
       expect(find.text(l10n.voiceStreamVolume('Alice')), findsOneWidget);
+
+      // 右上のミュートボタンを廃止しても、音量メニューからミュートできる。
+      await tester.tap(find.text(l10n.voiceStreamAudioMute));
+      await tester.pump();
+      verify(() => controller.setStreamAudioMuted(s1.streamId, true)).called(1);
+    });
+
+    testWidgets('狭い幅でローカルカメラをズームしてもステージタイルがオーバーフローしない', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          streams: const [localCamera],
+          watched: {localCamera.streamId},
+          cameraEnabled: true,
+        ),
+        size: const Size(320, 700),
+      );
+
+      final viewport = find.byType(ZoomableVideoViewport);
+      expect(viewport, findsOneWidget);
+      final rect = tester.getRect(viewport);
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(rect.center));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, -100)));
+      await tester.pump();
+
+      expect(find.text('1.2x'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('配信の最小化', () {
+    testWidgets('最小化した配信はメインに出さず、下部ストリップにライブ小画面で表示する', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          streams: const [s1, s2],
+          watched: {s1.streamId, s2.streamId},
+          minimized: {s1.streamId},
+        ),
+      );
+
+      expect(find.byType(StreamStageTile), findsOneWidget);
+      expect(
+        tester.widget<StreamStageTile>(find.byType(StreamStageTile)).stream,
+        s2,
+      );
+      expect(find.byKey(ValueKey(s1.streamId)), findsNothing);
+
+      final minimizedTile = find.byKey(ValueKey('minimized:${s1.streamId}'));
+      expect(minimizedTile, findsOneWidget);
+      final tileWidget = tester.widget<VideoStreamTile>(minimizedTile);
+      expect(tileWidget.videoBuilder, isNotNull);
+      expect(
+        find.descendant(of: minimizedTile, matching: find.text('視聴する')),
+        findsNothing,
+      );
+
+      final l10n = lookupAppLocalizations(const Locale('ja'));
+      expect(find.text(l10n.voiceOthersAndParticipants(1, 1)), findsOneWidget);
+
+      await tester.tap(minimizedTile);
+      await tester.pump();
+      verify(() => controller.watchStream(s1.streamId)).called(1);
+
+      await tester.tap(
+        find.descendant(
+          of: minimizedTile,
+          matching: find.byType(StreamStopWatchingButton),
+        ),
+      );
+      await tester.pump();
+      verify(() => controller.unwatchStream(s1.streamId)).called(1);
+    });
+
+    testWidgets('メイン・最小化・未視聴が混在する場合はそれぞれ表示する', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          streams: const [s1, s2, s3],
+          watched: {s1.streamId, s2.streamId},
+          minimized: {s2.streamId},
+        ),
+      );
+
+      expect(find.byType(StreamStageTile), findsOneWidget);
+      expect(
+        tester.widget<StreamStageTile>(find.byType(StreamStageTile)).stream,
+        s1,
+      );
+
+      final minimizedTile = find.byKey(ValueKey('minimized:${s2.streamId}'));
+      expect(minimizedTile, findsOneWidget);
+      expect(
+        tester.widget<VideoStreamTile>(minimizedTile).videoBuilder,
+        isNotNull,
+      );
+
+      final otherTile = find.byKey(ValueKey('small:${s3.streamId}'));
+      expect(otherTile, findsOneWidget);
+      expect(
+        find.descendant(of: otherTile, matching: find.text('視聴する')),
+        findsOneWidget,
+      );
+
+      final l10n = lookupAppLocalizations(const Locale('ja'));
+      expect(find.text(l10n.voiceOthersAndParticipants(2, 1)), findsOneWidget);
+    });
+
+    testWidgets('全視聴配信が最小化されているときはメインに参加者グリッドを表示する', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          streams: const [s1],
+          watched: {s1.streamId},
+          minimized: {s1.streamId},
+        ),
+      );
+
+      expect(find.byType(WatchedStreamsLayout), findsOneWidget);
+      expect(find.byType(StreamSelectorLayout), findsNothing);
+      expect(find.byType(StreamStageTile), findsNothing);
+      expect(find.byType(ParticipantGrid), findsOneWidget);
+      expect(find.byKey(ValueKey('strip:${alice.key}')), findsOneWidget);
+      expect(find.byKey(ValueKey('minimized:${s1.streamId}')), findsOneWidget);
+
+      final l10n = lookupAppLocalizations(const Locale('ja'));
+      expect(find.text(l10n.voiceOthersAndParticipants(1, 1)), findsOneWidget);
+    });
+
+    testWidgets('ローカル配信を最小化した小画面の × は配信停止になる', (tester) async {
+      await pumpCall(
+        tester,
+        callState: joinedState(
+          streams: const [localCamera],
+          watched: {localCamera.streamId},
+          minimized: {localCamera.streamId},
+          cameraEnabled: true,
+        ),
+      );
+
+      final minimizedTile = find.byKey(
+        ValueKey('minimized:${localCamera.streamId}'),
+      );
+      expect(minimizedTile, findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: minimizedTile,
+          matching: find.byType(StreamStopWatchingButton),
+        ),
+      );
+      await tester.pump();
+
+      verify(() => controller.setCameraEnabled(false)).called(1);
+      verifyNever(() => controller.unwatchStream(any()));
     });
   });
 }

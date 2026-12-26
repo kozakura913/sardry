@@ -1,4 +1,4 @@
-// 設定画面の一般セクション（画像の自動読み込み条件・効果音音量）の Widget テスト。
+// 設定画面の一般セクション（画像の自動読み込み条件・ボイスチャット・ウィンドウ設定）の Widget テスト。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +13,7 @@ import 'package:sardry/features/voice/audio_settings.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
 import 'package:sardry/l10n/generated/app_localizations.dart';
+import 'package:sardry/platform/notification_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockClient extends Mock implements Client {}
@@ -46,6 +47,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1000, 700),
     bool isMobile = true,
+    bool isDesktop = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -57,12 +59,14 @@ void main() {
         clientProvider.overrideWithValue(client),
         voiceControllerProvider.overrideWithValue(vc),
         isMobilePlatformProvider.overrideWithValue(isMobile),
+        isDesktopPlatformProvider.overrideWithValue(isDesktop),
         voiceScreenShareUiSupportedProvider.overrideWithValue(false),
       ],
     );
     addTearDown(container.dispose);
     await container.read(generalSettingsProvider.future);
     await container.read(audioSettingsProvider.future);
+    await container.read(notificationSettingsProvider.future);
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -84,6 +88,8 @@ void main() {
 
     expect(find.text(l10n.settingsSectionGeneral), findsOneWidget);
     expect(find.text(l10n.settingsGeneralImageLoadTitle), findsOneWidget);
+    // 画像のアップロード設定はチャットセクションへ移動済みのため一般には表示されない。
+    expect(find.text(l10n.settingsChatImageUploadTitle), findsNothing);
     expect(
       container.read(generalSettingsProvider).value?.imageAutoLoadMode,
       ImageAutoLoadMode.always,
@@ -187,150 +193,74 @@ void main() {
     );
   });
 
-  testWidgets('画像のアップロード自動リサイズスイッチを切り替え・永続化できる', (tester) async {
-    final container = await pumpSettings(tester);
-
-    expect(find.text(l10n.settingsGeneralImageUploadTitle), findsOneWidget);
-    expect(
-      find.text(l10n.settingsGeneralAutoResizeUploadImages),
-      findsOneWidget,
-    );
-    expect(
-      find.text(l10n.settingsGeneralAutoResizeUploadImagesSub),
-      findsOneWidget,
-    );
-    expect(
-      container.read(generalSettingsProvider).value?.autoResizeUploadImages,
-      isTrue,
+  testWidgets('デスクトップでは「一般」に「閉じるとトレイに格納」が表示され、切り替え・永続化できる', (tester) async {
+    final container = await pumpSettings(
+      tester,
+      isMobile: false,
+      isDesktop: true,
     );
 
-    final toggle = find.byKey(const Key('settings.autoResizeUploadImages'));
+    final toggle = find.byKey(const Key('settings.closeToTray'));
+    await tester.scrollUntilVisible(
+      toggle,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.ensureVisible(toggle);
-    final switchWidget = tester.widget<Switch>(toggle);
-    expect(switchWidget.value, isTrue);
-
-    await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(
-      container.read(generalSettingsProvider).value?.autoResizeUploadImages,
-      isFalse,
-    );
-    final prefs = await SharedPreferences.getInstance();
-    expect(
-      prefs.getString('general_settings.v1'),
-      contains('"autoResizeUploadImages":false'),
-    );
 
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
+    expect(find.text(l10n.settingsGeneralWindowTitle), findsOneWidget);
+    expect(find.text(l10n.settingsGeneralCloseToTray), findsOneWidget);
+    expect(find.text(l10n.settingsGeneralCloseToTraySub), findsOneWidget);
     expect(
-      container.read(generalSettingsProvider).value?.autoResizeUploadImages,
+      container.read(notificationSettingsProvider).value?.closeToTray,
       isTrue,
     );
-  });
+    expect(tester.widget<Switch>(toggle).value, isTrue);
 
-  testWidgets('JPEG・PNG を WebP に変換してアップロードするスイッチを切り替え・永続化できる', (tester) async {
-    final container = await pumpSettings(tester);
-
-    expect(
-      find.text(l10n.settingsGeneralConvertUploadImagesToWebp),
-      findsOneWidget,
-    );
-    expect(
-      find.text(l10n.settingsGeneralConvertUploadImagesToWebpSub),
-      findsOneWidget,
-    );
-    expect(
-      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
-      isFalse,
-    );
-
-    final toggle = find.byKey(const Key('settings.convertUploadImagesToWebp'));
-    await tester.ensureVisible(toggle);
-    final switchWidget = tester.widget<Switch>(toggle);
-    expect(switchWidget.value, isFalse);
-
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(
-      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
-      isTrue,
-    );
-    final prefs = await SharedPreferences.getInstance();
-    expect(
-      prefs.getString('general_settings.v1'),
-      contains('"convertUploadImagesToWebp":true'),
-    );
-
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(
-      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
-      isFalse,
-    );
-  });
-
-  testWidgets('狭い画面でも「一般」サブページから WebP 変換スイッチを切り替えられる', (tester) async {
-    final container = await pumpSettings(tester, size: const Size(500, 700));
-
-    await tester.tap(find.text(l10n.settingsSectionGeneral));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.widgetWithText(AppBar, l10n.settingsSectionGeneral),
-      findsOneWidget,
-    );
-    final toggle = find.byKey(const Key('settings.convertUploadImagesToWebp'));
-    await tester.ensureVisible(toggle);
-    expect(
-      find.text(l10n.settingsGeneralConvertUploadImagesToWebp),
-      findsOneWidget,
-    );
-    final switchWidget = tester.widget<Switch>(toggle);
-    expect(switchWidget.value, isFalse);
-
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(
-      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
-      isTrue,
-    );
-    final prefs = await SharedPreferences.getInstance();
-    expect(
-      prefs.getString('general_settings.v1'),
-      contains('"convertUploadImagesToWebp":true'),
-    );
-
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-    expect(
-      container.read(generalSettingsProvider).value?.convertUploadImagesToWebp,
-      isFalse,
-    );
-  });
-
-  testWidgets('画像のアップロードセクションは画像の読み込みの直後に表示される', (tester) async {
-    await pumpSettings(tester);
-
-    final imageLoadY = tester
-        .getTopLeft(find.text(l10n.settingsGeneralImageLoadTitle))
-        .dy;
-    final imageUploadY = tester
-        .getTopLeft(find.text(l10n.settingsGeneralImageUploadTitle))
-        .dy;
-    final autoResizeY = tester
-        .getTopLeft(find.text(l10n.settingsGeneralAutoResizeUploadImages))
-        .dy;
-    final webpY = tester
-        .getTopLeft(find.text(l10n.settingsGeneralConvertUploadImagesToWebp))
-        .dy;
     final voiceY = tester
         .getTopLeft(find.text(l10n.settingsGeneralVoiceTitle))
         .dy;
-    expect(imageLoadY, lessThan(imageUploadY));
-    expect(imageUploadY, lessThan(autoResizeY));
-    expect(autoResizeY, lessThan(webpY));
-    expect(webpY, lessThan(voiceY));
+    final windowY = tester
+        .getTopLeft(find.text(l10n.settingsGeneralWindowTitle))
+        .dy;
+    expect(voiceY, lessThan(windowY));
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(notificationSettingsProvider).value?.closeToTray,
+      isFalse,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('notification_settings.v1'),
+      contains('"closeToTray":false'),
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(notificationSettingsProvider).value?.closeToTray,
+      isTrue,
+    );
+    expect(
+      prefs.getString('notification_settings.v1'),
+      contains('"closeToTray":true'),
+    );
+  });
+
+  testWidgets('非デスクトップでは「一般」に「閉じるとトレイに格納」を表示しない', (tester) async {
+    await pumpSettings(tester, isMobile: true, isDesktop: false);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings.general.soundEffectVolume')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+
+    expect(find.text(l10n.settingsGeneralWindowTitle), findsNothing);
+    expect(find.byKey(const Key('settings.closeToTray')), findsNothing);
   });
 
   testWidgets('広い画面でボイスチャット映像配信の自動再生スイッチを切り替え・永続化できる', (tester) async {
@@ -438,6 +368,47 @@ void main() {
             (s) => s.soundEffectVolume,
             'soundEffectVolume',
             closeTo(0.3, 1e-9),
+          ),
+        ),
+      ),
+    ).called(greaterThanOrEqualTo(1));
+
+    // 下限の 0% まで下げるとスライダー値と表示が 0% になる（左端目盛りと合わせて 2 件）。
+    tester.widget<Slider>(sliderFinder).onChanged!(0.0);
+    await tester.pump();
+    expect(tester.widget<Slider>(sliderFinder).value, 0.0);
+    expect(
+      find.descendant(of: cardFinder, matching: find.text('30%')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: cardFinder, matching: find.text('0%')),
+      findsNWidgets(2),
+    );
+
+    // リセットボタンで 100% に戻せる。
+    clearInteractions(vc);
+    final resetFinder = find.byKey(const Key('voiceSoundEffectVolume.reset'));
+    await tester.ensureVisible(resetFinder);
+    await tester.tap(resetFinder);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: cardFinder, matching: find.text('0%')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: cardFinder, matching: find.text('100%')),
+      findsNWidgets(2),
+    );
+    expect(container.read(audioSettingsProvider).value?.soundEffectVolume, 1.0);
+    verify(
+      () => vc.updateSettings(
+        any(
+          that: isA<AudioSettings>().having(
+            (s) => s.soundEffectVolume,
+            'soundEffectVolume',
+            1.0,
           ),
         ),
       ),

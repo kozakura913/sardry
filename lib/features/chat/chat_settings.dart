@@ -54,6 +54,8 @@ enum SendKeyMode {
 /// キーイベントが現在の送信キー設定の組み合わせに合致するかを判定する（KeyDown / KeyRepeat 両対応）。
 ///
 /// IME 変換中（[isComposing] が true）や Alt 併用時は一致しない。
+/// モバイル（[isMobile] が true）では Enter を改行として扱うため、
+/// 送信キー設定や修飾キーにかかわらず常に一致しない。
 bool matchesSendKeyEvent({
   required KeyEvent event,
   required SendKeyMode mode,
@@ -61,8 +63,10 @@ bool matchesSendKeyEvent({
   required bool shift,
   required bool ctrl,
   required bool alt,
+  bool isMobile = false,
 }) {
-  if ((event is! KeyDownEvent && event is! KeyRepeatEvent) ||
+  if (isMobile ||
+      (event is! KeyDownEvent && event is! KeyRepeatEvent) ||
       isComposing ||
       alt) {
     return false;
@@ -79,6 +83,8 @@ bool matchesSendKeyEvent({
 }
 
 /// キーイベントで実際に送信を発火すべきかを判定する（KeyDownEvent のみ）。
+///
+/// モバイル（[isMobile] が true）では常に送信しない。
 bool shouldSendOnKeyEvent({
   required KeyEvent event,
   required SendKeyMode mode,
@@ -86,6 +92,7 @@ bool shouldSendOnKeyEvent({
   required bool shift,
   required bool ctrl,
   required bool alt,
+  bool isMobile = false,
 }) =>
     event is KeyDownEvent &&
     matchesSendKeyEvent(
@@ -95,6 +102,7 @@ bool shouldSendOnKeyEvent({
       shift: shift,
       ctrl: ctrl,
       alt: alt,
+      isMobile: isMobile,
     );
 
 @freezed

@@ -14,6 +14,7 @@ import 'custom_emoji_view.dart';
 import 'emoji_only.dart';
 import 'emoji_packs.dart';
 import 'mention_view.dart';
+import 'room_link_view.dart';
 
 const _locale = MatrixDefaultLocalizations();
 
@@ -29,12 +30,14 @@ class MessageBody extends StatelessWidget {
     this.catalog,
     this.senderEmotes,
     this.mentions,
+    this.roomLinks,
   });
   final Event event;
   final Event display;
   final EmojiCatalog? catalog;
   final SenderEmoteSet? senderEmotes;
   final EventMentionSet? mentions;
+  final EventRoomLinkSet? roomLinks;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +54,8 @@ class MessageBody extends StatelessWidget {
       );
     }
     final resolvedMentions = mentions ?? parseMentionsOfEvent(display);
+    final resolvedRoomLinks =
+        roomLinks ?? parseEventRoomLinks(formattedBody: display.formattedText);
     final myUserId = event.room.client.userID;
     if (display.hasAttachment) {
       final caption =
@@ -69,6 +74,7 @@ class MessageBody extends StatelessWidget {
                 catalog: catalog,
                 senderEmotes: senderEmotes,
                 mentions: resolvedMentions,
+                roomLinks: resolvedRoomLinks,
                 room: event.room,
                 myUserId: myUserId,
               ),
@@ -84,6 +90,7 @@ class MessageBody extends StatelessWidget {
         catalog: catalog,
         senderEmotes: senderEmotes,
         mentions: resolvedMentions,
+        roomLinks: resolvedRoomLinks,
         room: event.room,
         myUserId: myUserId,
       );
@@ -96,6 +103,7 @@ class MessageBody extends StatelessWidget {
           catalog: catalog,
           senderEmotes: senderEmotes,
           mentions: resolvedMentions,
+          roomLinks: resolvedRoomLinks,
           room: event.room,
           myUserId: myUserId,
         ),
@@ -118,6 +126,7 @@ class MessageBody extends StatelessWidget {
       catalog: catalog,
       senderEmotes: senderEmotes,
       mentions: resolvedMentions,
+      roomLinks: resolvedRoomLinks,
       room: event.room,
       myUserId: myUserId,
     );
@@ -131,6 +140,7 @@ class MarkdownText extends StatelessWidget {
     this.catalog,
     this.senderEmotes,
     this.mentions,
+    this.roomLinks,
     this.room,
     this.myUserId,
   });
@@ -138,26 +148,32 @@ class MarkdownText extends StatelessWidget {
   final EmojiCatalog? catalog;
   final SenderEmoteSet? senderEmotes;
   final EventMentionSet? mentions;
+  final EventRoomLinkSet? roomLinks;
   final Room? room;
   final String? myUserId;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final mono = MvFonts.monoStyle.copyWith(
       fontSize: 12.5,
-      color: MvColors.accentCode,
+      color: colors.accentCode,
     );
     final resolvedCatalog = catalog ?? EmojiCatalog.empty;
     final hasEmotes =
         !resolvedCatalog.isEmpty || (senderEmotes?.isNotEmpty ?? false);
     final resolvedMentions = mentions ?? EventMentionSet.empty;
     final hasMentions = resolvedMentions.isNotEmpty;
+    final resolvedRoomLinks = roomLinks ?? EventRoomLinkSet.empty;
     return SelectionArea(
       child: MarkdownBody(
         key: ValueKey((
           resolvedCatalog,
           senderEmotes?.signature ?? '',
           resolvedMentions.signature,
+          resolvedRoomLinks.signature,
           myUserId ?? '',
         )),
         data: data,
@@ -166,50 +182,55 @@ class MarkdownText extends StatelessWidget {
           if (hasEmotes)
             CustomEmoteSyntax(resolvedCatalog, senderEmotes: senderEmotes),
           if (hasMentions) MentionInlineSyntax(resolvedMentions),
+          RoomLinkInlineSyntax(resolvedRoomLinks),
         ],
         builders: {
           if (hasEmotes)
             kCustomEmoteTag: CustomEmoteBuilder(catalog: resolvedCatalog),
           if (hasMentions)
             kMentionTag: MentionPillBuilder(room: room, myUserId: myUserId),
+          kRoomLinkTag: RoomLinkPillBuilder(),
         },
         onTapLink: (text, href, title) {
+          final link = parseMatrixToRoomLink(href);
+          if (link != null) {
+            final label = text.trim();
+            unawaited(
+              openRoomLink(
+                context,
+                link,
+                displayName: label.isEmpty ? null : label,
+              ),
+            );
+            return;
+          }
           final uri = href == null ? null : Uri.tryParse(href);
           if (uri != null) {
             unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
           }
         },
         styleSheet: MarkdownStyleSheet(
-          p: MvText.message,
-          a: MvText.message.copyWith(color: MvColors.info),
-          code: mono.copyWith(backgroundColor: MvColors.input),
-          codeblockDecoration: const BoxDecoration(
-            color: MvColors.background,
+          p: text.message,
+          a: text.message.copyWith(color: colors.info),
+          code: mono.copyWith(backgroundColor: colors.input),
+          codeblockDecoration: BoxDecoration(
+            color: colors.background,
             borderRadius: MvRadius.brMd,
           ),
           codeblockPadding: const EdgeInsets.all(10),
-          blockquoteDecoration: const BoxDecoration(
+          blockquoteDecoration: BoxDecoration(
             border: Border(
-              left: BorderSide(color: MvColors.borderStrong, width: 3),
+              left: BorderSide(color: colors.borderStrong, width: 3),
             ),
           ),
           blockquotePadding: const EdgeInsets.only(left: 10),
-          listBullet: MvText.message,
-          h1: MvText.message.copyWith(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-          ),
-          h2: MvText.message.copyWith(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-          ),
-          h3: MvText.message.copyWith(
-            fontSize: 15,
+          listBullet: text.message,
+          h1: text.message.copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+          h2: text.message.copyWith(fontSize: 17, fontWeight: FontWeight.w800),
+          h3: text.message.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+          strong: TextStyle(
             fontWeight: FontWeight.w700,
-          ),
-          strong: const TextStyle(
-            fontWeight: FontWeight.w700,
-            color: MvColors.textStrong,
+            color: colors.textStrong,
           ),
           del: const TextStyle(decoration: TextDecoration.lineThrough),
         ),
@@ -224,21 +245,24 @@ class ItalicText extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 14, color: MvColors.textDim),
-      const SizedBox(width: 6),
-      Flexible(
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontStyle: FontStyle.italic,
-            color: MvColors.textDim,
-            fontSize: 13,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: colors.textDim),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontStyle: FontStyle.italic,
+              color: colors.textDim,
+              fontSize: 13,
+            ),
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

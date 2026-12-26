@@ -51,13 +51,15 @@ class TimelineListState extends ConsumerState<TimelineList> {
 
   @override
   Widget build(BuildContext context) {
+    final text = context.appText;
+
     final async = ref.watch(timelineProvider(widget.roomId));
     return switch (async) {
       AsyncData(:final value) => _buildList(value),
       AsyncError(:final error) => Center(
         child: Text(
           context.l10n.chatTimelineLoadFailed('$error'),
-          style: MvText.dim,
+          style: text.dim,
         ),
       ),
       _ => const Center(child: CircularProgressIndicator()),

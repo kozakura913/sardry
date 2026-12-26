@@ -1,4 +1,4 @@
-// Composer の添付前処理（メタデータ除去失敗時の確認ダイアログ）の Widget テスト。
+// Composer の添付前処理（メタデータ除去の成功と失敗時の確認ダイアログ）の Widget テスト。
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -45,6 +45,17 @@ void main() {
     0x69,
     0x66,
   ]);
+  final brokenTiff = Uint8List.fromList([
+    0x49,
+    0x49,
+    0x2A,
+    0x00,
+    0xFF,
+    0xFF,
+    0xFF,
+    0xFF,
+  ]);
+  final invalidSvg = Uint8List.fromList(utf8.encode('<svg><g></svg>'));
 
   testWidgets('壊れた画像バイト列は確認ダイアログを出し「画像を除外」で除外される', (tester) async {
     fakePicker.nextFiles = [
@@ -352,5 +363,145 @@ void main() {
     expect(pending, hasLength(1));
     expect(pending.single.name, 'note.txt');
     expect(pending.single.bytes, text);
+  });
+
+  testWidgets('メタデータ付き TIFF は確認なしで EXIF/GPS/Software を除去して添付される', (
+    tester,
+  ) async {
+    final tiff = fixtureBytes('sample_tiff_with_metadata.tiff');
+    fakePicker.nextFiles = [FakePlatformFile(name: 'photo.tiff', bytes: tiff)];
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(buildApp(container));
+    await tester.tap(find.byTooltip('ファイルを添付'));
+    await waitForPump(
+      tester,
+      () => find.byType(PendingAttachmentTile).evaluate().isNotEmpty,
+      reason: 'PendingAttachmentTile',
+    );
+
+    expect(find.byType(AlertDialog), findsNothing);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(pending, hasLength(1));
+    expect(pending.single.name, 'photo.tiff');
+    final output = pending.single.bytes;
+    expect(output, isNot(tiff));
+
+    final text = latin1.decode(output, allowInvalid: true);
+    expect(text, isNot(contains('SecretSoftware')));
+    expect(text, isNot(contains('SardryCam')));
+    expect(text, isNot(contains('SecretGPSDatum')));
+
+    final decoded = img.decodeTiff(output);
+    expect(decoded, isNotNull);
+    expect(decoded!.width, 4);
+    expect(decoded.height, 3);
+    expect(decoded.exif.imageIfd.orientation, 6);
+    expect(decoded.exif.hasTag(0x0131), isFalse);
+    expect(decoded.exif.hasTag(0x8769), isFalse);
+    expect(decoded.exif.hasTag(0x8825), isFalse);
+    final firstPixel = decoded.getPixel(0, 0);
+    expect([firstPixel.r, firstPixel.g, firstPixel.b], [255, 0, 0]);
+  });
+
+  testWidgets('メタデータ付き SVG は確認なしでメタデータと埋め込み JPEG の EXIF を除去して添付される', (
+    tester,
+  ) async {
+    final embeddedJpeg = fixtureBytes('sample_exif_gps_orient6.jpg');
+    final svg = Uint8List.fromList(
+      utf8.encode(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<svg xmlns="http://www.w3.org/2000/svg"\n'
+        '     xmlns:xlink="http://www.w3.org/1999/xlink"\n'
+        '     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"\n'
+        '     inkscape:version="1.2.3" width="40" height="30">\n'
+        '  <!-- secret comment -->\n'
+        '  <title>Secret Title</title>\n'
+        '  <metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">Secret</rdf:RDF></metadata>\n'
+        '  <rect id="rect1" width="10" height="12" fill="#ff0000"/>\n'
+        '  <image xlink:href="data:image/jpeg;base64,${base64.encode(embeddedJpeg)}"/>\n'
+        '</svg>',
+      ),
+    );
+    fakePicker.nextFiles = [FakePlatformFile(name: 'drawing.svg', bytes: svg)];
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(buildApp(container));
+    await tester.tap(find.byTooltip('ファイルを添付'));
+    await waitForPump(
+      tester,
+      () => find.byType(PendingAttachmentTile).evaluate().isNotEmpty,
+      reason: 'PendingAttachmentTile',
+    );
+
+    expect(find.byType(AlertDialog), findsNothing);
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(pending, hasLength(1));
+    expect(pending.single.name, 'drawing.svg');
+    final output = utf8.decode(pending.single.bytes);
+    expect(output, isNot(contains('secret comment')));
+    expect(output, isNot(contains('Secret Title')));
+    expect(output, isNot(contains('<metadata')));
+    expect(output, isNot(contains('inkscape:')));
+    expect(
+      output,
+      contains('<rect id="rect1" width="10" height="12" fill="#ff0000"/>'),
+    );
+
+    final match = RegExp(r'data:image/jpeg;base64,([A-Za-z0-9+/=]+)')
+        .firstMatch(output);
+    expect(match, isNotNull);
+    final embedded = base64.decode(match!.group(1)!);
+    final exif = img.decodeJpgExif(embedded);
+    expect(exif?.imageIfd.orientation, 6);
+    expect(exif?.hasTag(0x8825), isFalse);
+    expect(
+      latin1.decode(embedded, allowInvalid: true),
+      isNot(contains('SardryCam')),
+    );
+  });
+
+  testWidgets('破損 TIFF と不正 SVG は確認ダイアログを出し除外で正常ファイルのみ残る', (tester) async {
+    final goodSvg = Uint8List.fromList(
+      utf8.encode(
+        '<svg xmlns="http://www.w3.org/2000/svg">'
+        '<title>Secret Title</title>'
+        '<rect id="keep" width="2" height="3"/>'
+        '</svg>',
+      ),
+    );
+    fakePicker.nextFiles = [
+      FakePlatformFile(name: 'broken.tiff', bytes: brokenTiff),
+      FakePlatformFile(name: 'broken.svg', bytes: invalidSvg),
+      FakePlatformFile(name: 'good.svg', bytes: goodSvg),
+    ];
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(buildApp(container));
+    await tester.tap(find.byTooltip('ファイルを添付'));
+    await waitForPump(
+      tester,
+      () => find.byType(AlertDialog).evaluate().isNotEmpty,
+      reason: 'AlertDialog',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.textContaining('broken.tiff'), findsOneWidget);
+    expect(find.textContaining('broken.svg'), findsOneWidget);
+
+    await tester.tap(find.text('画像を除外'));
+    await tester.pumpAndSettle();
+    final pending = container
+        .read(composerUiProvider('!room:example.org'))
+        .pending;
+    expect(pending.map((f) => f.name).toList(), ['good.svg']);
+    final output = utf8.decode(pending.single.bytes);
+    expect(output, isNot(contains('Secret Title')));
+    expect(output, contains('<rect id="keep" width="2" height="3"/>'));
   });
 }

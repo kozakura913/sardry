@@ -13,6 +13,7 @@ import '../voice/ui/voice_settings_page.dart';
 import '../voice/voice_providers.dart';
 import 'settings_about_section.dart';
 import 'settings_account_section.dart';
+import 'settings_appearance_section.dart';
 import 'settings_chat_section.dart';
 import 'settings_general_section.dart';
 import 'settings_notification_section.dart';
@@ -28,6 +29,7 @@ Future<void> openSettings(BuildContext context, {SettingsSection? section}) =>
 
 enum SettingsSection {
   general,
+  appearance,
   account,
   security,
   chat,
@@ -68,6 +70,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     final wide = MediaQuery.sizeOf(context).width >= 760;
     // カメラは Android / iOS、画面共有は Linux / Windows でのみ意味があるため、
@@ -90,10 +94,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       // 狭い画面でセクション指定がある場合は、設定メニュー一覧を挟まず
       // 詳細ページを直接表示する（戻るボタンで呼び出し元へ戻る）。
       return Scaffold(
-        backgroundColor: MvColors.base,
+        backgroundColor: colors.base,
         appBar: AppBar(
           title: Text(_titleOf(l10n, initialSection)),
-          backgroundColor: MvColors.base,
+          backgroundColor: colors.base,
         ),
         // AppBar が status bar 分を処理するので上は詰めない。
         // 各セクションの ListView は明示 padding を使うため、
@@ -115,7 +119,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               builder: (routeContext) => Scaffold(
                 appBar: AppBar(
                   title: Text(_titleOf(routeContext.l10n, s)),
-                  backgroundColor: MvColors.base,
+                  backgroundColor: colors.base,
                 ),
                 // AppBar が status bar 分を処理するので上は詰めない。
                 // 各セクションの ListView は明示 padding を使うため、
@@ -128,10 +132,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       },
     );
     return Scaffold(
-      backgroundColor: MvColors.base,
+      backgroundColor: colors.base,
       appBar: AppBar(
         title: Text(l10n.settingsTitle),
-        backgroundColor: MvColors.base,
+        backgroundColor: colors.base,
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
@@ -160,6 +164,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Widget _content(SettingsSection s) => switch (s) {
     SettingsSection.general => const SettingsGeneralSection(),
+    SettingsSection.appearance => const SettingsAppearanceSection(),
     SettingsSection.account => const SettingsAccountSection(),
     SettingsSection.security => const SettingsSecuritySection(),
     SettingsSection.chat => const SettingsChatSection(),
@@ -176,6 +181,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
 String _titleOf(AppLocalizations l10n, SettingsSection s) => switch (s) {
   SettingsSection.general => l10n.settingsSectionGeneral,
+  SettingsSection.appearance => l10n.settingsSectionTheme,
   SettingsSection.account => l10n.settingsSectionAccount,
   SettingsSection.security => l10n.settingsSectionSecurity,
   SettingsSection.chat => l10n.settingsSectionChat,
@@ -201,9 +207,12 @@ class _Nav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     const icons = {
       SettingsSection.general: Icons.tune,
+      SettingsSection.appearance: Icons.palette_outlined,
       SettingsSection.account: Icons.person_outline,
       SettingsSection.security: Icons.lock_outline,
       SettingsSection.chat: Icons.chat_bubble_outline,
@@ -222,8 +231,8 @@ class _Nav extends StatelessWidget {
           for (final s in sections)
             ListTile(
               selected: s == selected,
-              selectedTileColor: MvColors.accentSurface,
-              selectedColor: MvColors.accentText,
+              selectedTileColor: colors.accentSurface,
+              selectedColor: colors.accentText,
               shape: const RoundedRectangleBorder(borderRadius: MvRadius.brMd),
               leading: Icon(icons[s], size: 20),
               title: Text(

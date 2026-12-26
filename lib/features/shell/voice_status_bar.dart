@@ -1,5 +1,5 @@
-// チャンネルサイドバー下部の通話ステータスカード。
-// 自分の名前は出さず、接続状態・PTT・ミュート・設定・切断に専念する（自分のアイコンはサーバーレール）。
+// ルームサイドバー下部の通話ステータスカード。
+// 自分の名前は出さず、接続状態・PTT・ミュート・設定・切断に専念する（自分のアイコンはスペースレール）。
 
 import 'dart:async';
 
@@ -23,6 +23,9 @@ class VoiceStatusBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final call =
         ref.watch(voiceCallStateProvider).value ?? const VoiceCallState();
     final settings =
@@ -38,27 +41,27 @@ class VoiceStatusBar extends ConsumerWidget {
     final (statusText, statusColor) = switch (call.status) {
       VoiceConnectionStatus.connected => (
         l10n.shellVoiceConnected,
-        MvColors.accentBright,
+        colors.accentBright,
       ),
       VoiceConnectionStatus.connecting => (
         l10n.shellVoiceConnecting,
-        MvColors.warning,
+        colors.warning,
       ),
       VoiceConnectionStatus.reconnecting => (
         l10n.shellVoiceReconnecting,
-        MvColors.warning,
+        colors.warning,
       ),
-      VoiceConnectionStatus.failed => (l10n.shellVoiceFailed, MvColors.danger),
+      VoiceConnectionStatus.failed => (l10n.shellVoiceFailed, colors.danger),
       VoiceConnectionStatus.disconnected => (
         l10n.shellVoiceDisconnected,
-        MvColors.textMuted,
+        colors.textMuted,
       ),
     };
     final latency = call.latencyMs == null ? '' : ' ${call.latencyMs}ms';
 
     return MvCard(
       shadow: false,
-      borderColor: MvColors.accent.withValues(alpha: 0.7),
+      borderColor: colors.accent.withValues(alpha: 0.7),
       padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -107,7 +110,7 @@ class VoiceStatusBar extends ConsumerWidget {
                             '${room?.getLocalizedDisplayname() ?? ''} ・ LiveKit$latency',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: MvText.dim,
+                        style: text.dim,
                       ),
                     ],
                   ),
@@ -116,8 +119,8 @@ class VoiceStatusBar extends ConsumerWidget {
               MvRoundButton(
                 icon: Icons.call_end,
                 tooltip: l10n.shellVoiceDisconnect,
-                background: MvColors.dangerSurface,
-                foreground: MvColors.danger,
+                background: colors.dangerSurface,
+                foreground: colors.danger,
                 onPressed: () => unawaited(controller.leave()),
               ),
             ],
@@ -129,23 +132,23 @@ class VoiceStatusBar extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: call.transmitting
-                      ? MvColors.accentSurface
-                      : MvColors.input,
+                      ? colors.accentSurface
+                      : colors.input,
                   borderRadius: MvRadius.brPill,
                   border: Border.all(
                     color: call.transmitting
-                        ? MvColors.accentBright
-                        : MvColors.border,
+                        ? colors.accentBright
+                        : colors.border,
                   ),
                 ),
                 child: Text(
                   settings.inputMode == VoiceInputMode.pushToTalk
                       ? 'PTT: ${PttKeys.label(settings.pttKey)}'
                       : 'VAD',
-                  style: MvText.handle.copyWith(
+                  style: text.handle.copyWith(
                     color: call.transmitting
-                        ? MvColors.accentText
-                        : MvColors.textMuted,
+                        ? colors.accentText
+                        : colors.textMuted,
                     fontSize: 10.5,
                   ),
                 ),

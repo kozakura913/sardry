@@ -1,4 +1,4 @@
-// ボイスチャンネルの画面（参加者のアバターグリッド・ビデオ配信視聴・通話コントロール）。
+// ボイスルームの画面（参加者のアバターグリッド・ビデオ配信視聴・通話コントロール）。
 // 映像は受信視聴に加え、Android / iOS では自分のカメラを、Linux / Windows では
 // 画面共有を LiveKit へ配信できる。
 
@@ -20,12 +20,12 @@ import '../voice_providers.dart';
 import 'empty_call.dart';
 import 'participant_grid.dart';
 import 'stream_selector_layout.dart';
-import 'voice_channel_controls.dart';
 import 'voice_chat_button.dart';
+import 'voice_room_controls.dart';
 import 'watched_streams_layout.dart';
 
-class VoiceChannelView extends ConsumerWidget {
-  const VoiceChannelView({
+class VoiceRoomView extends ConsumerWidget {
+  const VoiceRoomView({
     super.key,
     required this.roomId,
     this.onOpenDrawer,
@@ -37,6 +37,9 @@ class VoiceChannelView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final client = ref.watch(clientProvider);
     ref.watch(syncTickProvider);
     final room = client.getRoomById(RoomId(roomId));
@@ -56,9 +59,18 @@ class VoiceChannelView extends ConsumerWidget {
 
     final streams = joined ? call.videoStreams : const <VoiceVideoStream>[];
     final watchedIds = joined ? call.watchedStreamIds : const <String>{};
+    final minimizedIds = joined ? call.minimizedStreamIds : const <String>{};
     final watchedStreams = [
       for (final s in streams)
-        if (watchedIds.contains(s.streamId)) s,
+        if (watchedIds.contains(s.streamId) &&
+            !minimizedIds.contains(s.streamId))
+          s,
+    ];
+    final minimizedStreams = [
+      for (final s in streams)
+        if (watchedIds.contains(s.streamId) &&
+            minimizedIds.contains(s.streamId))
+          s,
     ];
     final otherStreams = [
       for (final s in streams)
@@ -102,7 +114,7 @@ class VoiceChannelView extends ConsumerWidget {
                     onPressed: onOpenDrawer,
                     icon: const Icon(Icons.menu),
                   ),
-                const Icon(Icons.volume_up, color: MvColors.accentBright),
+                Icon(Icons.volume_up, color: colors.accentBright),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -112,16 +124,14 @@ class VoiceChannelView extends ConsumerWidget {
                       Text(
                         room.getLocalizedDisplayname(),
                         overflow: TextOverflow.ellipsis,
-                        style: MvText.header.copyWith(fontSize: 16),
+                        style: text.header.copyWith(fontSize: 16),
                       ),
                       Text(
                         statusLine,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: MvText.dim.copyWith(
-                          color: joined
-                              ? MvColors.accentText
-                              : MvColors.textMuted,
+                        style: text.dim.copyWith(
+                          color: joined ? colors.accentText : colors.textMuted,
                         ),
                       ),
                     ],
@@ -145,8 +155,8 @@ class VoiceChannelView extends ConsumerWidget {
           Container(
             margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             padding: const EdgeInsets.all(10),
-            decoration: const BoxDecoration(
-              color: MvColors.dangerSurface,
+            decoration: BoxDecoration(
+              color: colors.dangerSurface,
               borderRadius: MvRadius.brLg,
             ),
             child: Text(call.error!, style: const TextStyle(fontSize: 12.5)),
@@ -160,7 +170,7 @@ class VoiceChannelView extends ConsumerWidget {
                   compact: compact,
                   enableAudioMenu: joined,
                 )
-              : watchedStreams.isEmpty
+              : watchedStreams.isEmpty && minimizedStreams.isEmpty
               ? StreamSelectorLayout(
                   roomId: roomId,
                   streams: streams,
@@ -170,6 +180,7 @@ class VoiceChannelView extends ConsumerWidget {
               : WatchedStreamsLayout(
                   roomId: roomId,
                   watchedStreams: watchedStreams,
+                  minimizedStreams: minimizedStreams,
                   otherStreams: otherStreams,
                   participants: participants,
                   broadcastSettings: broadcastSettings,

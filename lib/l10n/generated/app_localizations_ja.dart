@@ -50,6 +50,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsSectionGeneral => '一般';
 
   @override
+  String get settingsSectionTheme => '外観';
+
+  @override
   String get settingsSectionAccount => 'アカウント';
 
   @override
@@ -171,24 +174,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get imageAutoLoadNeverDescription => 'すべての回線で画像を自動で読み込まず、ボタンから表示します';
 
   @override
-  String get settingsGeneralImageUploadTitle => '画像のアップロード';
-
-  @override
-  String get settingsGeneralAutoResizeUploadImages => '大きい画像を自動でリサイズする';
-
-  @override
-  String get settingsGeneralAutoResizeUploadImagesSub =>
-      '長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします';
-
-  @override
-  String get settingsGeneralConvertUploadImagesToWebp =>
-      'JPEG・PNG を WebP に変換してアップロードする';
-
-  @override
-  String get settingsGeneralConvertUploadImagesToWebpSub =>
-      '送信時に JPEG・PNG の静止画を WebP 形式へ変換してアップロードします（アニメーション画像はそのまま送信します）';
-
-  @override
   String get settingsGeneralVoiceTitle => 'ボイスチャット';
 
   @override
@@ -199,10 +184,38 @@ class AppLocalizationsJa extends AppLocalizations {
       '通話中に他の参加者が画面共有やカメラ配信を開始したときに、手動操作なしで視聴を開始します';
 
   @override
+  String get settingsGeneralWindowTitle => 'ウィンドウ';
+
+  @override
+  String get settingsGeneralCloseToTray => '閉じるとトレイに格納';
+
+  @override
+  String get settingsGeneralCloseToTraySub =>
+      'ウィンドウを閉じてもアプリと通話を続けます（終了はトレイのメニューから）';
+
+  @override
   String get settingsChatSendKeyTitle => 'メッセージ送信キー';
 
   @override
   String get settingsChatImeNote => '日本語などの IME 変換中は、変換確定の Enter で送信されません。';
+
+  @override
+  String get settingsChatImageUploadTitle => '画像のアップロード';
+
+  @override
+  String get settingsChatAutoResizeUploadImages => '大きい画像を自動でリサイズする';
+
+  @override
+  String get settingsChatAutoResizeUploadImagesSub =>
+      '長辺が 2048px を超える画像を送信時に自動で縮小してアップロードします';
+
+  @override
+  String get settingsChatConvertUploadImagesToWebp =>
+      'JPEG・PNG を WebP に変換してアップロードする';
+
+  @override
+  String get settingsChatConvertUploadImagesToWebpSub =>
+      '送信時に JPEG・PNG の静止画を WebP 形式へ変換してアップロードします（アニメーション画像はそのまま送信します）';
 
   @override
   String get settingsLanguageTitle => '言語';
@@ -228,7 +241,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsNotificationsMentionsOnlySub =>
-      'グループのチャンネルは @メンションされたときだけ通知します';
+      'グループのルームは @メンションされたときだけ通知します';
 
   @override
   String get settingsNotificationsSound => '通知音';
@@ -237,14 +250,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsNotificationsSoundSub => '通知と一緒に音を鳴らします';
 
   @override
-  String get settingsNotificationsCloseToTray => '閉じるとトレイに格納';
-
-  @override
-  String get settingsNotificationsCloseToTraySub =>
-      'ウィンドウを閉じてもアプリと通話を続けます（終了はトレイのメニューから）';
-
-  @override
-  String get settingsNotificationsFocusedNote => '表示中のチャンネルにフォーカスがあるときは通知しません。';
+  String get settingsNotificationsFocusedNote => '表示中のルームにフォーカスがあるときは通知しません。';
 
   @override
   String get settingsAboutDescription => 'Discord 風の Matrix クライアント（チャット・音声通話）。';
@@ -295,10 +301,10 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get shellWelcomeTitle => 'チャンネルを選んでください';
+  String get shellWelcomeTitle => 'ルームを選んでください';
 
   @override
-  String get shellWelcomeBody => '左のサイドバーからチャンネルまたは DM を開きます';
+  String get shellWelcomeBody => '左のサイドバーからルームまたは DM を開きます';
 
   @override
   String get authTagline => 'Matrix のチャットと音声通話';
@@ -396,31 +402,31 @@ class AppLocalizationsJa extends AppLocalizations {
   String get authMissingLoginToken => 'ログイントークンを受け取れませんでした';
 
   @override
-  String spacesCreateChannelTitle(String space) {
-    return '「$space」にチャンネルを作成';
+  String spacesCreateRoomTitle(String space) {
+    return '「$space」にルームを作成';
   }
 
   @override
-  String get spacesChannelKindText => 'テキスト';
+  String get spacesRoomKindText => 'テキスト';
 
   @override
-  String get spacesChannelKindVoice => 'ボイス';
+  String get spacesRoomKindVoice => 'ボイス';
 
   @override
-  String get spacesChannelNameHint => 'チャンネル名';
+  String get spacesRoomNameHint => 'ルーム名';
 
   @override
-  String get spacesChannelEncrypted => 'エンドツーエンド暗号化';
+  String get spacesRoomEncrypted => 'エンドツーエンド暗号化';
 
   @override
-  String get spacesChannelEncryptionIrreversible => 'あとから無効にはできません';
+  String get spacesRoomEncryptionIrreversible => 'あとから無効にはできません';
 
   @override
   String get spacesCreate => '作成';
 
   @override
-  String spacesCreateChannelFailed(String error) {
-    return 'チャンネルを作成できませんでした: $error';
+  String spacesCreateRoomFailed(String error) {
+    return 'ルームを作成できませんでした: $error';
   }
 
   @override
@@ -461,10 +467,10 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get spacesDefaultTextCategory => 'テキストチャンネル';
+  String get spacesDefaultTextCategory => 'テキストルーム';
 
   @override
-  String get spacesDefaultVoiceCategory => 'ボイスチャンネル';
+  String get spacesDefaultVoiceCategory => 'ボイスルーム';
 
   @override
   String get shellSpaceNotFound => 'スペースが見つかりません';
@@ -482,16 +488,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get shellLeaveSpaceFailed => 'スペースから退出できませんでした';
 
   @override
-  String get shellCreateTextChannel => 'テキストチャンネルを作成';
+  String get shellCreateTextRoom => 'テキストルームを作成';
 
   @override
-  String get shellCreateVoiceChannel => 'ボイスチャンネルを作成';
+  String get shellCreateVoiceRoom => 'ボイスルームを作成';
 
   @override
   String get shellLeaveSpace => 'スペースから退出';
 
   @override
-  String get shellJoinChannelFailed => 'チャンネルに参加できませんでした';
+  String get shellJoinRoomFailed => 'ルームに参加できませんでした';
 
   @override
   String get shellJoin => '参加';
@@ -537,13 +543,13 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String shellOnlineSection(int count) {
-    return 'オンライン — $count';
+  String shellAdminsSection(int count) {
+    return '管理者 — $count';
   }
 
   @override
-  String shellOfflineSection(int count) {
-    return 'オフライン — $count';
+  String shellModeratorsSection(int count) {
+    return 'モデレーター — $count';
   }
 
   @override
@@ -565,6 +571,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get shellServer => 'サーバー';
+
+  @override
+  String get shellServerUnknown => '不明';
 
   @override
   String get shellHomeTooltip => 'ホーム（ダイレクトメッセージ）';
@@ -766,7 +775,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get chatRoomStartBody => 'ここがこのチャンネルの始まりです。';
+  String get chatRoomStartBody => 'ここがこのルームの始まりです。';
 
   @override
   String get chatInviteBody => 'このルームに招待されています。';
@@ -782,6 +791,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get chatJoin => '参加';
+
+  @override
+  String get chatRoomLinkJoinTitle => 'ルームに参加しますか？';
+
+  @override
+  String chatRoomLinkJoinBody(String room) {
+    return '「$room」に参加しますか？';
+  }
 
   @override
   String get chatDownload => 'ダウンロード';
@@ -888,10 +905,10 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get chatCannotPostNoEncryption => '暗号化が利用できないため、このチャンネルには投稿できません';
+  String get chatCannotPostNoEncryption => '暗号化が利用できないため、このルームには投稿できません';
 
   @override
-  String get chatCannotPost => 'このチャンネルには投稿できません';
+  String get chatCannotPost => 'このルームには投稿できません';
 
   @override
   String get chatAttachFile => 'ファイルを添付';
@@ -1379,6 +1396,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get voiceStreamWatch => '視聴する';
+
+  @override
+  String get voiceStreamMinimize => '最小化';
+
+  @override
+  String get voiceStreamRestore => '通常表示に戻す';
 
   @override
   String get voiceStreamStopWatching => '視聴を終了';
@@ -2117,4 +2140,354 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get updateErrorConnectionFailed => 'GitHub に接続できません';
+
+  @override
+  String get settingsThemeModeTitle => '外観モード';
+
+  @override
+  String get settingsThemeModeSystem => 'システムに従う';
+
+  @override
+  String get settingsThemeModeLight => 'ライト';
+
+  @override
+  String get settingsThemeModeDark => 'ダーク';
+
+  @override
+  String get settingsThemeColorTitle => 'カラーテーマ';
+
+  @override
+  String get settingsThemeBuiltinGreen => 'グリーン';
+
+  @override
+  String get settingsThemeBuiltinPink => 'ピンク';
+
+  @override
+  String get settingsThemeBuiltinBlue => 'ブルー';
+
+  @override
+  String get settingsThemeBuiltinOrange => 'オレンジ';
+
+  @override
+  String get settingsThemeBuiltinPurple => 'パープル';
+
+  @override
+  String get settingsThemeBuiltinGray => 'グレー';
+
+  @override
+  String get settingsThemeCustomTitle => 'カスタムテーマ';
+
+  @override
+  String get settingsThemeCustomEmpty => 'カスタムテーマはまだありません。';
+
+  @override
+  String get settingsThemeCustomMeta => 'ダーク / ライト ・ カスタム';
+
+  @override
+  String get settingsThemeCustomNote => 'カスタムテーマは JSON ファイルとして書き出し・読み込みできます。';
+
+  @override
+  String get settingsThemeCreate => '新規作成';
+
+  @override
+  String get settingsThemeImport => 'ファイルから読み込む';
+
+  @override
+  String get settingsThemeEdit => '編集';
+
+  @override
+  String get settingsThemeExport => '書き出す';
+
+  @override
+  String get settingsThemeDuplicate => '複製';
+
+  @override
+  String get settingsThemeDelete => '削除';
+
+  @override
+  String get settingsThemeDeleteConfirmTitle => 'テーマを削除しますか？';
+
+  @override
+  String settingsThemeDeleteConfirmBody(String name) {
+    return '「$name」を削除します。この操作は取り消せません。';
+  }
+
+  @override
+  String settingsThemeCopyName(String name) {
+    return '$nameのコピー';
+  }
+
+  @override
+  String get settingsThemeEditorTitleNew => 'テーマを新規作成';
+
+  @override
+  String get settingsThemeEditorTitleEdit => 'テーマを編集';
+
+  @override
+  String get settingsThemeEditorUntitled => '新しいテーマ';
+
+  @override
+  String get settingsThemeEditorNameLabel => 'テーマ名';
+
+  @override
+  String settingsThemeEditorId(String id) {
+    return 'ID: $id';
+  }
+
+  @override
+  String get settingsThemeEditorMainColorsTitle => '主要カラー';
+
+  @override
+  String get settingsThemeEditorMainColorsHint => '色をタップして編集';
+
+  @override
+  String get settingsThemeEditorDetailsOpen => '詳細設定を開く';
+
+  @override
+  String get settingsThemeEditorDetailsClose => '詳細設定を閉じる';
+
+  @override
+  String get settingsThemeEditorDetailsTitle => '詳細カラー（28 トークン）';
+
+  @override
+  String get settingsThemeEditorSaveNote => '保存するとダーク・ライト両方のパレットが保存されます。';
+
+  @override
+  String get settingsThemeEditorNameInvalid => 'テーマ名は 1〜40 文字で入力してください';
+
+  @override
+  String settingsThemeEditorPreviewTitle(String name, String mode) {
+    return 'ライブプレビュー（$name・$mode）';
+  }
+
+  @override
+  String get settingsThemeEditorPreviewRoomGeneral => '一般';
+
+  @override
+  String get settingsThemeEditorPreviewRoomRandom => '雑談';
+
+  @override
+  String get settingsThemeEditorPreviewRoomNotice => 'お知らせ';
+
+  @override
+  String get settingsThemeEditorPreviewRoomVoice => 'ボイス';
+
+  @override
+  String get settingsThemeEditorPreviewUser => 'ユーザー';
+
+  @override
+  String get settingsThemeEditorPreviewMessage => 'こんにちは、サンプルメッセージです';
+
+  @override
+  String get settingsThemeEditorPreviewInput => 'メッセージを送信';
+
+  @override
+  String get settingsThemeEditorPreviewButton => '送信';
+
+  @override
+  String get settingsThemeTokenBackground => '背景';
+
+  @override
+  String get settingsThemeTokenBase => '下地';
+
+  @override
+  String get settingsThemeTokenCard => 'カード';
+
+  @override
+  String get settingsThemeTokenCardRaised => 'カード内パネル';
+
+  @override
+  String get settingsThemeTokenInput => '入力欄';
+
+  @override
+  String get settingsThemeTokenHover => 'ホバー';
+
+  @override
+  String get settingsThemeTokenBorder => '境界線';
+
+  @override
+  String get settingsThemeTokenBorderStrong => '強い境界線';
+
+  @override
+  String get settingsThemeTokenTextStrong => '強調テキスト';
+
+  @override
+  String get settingsThemeTokenText => 'テキスト';
+
+  @override
+  String get settingsThemeTokenTextSoft => 'ソフトテキスト';
+
+  @override
+  String get settingsThemeTokenTextMuted => '補助テキスト';
+
+  @override
+  String get settingsThemeTokenTextDim => '淡いテキスト';
+
+  @override
+  String get settingsThemeTokenAccent => 'アクセント';
+
+  @override
+  String get settingsThemeTokenAccentBright => '明るいアクセント';
+
+  @override
+  String get settingsThemeTokenAccentGradientEnd => 'グラデーション終端';
+
+  @override
+  String get settingsThemeTokenAccentText => 'アクセント文字';
+
+  @override
+  String get settingsThemeTokenAccentCode => 'コード文字';
+
+  @override
+  String get settingsThemeTokenAccentSurface => 'アクセント面';
+
+  @override
+  String get settingsThemeTokenAccentSurfaceDeep => 'アクセント面（濃）';
+
+  @override
+  String get settingsThemeTokenOnAccent => 'アクセント上の文字';
+
+  @override
+  String get settingsThemeTokenDanger => '危険';
+
+  @override
+  String get settingsThemeTokenDangerSurface => '危険の面';
+
+  @override
+  String get settingsThemeTokenWarning => '警告';
+
+  @override
+  String get settingsThemeTokenInfo => '情報';
+
+  @override
+  String get settingsThemeTokenOnline => 'オンライン';
+
+  @override
+  String get settingsThemeTokenIdle => '離席';
+
+  @override
+  String get settingsThemeTokenShadow => '影';
+
+  @override
+  String get settingsThemeTokenGroupSurfaces => '面';
+
+  @override
+  String get settingsThemeTokenGroupText => 'テキスト';
+
+  @override
+  String get settingsThemeTokenGroupAccent => 'アクセント';
+
+  @override
+  String get settingsThemeTokenGroupStatus => 'ステータス';
+
+  @override
+  String get settingsThemeTokenGroupEffect => '効果';
+
+  @override
+  String settingsThemePickerTitle(String label) {
+    return '$labelを選択';
+  }
+
+  @override
+  String get settingsThemePickerPresets => 'プリセット';
+
+  @override
+  String settingsThemePickerContrast(String ratio) {
+    return 'コントラスト: $ratio:1';
+  }
+
+  @override
+  String get settingsThemeContrastTitle => 'コントラスト';
+
+  @override
+  String get settingsThemeContrastBodyCard => '本文 / カード';
+
+  @override
+  String get settingsThemeContrastAccentTextCard => 'アクセント文字 / カード';
+
+  @override
+  String get settingsThemeContrastAccentTextSurface => 'アクセント文字 / アクセント面';
+
+  @override
+  String get settingsThemeContrastOnAccent => 'アクセント上の文字 / 明るいアクセント';
+
+  @override
+  String get settingsThemeContrastGood => '良好';
+
+  @override
+  String get settingsThemeContrastLow => '不足';
+
+  @override
+  String settingsThemeContrastLowDetail(String ratio) {
+    return 'コントラスト不足 ($ratio:1)';
+  }
+
+  @override
+  String get settingsThemeEditorExport => 'ファイルに書き出す';
+
+  @override
+  String get settingsThemeEditorPreviewRoomLounge => 'ラウンジ';
+
+  @override
+  String get settingsThemeExportDialogTitle => 'テーマを書き出す';
+
+  @override
+  String settingsThemeExportSuccess(String fileName) {
+    return '$fileName を書き出しました';
+  }
+
+  @override
+  String settingsThemeExportFailed(String error) {
+    return '書き出しに失敗しました: $error';
+  }
+
+  @override
+  String get settingsThemeImportDialogTitle => 'テーマファイルを読み込む';
+
+  @override
+  String settingsThemeImportSuccess(String name) {
+    return '「$name」を読み込みました';
+  }
+
+  @override
+  String settingsThemeImportFailed(String error) {
+    return '読み込みに失敗しました: $error';
+  }
+
+  @override
+  String get settingsThemeErrorReadFailed => 'ファイルを読み込めませんでした';
+
+  @override
+  String get settingsThemeErrorInvalidJson => 'JSON ファイルとして読み込めませんでした';
+
+  @override
+  String get settingsThemeErrorSchema => 'テーマファイルの形式（schema）が一致しません';
+
+  @override
+  String get settingsThemeErrorVersion => '対応していないテーマファイルのバージョンです';
+
+  @override
+  String get settingsThemeErrorMissingToken => 'テーマの色設定が不足しています';
+
+  @override
+  String get settingsThemeErrorInvalidColor =>
+      '色の形式が正しくありません（#RRGGBB または #AARRGGBB）';
+
+  @override
+  String get settingsThemeErrorInvalidName => 'テーマ名が正しくありません（1〜40 文字）';
+
+  @override
+  String get settingsThemeErrorInvalidId => 'テーマ ID が正しくありません';
+
+  @override
+  String get settingsThemeErrorInvalidStructure => 'テーマファイルの構造が正しくありません';
+
+  @override
+  String get settingsThemeErrorWriteFailed => 'ファイルを書き出せませんでした';
+
+  @override
+  String get settingsThemeErrorSaveFailed => 'テーマ設定を保存できませんでした';
+
+  @override
+  String get settingsThemeEditorPreviewMessage2 => 'ここにメッセージが表示されます';
 }

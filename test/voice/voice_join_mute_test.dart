@@ -436,6 +436,26 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      void expectNoSoundEffectVolumeCard() {
+        expect(
+          find.byKey(const Key('settings.general.soundEffectVolume')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('voiceSettings.soundEffectVolume')),
+          findsNothing,
+        );
+        expect(
+          find.text(
+            lookupAppLocalizations(const Locale('ja')).voiceSoundEffectVolume,
+          ),
+          findsNothing,
+        );
+      }
+
+      // 効果音音量カードは一般設定へ移設済みのため音声設定ページには表示されない。
+      expectNoSoundEffectVolumeCard();
+
       final dropdownWrapper = find.byKey(
         const Key('voiceSettings.joinMuteMode'),
       );
@@ -446,6 +466,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expectNoSoundEffectVolumeCard();
       expect(find.text('通話参加時の初期状態'), findsOneWidget);
       expect(dropdownWrapper, findsOneWidget);
       expect(find.text('スピーカーミュート（マイクもミュート）'), findsOneWidget);

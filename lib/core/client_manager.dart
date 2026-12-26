@@ -23,7 +23,7 @@ import 'logging.dart';
 import 'secure_store.dart';
 
 /// 通話メンバーシップなど、起動時から全ルーム分を読み込んでおきたい状態イベント。
-/// サイドバーに「未参加のボイスチャンネルの参加者」を出すために必要。
+/// サイドバーに「未参加のボイスルームの参加者」を出すために必要。
 const extraImportantStateEvents = {
   'org.matrix.msc3401.call.member',
   EventTypes.RoomPowerLevels,

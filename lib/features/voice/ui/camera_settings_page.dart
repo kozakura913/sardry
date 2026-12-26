@@ -48,6 +48,9 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final isMobile = ref.watch(isMobilePlatformProvider);
     final settings =
@@ -68,7 +71,7 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 2),
-        Text(l10n.voiceCameraSettingsDescription, style: MvText.dim),
+        Text(l10n.voiceCameraSettingsDescription, style: text.dim),
         const SizedBox(height: 20),
         // テストキーは音声設定にあった頃の voiceSettings.* を互換のため維持する。
         Column(
@@ -97,7 +100,7 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
           ],
         ),
         const SizedBox(height: 14),
-        Text(l10n.voiceCameraDefaultFacingTitle, style: MvText.dim),
+        Text(l10n.voiceCameraDefaultFacingTitle, style: text.dim),
         const SizedBox(height: 6),
         _CameraFacingSwitch(
           key: const Key('voiceSettings.defaultCameraFacing'),
@@ -110,11 +113,11 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
           const SizedBox(height: 6),
           Text(
             l10n.voiceCameraAllDisabledHint,
-            style: const TextStyle(fontSize: 11, color: MvColors.warning),
+            style: TextStyle(fontSize: 11, color: colors.warning),
           ),
         ],
         const SizedBox(height: 20),
-        Text(l10n.voiceCameraQualitySectionTitle, style: MvText.section),
+        Text(l10n.voiceCameraQualitySectionTitle, style: text.section),
         const SizedBox(height: 8),
         if (isMobile)
           _CameraNetworkTabBar(value: network, onChanged: _selectNetwork)
@@ -136,7 +139,7 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
         const SizedBox(height: 10),
         MvCard(
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: KeyedSubtree(
             // タブ切替時にスライダーのドラッグ状態を確実にリセットし、
@@ -165,9 +168,9 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
                     ),
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 10),
-                  child: Divider(height: 1, color: MvColors.border),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Divider(height: 1, color: colors.border),
                 ),
                 ScreenShareSettingSlider(
                   sliderKey: const Key('cameraSettings.bitrateSlider'),
@@ -196,7 +199,7 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
                   network == CameraNetworkType.wifi
                       ? l10n.voiceCameraWifiHint
                       : l10n.voiceCameraMobileHint,
-                  style: MvText.handle,
+                  style: text.handle,
                 ),
               ],
             ),
@@ -205,7 +208,7 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
         const SizedBox(height: 12),
         MvCard(
           shadow: false,
-          color: MvColors.cardRaised,
+          color: colors.cardRaised,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,12 +217,12 @@ class _CameraSettingsPageState extends ConsumerState<CameraSettingsPage> {
                 isMobile
                     ? l10n.voiceCameraQualityApplyNote
                     : l10n.voiceCameraQualityApplyNoteWifiOnly,
-                style: const TextStyle(fontSize: 11, color: MvColors.textMuted),
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
               ),
               const SizedBox(height: 6),
               Text(
                 l10n.voiceCameraBackgroundNote,
-                style: const TextStyle(fontSize: 11, color: MvColors.textMuted),
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
               ),
             ],
           ),
@@ -246,6 +249,8 @@ class _CameraNetworkTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     Widget tab(CameraNetworkType network, IconData icon, String label) {
       final selected = value == network;
@@ -263,7 +268,7 @@ class _CameraNetworkTabBar extends StatelessWidget {
                 duration: const Duration(milliseconds: 120),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 decoration: BoxDecoration(
-                  gradient: selected ? MvColors.accentGradient : null,
+                  gradient: selected ? colors.accentGradient : null,
                   borderRadius: MvRadius.brPill,
                 ),
                 child: Row(
@@ -272,7 +277,7 @@ class _CameraNetworkTabBar extends StatelessWidget {
                     Icon(
                       icon,
                       size: 14,
-                      color: selected ? MvColors.onAccent : MvColors.textMuted,
+                      color: selected ? colors.onAccent : colors.textMuted,
                     ),
                     const SizedBox(width: 6),
                     Flexible(
@@ -283,9 +288,7 @@ class _CameraNetworkTabBar extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: selected
-                              ? MvColors.onAccent
-                              : MvColors.textMuted,
+                          color: selected ? colors.onAccent : colors.textMuted,
                         ),
                       ),
                     ),
@@ -301,9 +304,9 @@ class _CameraNetworkTabBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: MvColors.input,
+        color: colors.input,
         borderRadius: MvRadius.brPill,
-        border: Border.all(color: MvColors.border),
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         children: [
@@ -339,6 +342,8 @@ class _CameraFacingSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     Widget seg(VoiceCameraFacing facing, String label, bool enabled) {
       final on = enabled && facing == value;
       return Expanded(
@@ -353,7 +358,7 @@ class _CameraFacingSwitch extends StatelessWidget {
               duration: const Duration(milliseconds: 120),
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
-                gradient: on ? MvColors.accentGradient : null,
+                gradient: on ? colors.accentGradient : null,
                 borderRadius: MvRadius.brPill,
               ),
               alignment: Alignment.center,
@@ -361,11 +366,7 @@ class _CameraFacingSwitch extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!enabled) ...[
-                    const Icon(
-                      Icons.lock_outline,
-                      size: 13,
-                      color: MvColors.textDim,
-                    ),
+                    Icon(Icons.lock_outline, size: 13, color: colors.textDim),
                     const SizedBox(width: 4),
                   ],
                   Text(
@@ -374,10 +375,10 @@ class _CameraFacingSwitch extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
                       color: on
-                          ? MvColors.onAccent
+                          ? colors.onAccent
                           : enabled
-                          ? MvColors.textMuted
-                          : MvColors.textDim,
+                          ? colors.textMuted
+                          : colors.textDim,
                     ),
                   ),
                 ],
@@ -391,9 +392,9 @@ class _CameraFacingSwitch extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: MvColors.input,
+        color: colors.input,
         borderRadius: MvRadius.brPill,
-        border: Border.all(color: MvColors.border),
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         children: [

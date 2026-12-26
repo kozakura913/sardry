@@ -39,7 +39,7 @@ const kCallRoomType = 'org.matrix.msc3417.call';
 /// Client の importantStateEvents に追加すべき state の型。
 const kRtcImportantStateEvents = {kCallMemberEventType};
 
-/// ボイスチャンネル（通話用ルーム）かどうか。
+/// ボイスルーム（通話用ルーム）かどうか。
 bool isCallRoom(Room room) =>
     room.getState(EventTypes.RoomCreate)?.content['type'] == kCallRoomType;
 

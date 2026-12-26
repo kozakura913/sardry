@@ -284,6 +284,7 @@ class VoiceCallState with _$VoiceCallState {
     this.participants = const [],
     this.videoStreams = const [],
     this.watchedStreamIds = const {},
+    this.minimizedStreamIds = const {},
     this.selfMuted = false,
     this.selfDeafened = false,
     this.inputMode = VoiceInputMode.vad,
@@ -312,6 +313,12 @@ class VoiceCallState with _$VoiceCallState {
 
   /// 視聴（購読）中の配信 ID の集合。複数同時に視聴できる。
   final Set<String> watchedStreamIds;
+
+  /// [watchedStreamIds] のうち、最小化して下部の「その他の配信」に
+  /// 小画面表示している配信 ID の集合。
+  ///
+  /// 購読自体は継続するため [watchedStreamIds] の部分集合になる。
+  final Set<String> minimizedStreamIds;
 
   /// マイクミュート（ユーザー操作によるもの）。
   final bool selfMuted;

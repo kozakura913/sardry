@@ -4,8 +4,8 @@
 
 Discord の UI/UX をベースにした Matrix クライアントをこのリポジトリに新規作成する。
 
-- **チャット**: スペース＝サーバー、ルーム＝チャンネルとして表示する Discord 風レイアウト。DM、返信・編集・削除・リアクション、添付ファイル、スレッド、E2EE に対応する
-- **音声**: MatrixRTC（MSC4143）＋ LiveKit SFU。**Element Call / Element X / Element Web と相互通話できる**ようにする。ボイスチャンネルの参加者は、自分が参加していなくてもサイドバーに常に表示する（Discord と同じ）
+- **チャット**: スペース / サブスペース / ルームを Matrix の用語のまま表示する Discord 風レイアウト。DM、返信・編集・削除・リアクション、添付ファイル、スレッド、E2EE に対応する
+- **音声**: MatrixRTC（MSC4143）＋ LiveKit SFU。**Element Call / Element X / Element Web と相互通話できる**ようにする。ボイスルームの参加者は、自分が参加していなくてもサイドバーに常に表示する（Discord と同じ）
 - **ビデオ配信・画面共有は今回は対象外**（将来の追加を見越して、構造上は拡張できるようにしておく）
 - 対象プラットフォーム: Linux / Android / Windows（iOS は対象外）
 - ホームサーバー: matrix.org などの公開サーバー
@@ -17,7 +17,7 @@ Discord の UI/UX をベースにした Matrix クライアントをこのリポ
 | 技術スタック | Flutter ＋ matrix Dart SDK（famedly）＋ livekit_client |
 | 音声方式 | MatrixRTC ＋ LiveKit（Element Call 互換） |
 | サーバー | matrix.org 等の公開サーバー |
-| MVP 機能 | E2EE、スペース/チャンネル表示、DM、返信・編集・削除・リアクション、添付、スレッド、デスクトップ通知・トレイ常駐、音声設定（PTT・入力感度・ノイズ抑制） |
+| MVP 機能 | E2EE、スペース/ルーム表示、DM、返信・編集・削除・リアクション、添付、スレッド、デスクトップ通知・トレイ常駐、音声設定（PTT・入力感度・ノイズ抑制） |
 | MVP 対象外 | タイピング/既読表示、Android プッシュ通知（UnifiedPush/FCM） |
 | CI | GitHub Actions（cam-relay と同じ構成） |
 
@@ -66,7 +66,7 @@ Discord の UI/UX をベースにした Matrix クライアントをこのリポ
 > [!IMPORTANT]
 > 1. **アプリ名とパッケージ ID**: 仮に表示名「Matrix Voice」（仮）、Dart パッケージ名 `matrix_voice`、Android の applicationId `dev.ast.matrixvoice` とします。希望があれば教えてください。
 > 2. **GitHub リポジトリ**: このリポジトリで `git init` します。リモート（GitHub リポジトリの URL）は決まっていますか？ CI のワークフローは作成しますが、push はリモートの指定があった場合だけ行います。
-> 3. **ボイスチャンネルの作成方法**: Element の「ビデオルーム」と同じルームタイプ `org.matrix.msc3417.call` で作成する案です。こうすると Element 側でも通話ルームとして表示されます。通常のテキストルームで通話している場合も、「通話中」として参加者を表示します。この方針でよいですか？
+> 3. **ボイスルームの作成方法**: Element の「ビデオルーム」と同じルームタイプ `org.matrix.msc3417.call` で作成する案です。こうすると Element 側でも通話ルームとして表示されます。通常のテキストルームで通話している場合も、「通話中」として参加者を表示します。この方針でよいですか？
 
 ---
 
@@ -75,10 +75,10 @@ Discord の UI/UX をベースにした Matrix クライアントをこのリポ
 ```mermaid
 flowchart TD
     subgraph UI["UI層（Flutter / Discord風）"]
-        Rail["ServerRail<br/>スペース一覧 + 自分のアイコン"]
-        Side["ChannelSidebar<br/>カテゴリ/チャンネル/ボイス参加者"]
+        Rail["SpaceRail<br/>スペース一覧 + 自分のアイコン"]
+        Side["RoomSidebar<br/>カテゴリ/ルーム/ボイス参加者"]
         Chat["ChatView<br/>タイムライン/コンポーザ/スレッド"]
-        Voice["VoiceChannelView<br/>参加者タイル"]
+        Voice["VoiceRoomView<br/>参加者タイル"]
         Panel["VoiceStatusBar<br/>接続状態/PTT/ミュート/切断"]
     end
     subgraph State["状態層（Riverpod）"]
@@ -111,16 +111,16 @@ flowchart TD
     LK <-->|"WebRTC"| SFU[("LiveKit SFU")]
 ```
 
-### Discord の概念と Matrix の対応
+### Matrix の概念と表示
 
-| Discord | Matrix | 備考 |
+| Matrix | 表示 | 備考 |
 |---|---|---|
-| サーバー | スペース（`m.space`） | 左端のレールに表示。どのスペースにも属さないルームは「ホーム」に表示 |
-| カテゴリ | サブスペース | 子スペースを1階層だけ展開してカテゴリとして表示 |
-| テキストチャンネル | 通常ルーム | `m.space.child` の `order` で並べ、なければ名前順 |
-| ボイスチャンネル | `type: org.matrix.msc3417.call` のルーム | 通話メンバーシップを持つ参加者を、チャンネルの下にアバター付きで表示 |
-| DM | `m.direct` に登録されたルーム | ホーム画面に一覧表示。DM 内でも通話を開始できる |
-| スレッド | `m.thread` リレーション | 右側のパネルにスレッドを表示 |
+| スペース（`m.space`） | スペース | 左端のスペースレールに表示。どのスペースにも属さないルームは「ホーム」に表示 |
+| サブスペース | カテゴリ | 子スペースを1階層だけ展開してカテゴリとして表示 |
+| 通常ルーム | テキストルーム | `m.space.child` の `order` で並べ、なければ名前順 |
+| `type: org.matrix.msc3417.call` のルーム | ボイスルーム | 通話メンバーシップを持つ参加者を、ルームの下にアバター付きで表示 |
+| `m.direct` に登録されたルーム | DM | ホーム画面に一覧表示。DM 内でも通話を開始できる |
+| `m.thread` リレーション | スレッド | 右側のパネルにスレッドを表示 |
 
 ---
 
@@ -135,7 +135,7 @@ sequenceDiagram
     participant HS as Homeserver
     participant JWT as lk-jwt-service
     participant SFU as LiveKit SFU
-    U->>VC: ボイスチャンネルをクリック
+    U->>VC: ボイスルームをクリック
     VC->>HS: GET /_matrix/client/v1/rtc/transports
     alt 未対応
         VC->>HS: GET /.well-known/matrix/client (rtc_foci)
@@ -200,7 +200,7 @@ class VoiceParticipant {
 
 - **未参加のとき**: ルーム状態にあるメンバーシップから、サイドバーに参加者のアバターと名前を表示する
 - **参加中のとき**: LiveKit の情報と突き合わせて、発話中を示す緑のリング、ミュート/スピーカーミュートのアイコン、接続品質を表示する
-- `VoiceChannelView` では、映像がないので Discord と同じく**アバタータイルのグリッド**で参加者を表示する
+- `VoiceRoomView` では、映像がないので Discord と同じく**アバタータイルのグリッド**で参加者を表示する
 
 ### 音声設定
 
@@ -285,20 +285,20 @@ dev_dependencies:
 Discord のレイアウト構造をベースに、Misskey 風ダークテーマ（下地 `#15161A` / 浮遊角丸カード `#1D1F24` / 入力・ハイライト `#24272F`、ライムグリーンアクセント `#86B300`〜`#A3D900`、丸みのあるピルボタン・リアクションチップ、右カラムのウィジェットカード構成）を定義する。デザイン案は [implementation_plan.svg](./implementation_plan.svg) を参照。
 
 #### [NEW] responsive_shell.dart
-- デスクトップ（幅 1000px 以上）: `ServerRail`（72px）、`ChannelSidebar`（240px）、`ChatView`、`MemberList`（240px、表示切替可能）の4カラム
-- モバイル: Discord モバイルと同じく、左にスワイプでサーバーとチャンネル、右にスワイプでメンバー一覧を表示する
+- デスクトップ（幅 1000px 以上）: `SpaceRail`（72px）、`RoomSidebar`（240px）、`ChatView`、`MemberList`（240px、表示切替可能）の4カラム
+- モバイル: Discord モバイルと同じく、左にスワイプでスペースとルーム、右にスワイプでメンバー一覧を表示する
 
-#### [NEW] server_rail.dart / channel_sidebar.dart / member_list.dart / voice_status_bar.dart
-- `server_rail.dart`: 最左ペイン。スペース一覧・DM に加え、下部に設定ボタンと**自身のユーザーアイコン（ステータス表示・アカウントメニュー）**を配置する。
-- `voice_status_bar.dart`: チャンネルサイドバー下部のフローティングカード。自身の名前は表示せず、通話接続状態・PTT 状態・マイク/スピーカーミュート・音声設定・切断のコントロールに専念する。
+#### [NEW] space_rail.dart / room_sidebar.dart / member_list.dart / voice_status_bar.dart
+- `space_rail.dart`: 最左ペイン。スペース一覧・DM に加え、下部に設定ボタンと**自身のユーザーアイコン（ステータス表示・アカウントメニュー）**を配置する。
+- `voice_status_bar.dart`: ルームサイドバー下部のフローティングカード。自身の名前は表示せず、通話接続状態・PTT 状態・マイク/スピーカーミュート・音声設定・切断のコントロールに専念する。
 
 #### [NEW] space_tree.dart
-スペースの階層を「カテゴリ → チャンネル」のツリーに変換する純粋関数（テスト対象）。
+スペースの階層を「カテゴリ → ルーム」のツリーに変換する純粋関数（テスト対象）。
 ```dart
-List<ChannelCategory> buildSpaceTree(Room space, Client client) {
+List<RoomCategory> buildSpaceTree(Room space, Client client) {
   // m.space.child を order → 名前の順に並べる
   // 子がスペースの場合はカテゴリとして展開する（1階層まで）
-  // room.type == 'org.matrix.msc3417.call' のルームは ChannelKind.voice にする
+  // room.type == 'org.matrix.msc3417.call' のルームは RoomKind.voice にする
 }
 ```
 
@@ -316,7 +316,7 @@ Markdown 入力、返信と編集のプレビュー、添付ファイル（ド�
 リアクション（`m.annotation`）、画像のプレビューとファイルのダウンロード（暗号化メディアの復号を含む）、スレッド、ホバー時のアクション（返信・編集・削除・リアクション・スレッド作成）を実装する。
 
 #### [NEW] unread_badges.dart
-未読数とメンション数のバッジ。Discord と同じく、未読があるチャンネル名を太字にし、メンションがあれば赤いバッジを表示する。
+未読数とメンション数のバッジ。Discord と同じく、未読があるルーム名を太字にし、メンションがあれば赤いバッジを表示する。
 
 ---
 
@@ -342,7 +342,7 @@ OpenID トークンを取得し、`/get_token` で JWT を取得する。失敗�
 
 #### [NEW] voice_controller.dart / audio_settings.dart / vad_gate.dart / ptt_service.dart
 
-#### [NEW] ui/voice_channel_view.dart / ui/participant_tile.dart / ui/voice_settings_page.dart
+#### [NEW] ui/voice_room_view.dart / ui/participant_tile.dart / ui/voice_settings_page.dart
 
 ---
 
@@ -366,12 +366,12 @@ Element Call が実際に送るイベント（js-sdk のテスト用データか
 fake_async を使い、`expires` の更新タイミング、退出、リトライを確認する。
 
 #### [NEW] test/spaces/space_tree_test.dart
-SDK の `FakeMatrixApi` を使って、カテゴリ化、並び順、ボイスチャンネルの判定を確認する。
+SDK の `FakeMatrixApi` を使って、カテゴリ化、並び順、ボイスルームの判定を確認する。
 
 #### [NEW] test/chat/message_grouping_test.dart / test/voice/vad_gate_test.dart
 
 #### [NEW] integration_test/app_smoke_test.dart
-FakeMatrixApi を使ってログインからチャンネル表示、メッセージ送信までを確認する（Linux では xvfb 上で実行する）。
+FakeMatrixApi を使ってログインからルーム表示、メッセージ送信までを確認する（Linux では xvfb 上で実行する）。
 
 ---
 
@@ -393,7 +393,7 @@ flowchart LR
 |---|---|
 | P0 | `flutter create`（linux/android/windows）で雛形を作り、lint と CI を整備し、Linux ビルドが通る |
 | P1 | matrix.org にログインでき、再起動後もセッションが復元され、暗号化ルームが復号できる |
-| P2 | スペース、カテゴリ、チャンネル、DM を Discord 風に表示できる（デスクトップとモバイルのレイアウト） |
+| P2 | スペース、カテゴリ、ルーム、DM を Discord 風に表示できる（デスクトップとモバイルのレイアウト） |
 | P3 | 送受信、返信、編集、削除、リアクション、添付、スレッドが Element Web と相互に正しく表示される |
 | P4a | 平文ルームで Element Web（Element Call）と双方向に音声通話でき、参加者一覧・発話中表示・ミュートが正しく出る |
 | P4b | 暗号化ルームで Element Web と通話できる。PTT、入力感度、ノイズ抑制、デバイスの選択が使える |
@@ -439,7 +439,7 @@ Android / iOS 実機の前面／背面カメラを LiveKit の `TrackSource.came
   `lib/features/voice/audio_settings.dart`（音声設定）、
   `lib/features/voice/broadcast_settings.dart`（配信設定。カメラ、将来の画面共有）、
   `lib/features/voice/voice_error_format.dart`（`VoiceCameraException`）、
-  `lib/features/voice/ui/{voice_channel_view,video_stream_tile,video_view_helpers,camera_settings_page,voice_settings_widgets}.dart`、
+  `lib/features/voice/ui/{voice_room_view,video_stream_tile,video_view_helpers,camera_settings_page,voice_settings_widgets}.dart`、
   `lib/features/settings/settings_page.dart`（「カメラ」セクションの追加と表示制御）、
   `lib/platform/platform_init.dart`（バックグラウンド時の自動停止）、
   `android/app/src/main/AndroidManifest.xml`（CAMERA 権限）

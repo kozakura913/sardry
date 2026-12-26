@@ -20,6 +20,7 @@ import '../e2ee/verification_dialog.dart';
 
 Future<void> confirmLogout(BuildContext context, Client client) async {
   final l10n = context.l10n;
+  final colors = context.appColors;
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -32,8 +33,8 @@ Future<void> confirmLogout(BuildContext context, Client client) async {
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: MvColors.danger,
-            foregroundColor: Colors.white,
+            backgroundColor: colors.danger,
+            foregroundColor: Theme.of(context).colorScheme.onError,
           ),
           onPressed: () => Navigator.pop(context, true),
           child: Text(l10n.settingsLogoutAction),
@@ -78,6 +79,9 @@ class _SettingsAccountSectionState
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final client = ref.watch(clientProvider);
     return FutureBuilder<Profile>(
@@ -105,18 +109,18 @@ class _SettingsAccountSectionState
                     children: [
                       Text(
                         snap.data?.displayName ?? '',
-                        style: MvText.header.copyWith(fontSize: 18),
+                        style: text.header.copyWith(fontSize: 18),
                       ),
                       Text(
                         client.userID ?? '',
-                        style: MvText.handle.copyWith(fontSize: 12),
+                        style: text.handle.copyWith(fontSize: 12),
                       ),
                       Text(
                         l10n.settingsAccountDevice(
                           client.deviceName ?? '',
                           client.deviceID ?? '',
                         ),
-                        style: MvText.dim,
+                        style: text.dim,
                       ),
                     ],
                   ),
@@ -124,7 +128,7 @@ class _SettingsAccountSectionState
               ],
             ),
             const SizedBox(height: 24),
-            Text(l10n.settingsAccountDisplayName, style: MvText.section),
+            Text(l10n.settingsAccountDisplayName, style: text.section),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -160,8 +164,8 @@ class _SettingsAccountSectionState
             const SizedBox(height: 32),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: MvColors.danger,
-                side: const BorderSide(color: MvColors.danger),
+                foregroundColor: colors.danger,
+                side: BorderSide(color: colors.danger),
               ),
               onPressed: () => confirmLogout(context, client),
               icon: const Icon(Icons.logout),
@@ -179,6 +183,9 @@ class SettingsSecuritySection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final l10n = context.l10n;
     final client = ref.watch(clientProvider);
     final infoAsync = ref.watch(cryptoSetupInfoProvider);
@@ -187,32 +194,32 @@ class SettingsSecuritySection extends ConsumerWidget {
     final label = switch (s) {
       CryptoSetupStatus.ready when info!.hasKeyBackup => (
         l10n.settingsSecurityReadyWithBackup,
-        MvColors.accentBright,
+        colors.accentBright,
         Icons.verified_user,
       ),
       CryptoSetupStatus.ready => (
         l10n.settingsSecurityReadyNoBackup,
-        MvColors.accentBright,
+        colors.accentBright,
         Icons.verified_user,
       ),
       CryptoSetupStatus.needsRestore => (
         l10n.settingsSecurityUnverified,
-        MvColors.warning,
+        colors.warning,
         Icons.gpp_maybe_outlined,
       ),
       CryptoSetupStatus.notInitialized => (
         l10n.settingsSecurityNotInitialized,
-        MvColors.warning,
+        colors.warning,
         Icons.gpp_maybe_outlined,
       ),
       CryptoSetupStatus.unavailable => (
         l10n.settingsSecurityUnavailable,
-        MvColors.danger,
+        colors.danger,
         Icons.error_outline,
       ),
       null => (
         l10n.settingsSecurityChecking,
-        MvColors.textMuted,
+        colors.textMuted,
         Icons.hourglass_empty,
       ),
     };
@@ -272,14 +279,14 @@ class SettingsSecuritySection extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 28),
-        Text(l10n.settingsSecurityOwnDevices, style: MvText.section),
+        Text(l10n.settingsSecurityOwnDevices, style: text.section),
         const SizedBox(height: 8),
         for (final d in devices)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(
               d.verified ? Icons.verified_user : Icons.devices_other,
-              color: d.verified ? MvColors.accentBright : MvColors.textMuted,
+              color: d.verified ? colors.accentBright : colors.textMuted,
             ),
             title: Text(
               d.deviceDisplayName ?? d.deviceId ?? '',
@@ -287,7 +294,7 @@ class SettingsSecuritySection extends ConsumerWidget {
             ),
             subtitle: Text(
               '${d.deviceId}${d.deviceId == client.deviceID ? l10n.settingsSecurityThisDevice : ''}',
-              style: MvText.handle,
+              style: text.handle,
             ),
             trailing: d.verified || d.deviceId == client.deviceID
                 ? null

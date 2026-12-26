@@ -26,13 +26,15 @@ class VoiceAudioPreferences {
     required bool Function() isDeafened,
     required Future<void> Function(String userId)
     applyNoiseSuppressionToUserRooms,
+    Duration streamAudioSaveDebounce = const Duration(milliseconds: 200),
   }) : _streamAudioSettingsStore = streamAudioSettingsStore,
        _participantNoiseSuppressionStore = participantNoiseSuppressionStore,
        _applyStreamAudioToRooms = applyStreamAudioToRooms,
        _syncTrackSubscriptions = syncTrackSubscriptions,
        _rebuildParticipants = rebuildParticipants,
        _isDeafened = isDeafened,
-       _applyNoiseSuppressionToUserRooms = applyNoiseSuppressionToUserRooms;
+       _applyNoiseSuppressionToUserRooms = applyNoiseSuppressionToUserRooms,
+       _streamAudioSaveDebounce = streamAudioSaveDebounce;
 
   final StreamAudioSettingsStore _streamAudioSettingsStore;
   final ParticipantNoiseSuppressionStore _participantNoiseSuppressionStore;
@@ -41,6 +43,7 @@ class VoiceAudioPreferences {
   final void Function() _rebuildParticipants;
   final bool Function() _isDeafened;
   final Future<void> Function(String userId) _applyNoiseSuppressionToUserRooms;
+  final Duration _streamAudioSaveDebounce;
 
   final Set<String> _mutedStreamAudios = {};
   final Map<String, double> _streamAudioVolumes = {};
@@ -278,7 +281,7 @@ class VoiceAudioPreferences {
     _streamAudioSavePending = true;
     if (_streamAudioRestoreStarted && !_streamAudioRestored) return;
     if (_streamAudioSave != null) return;
-    _streamAudioSaveTimer ??= Timer(const Duration(milliseconds: 200), () {
+    _streamAudioSaveTimer ??= Timer(_streamAudioSaveDebounce, () {
       _streamAudioSaveTimer = null;
       _startStreamAudioSave();
     });

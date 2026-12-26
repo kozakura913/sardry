@@ -9,7 +9,7 @@ class UnreadInfo {
     this.mentions = 0,
   });
 
-  /// 未読があるか（チャンネル名を太字にする）。
+  /// 未読があるか（ルーム名を太字にする）。
   final bool unread;
   final int notifications;
 

@@ -55,6 +55,11 @@ class VoiceTrackSubscriptionController {
   /// 視聴中の映像トラック（リモート配信とローカルカメラ・ローカル画面共有）。
   final Set<String> _watchedStreamIds = {};
 
+  /// 視聴中だが下部の「その他の配信」に小画面表示している配信 ID。
+  ///
+  /// 購読は継続するため常に [_watchedStreamIds] の部分集合になる。
+  final Set<String> _minimizedStreamIds = {};
+
   /// 通話中に認識済みの配信 ID の集合（ベースライン）。null は参加完了前で未確立。
   ///
   /// 参加前から存在していた配信や、ユーザーが手動で視聴をやめた配信を
@@ -62,6 +67,7 @@ class VoiceTrackSubscriptionController {
   Set<String>? _seenStreamIds;
 
   Set<String> get watchedStreamIds => _watchedStreamIds;
+  Set<String> get minimizedStreamIds => _minimizedStreamIds;
 
   void forgetPendingSid(String sid) {
     _pendingSubscribeSids.remove(sid);
@@ -178,10 +184,23 @@ class VoiceTrackSubscriptionController {
 
   void removeLocalWatch(String streamId) {
     _watchedStreamIds.remove(streamId);
+    _minimizedStreamIds.remove(streamId);
+  }
+
+  /// 視聴中の配信を最小化する。視聴していない配信は最小化しない。
+  void minimizeStream(String streamId) {
+    if (!_watchedStreamIds.contains(streamId)) return;
+    _minimizedStreamIds.add(streamId);
+  }
+
+  /// 最小化した配信を通常表示へ戻す。購読状態は変更しない。
+  void restoreMinimizedStream(String streamId) {
+    _minimizedStreamIds.remove(streamId);
   }
 
   void clearWatched() {
     _watchedStreamIds.clear();
+    _minimizedStreamIds.clear();
     _seenStreamIds = null;
   }
 
@@ -228,6 +247,14 @@ class VoiceTrackSubscriptionController {
         ..clear()
         ..addAll(migrated);
     }
+    if (_minimizedStreamIds.isNotEmpty) {
+      final migrated = {
+        for (final id in _minimizedStreamIds) migrateStreamId(id, identityMap),
+      };
+      _minimizedStreamIds
+        ..clear()
+        ..addAll(migrated);
+    }
     final seen = _seenStreamIds;
     if (seen != null && seen.isNotEmpty) {
       _seenStreamIds = {
@@ -240,8 +267,11 @@ class VoiceTrackSubscriptionController {
   /// 視聴中の状態に何か変わったら true を返す。
   bool pruneToActive(Set<String> activeStreamIds) {
     _seenStreamIds?.removeWhere((id) => !activeStreamIds.contains(id));
-    final before = _watchedStreamIds.length;
+    final watchedBefore = _watchedStreamIds.length;
+    final minimizedBefore = _minimizedStreamIds.length;
     _watchedStreamIds.removeWhere((id) => !activeStreamIds.contains(id));
-    return _watchedStreamIds.length != before;
+    _minimizedStreamIds.removeWhere((id) => !activeStreamIds.contains(id));
+    return _watchedStreamIds.length != watchedBefore ||
+        _minimizedStreamIds.length != minimizedBefore;
   }
 }

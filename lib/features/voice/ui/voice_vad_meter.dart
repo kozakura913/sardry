@@ -25,6 +25,8 @@ class VoiceVadMeter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     return LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
@@ -47,8 +49,8 @@ class VoiceVadMeter extends StatelessWidget {
                   children: [
                     Container(
                       height: 12,
-                      decoration: const BoxDecoration(
-                        color: MvColors.input,
+                      decoration: BoxDecoration(
+                        color: colors.input,
                         borderRadius: MvRadius.brPill,
                       ),
                     ),
@@ -60,8 +62,8 @@ class VoiceVadMeter extends StatelessWidget {
                         child: Container(
                           width: w,
                           height: 12,
-                          decoration: const BoxDecoration(
-                            gradient: MvColors.meterGradient,
+                          decoration: BoxDecoration(
+                            gradient: colors.meterGradient,
                           ),
                         ),
                       ),
@@ -73,7 +75,7 @@ class VoiceVadMeter extends StatelessWidget {
                       child: Container(
                         height: 12,
                         decoration: BoxDecoration(
-                          color: MvColors.background.withValues(alpha: 0.55),
+                          color: colors.background.withValues(alpha: 0.55),
                           borderRadius: const BorderRadius.horizontal(
                             left: MvRadius.pill,
                           ),
@@ -83,13 +85,14 @@ class VoiceVadMeter extends StatelessWidget {
                     Positioned(
                       left: (w * th - 11).clamp(0, w - 22),
                       child: Container(
+                        key: const Key('voiceVadMeter.thumb'),
                         width: 22,
                         height: 22,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: colors.textStrong,
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: MvColors.accentBright,
+                            color: colors.accentBright,
                             width: 3,
                           ),
                         ),

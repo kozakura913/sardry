@@ -133,6 +133,8 @@ class _ReactionPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final mxc = label.startsWith('mxc://') ? Uri.tryParse(label) : null;
     final Widget leading;
     if (mxc != null && mxc.scheme == 'mxc') {
@@ -148,10 +150,10 @@ class _ReactionPill extends StatelessWidget {
                 fit: BoxFit.contain,
                 thumbnailMethod: ThumbnailMethod.scale,
                 cacheManager: CustomEmojiCache.instance.manager,
-                placeholder: const Icon(
+                placeholder: Icon(
                   Icons.image_outlined,
                   size: 15,
-                  color: MvColors.textMuted,
+                  color: colors.textMuted,
                 ),
               ),
             );
@@ -159,10 +161,10 @@ class _ReactionPill extends StatelessWidget {
       leading = Text(label, style: const TextStyle(fontSize: 14));
     }
     return Material(
-      color: mine ? MvColors.accentSurface : MvColors.input,
+      color: mine ? colors.accentSurface : colors.input,
       shape: StadiumBorder(
         side: BorderSide(
-          color: mine ? MvColors.accentBright : MvColors.border,
+          color: mine ? colors.accentBright : colors.border,
           width: 1.2,
         ),
       ),
@@ -181,7 +183,7 @@ class _ReactionPill extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: mine ? MvColors.accentText : MvColors.textSoft,
+                  color: mine ? colors.accentText : colors.textSoft,
                 ),
               ),
             ],
@@ -197,26 +199,31 @@ class _AddReactionPill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: MvColors.input,
-    shape: const StadiumBorder(side: BorderSide(color: MvColors.border)),
-    child: InkWell(
-      customBorder: const StadiumBorder(),
-      onTap: onTap,
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        child: Icon(
-          Icons.add_reaction_outlined,
-          size: 15,
-          color: MvColors.textMuted,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Material(
+      color: colors.input,
+      shape: StadiumBorder(side: BorderSide(color: colors.border)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          child: Icon(
+            Icons.add_reaction_outlined,
+            size: 15,
+            color: colors.textMuted,
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// 絵文字を選ぶポップアップ。選ばれた絵文字を返す。
 Future<String?> pickEmoji(BuildContext context) {
+  final colors = context.appColors;
+  final text = context.appText;
   final locale = Localizations.maybeLocaleOf(context) ?? const Locale('ja');
   final noRecentsLabel = context.l10n.chatEmojiNoRecents;
   return showDialog<String>(
@@ -234,11 +241,11 @@ Future<String?> pickEmoji(BuildContext context) {
           brightness: Brightness.dark,
           fontFamily: MvFonts.sans,
           fontFamilyFallback: MvFonts.sansFallback,
-          colorScheme: const legacy_material.ColorScheme.dark(
-            primary: MvColors.accentBright,
-            surface: MvColors.card,
-            onSurface: MvColors.text,
-            outlineVariant: MvColors.border,
+          colorScheme: legacy_material.ColorScheme.dark(
+            primary: colors.accentBright,
+            surface: colors.card,
+            onSurface: colors.text,
+            outlineVariant: colors.border,
           ),
         ),
         child: EmojiPicker(
@@ -247,26 +254,26 @@ Future<String?> pickEmoji(BuildContext context) {
             height: 400,
             locale: locale,
             emojiViewConfig: EmojiViewConfig(
-              backgroundColor: MvColors.card,
+              backgroundColor: colors.card,
               columns: 8,
               emojiSizeMax: 26,
               noRecents: Text(
                 noRecentsLabel,
-                style: MvText.dim,
+                style: text.dim,
                 textAlign: TextAlign.center,
               ),
             ),
-            categoryViewConfig: const CategoryViewConfig(
+            categoryViewConfig: CategoryViewConfig(
               initCategory: Category.SMILEYS,
-              backgroundColor: MvColors.cardRaised,
-              indicatorColor: MvColors.accentBright,
-              iconColorSelected: MvColors.accentBright,
-              iconColor: MvColors.textDim,
-              dividerColor: MvColors.border,
+              backgroundColor: colors.cardRaised,
+              indicatorColor: colors.accentBright,
+              iconColorSelected: colors.accentBright,
+              iconColor: colors.textDim,
+              dividerColor: colors.border,
             ),
             bottomActionBarConfig: const BottomActionBarConfig(enabled: false),
-            searchViewConfig: const SearchViewConfig(
-              backgroundColor: MvColors.cardRaised,
+            searchViewConfig: SearchViewConfig(
+              backgroundColor: colors.cardRaised,
             ),
             skinToneConfig: const SkinToneConfig(enabled: false),
           ),
@@ -283,7 +290,7 @@ Future<String?> pickEmoji(BuildContext context) {
         );
       }
       return Dialog(
-        backgroundColor: MvColors.card,
+        backgroundColor: colors.card,
         child: SizedBox(
           width: 360,
           height: 400,

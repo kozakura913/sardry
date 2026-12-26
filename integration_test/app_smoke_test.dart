@@ -1,4 +1,4 @@
-// スモークテスト: デモサーバーにログインした状態から、チャンネル表示・メッセージ送信まで。
+// スモークテスト: デモサーバーにログインした状態から、ルーム表示・メッセージ送信まで。
 //   xvfb-run -a flutter test integration_test/app_smoke_test.dart -d linux
 
 import 'package:flutter/services.dart';
@@ -43,7 +43,7 @@ Future<void> pumpUntilTrue(
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('スペース・チャンネル・ボイス参加者を表示し、メッセージを送れる', (t) async {
+  testWidgets('スペース・ルーム・ボイス参加者を表示し、メッセージを送れる', (t) async {
     ffi.sqfliteFfiInit();
     sqflite.databaseFactory = ffi.databaseFactoryFfi;
     await ClientManager.initVodozemac();
@@ -61,16 +61,18 @@ void main() {
       UncontrolledProviderScope(container: container, child: const SardryApp()),
     );
 
-    // サイドバー: カテゴリ・チャンネル・未参加でも見えるボイス参加者
+    // サイドバー: カテゴリ・ルーム・未参加でも見えるボイス参加者
     await pumpUntil(t, find.text('開発チーム'));
-    expect(find.text('▼ テキストチャンネル'), findsOneWidget);
-    expect(find.text('▼ ボイスチャンネル'), findsOneWidget);
+    // 階層取得が完了してからルーム一覧が描画されるため、カテゴリ表示まで待つ。
+    await pumpUntil(t, find.text('▼ テキストルーム'));
+    expect(find.text('▼ テキストルーム'), findsOneWidget);
+    expect(find.text('▼ ボイスルーム'), findsOneWidget);
     expect(find.text('一般'), findsWidgets);
     expect(find.text('作業通話'), findsOneWidget);
     await pumpUntil(t, find.text('3人'));
     expect(find.text('Dave'), findsWidgets);
 
-    // チャンネルを開く
+    // ルームを開く
     await t.tap(find.text('一般').first);
     await pumpUntil(t, find.textContaining('MatrixRTC の LiveKit 接続テスト完了'));
     expect(find.text('4件の返信'), findsOneWidget);

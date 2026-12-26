@@ -72,6 +72,7 @@ class MessageActionsHandler {
 
   Future<void> _confirmAndDelete(BuildContext context) async {
     final l10n = context.l10n;
+    final colors = context.appColors;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -84,8 +85,8 @@ class MessageActionsHandler {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: MvColors.danger,
-              foregroundColor: Colors.white,
+              backgroundColor: colors.danger,
+              foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(context, true),
             child: Text(l10n.chatDelete),
@@ -104,6 +105,8 @@ class HoverToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     Widget btn(IconData icon, String tip, VoidCallback onTap, {Color? color}) =>
         Tooltip(
           message: tip,
@@ -112,21 +115,21 @@ class HoverToolbar extends StatelessWidget {
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.all(6),
-              child: Icon(icon, size: 16, color: color ?? MvColors.textSoft),
+              child: Icon(icon, size: 16, color: color ?? colors.textSoft),
             ),
           ),
         );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       decoration: BoxDecoration(
-        color: MvColors.cardRaised,
+        color: colors.cardRaised,
         borderRadius: MvRadius.brPill,
-        border: Border.all(color: MvColors.borderStrong),
-        boxShadow: const [
+        border: Border.all(color: colors.borderStrong),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x40000000),
+            color: colors.shadow,
             blurRadius: 8,
-            offset: Offset(0, 2),
+            offset: const Offset(0, 2),
           ),
         ],
       ),
@@ -154,7 +157,7 @@ class HoverToolbar extends StatelessWidget {
               Icons.delete_outline,
               context.l10n.chatDelete,
               () => unawaited(actions.delete(context)),
-              color: MvColors.danger,
+              color: colors.danger,
             ),
         ],
       ),
@@ -167,9 +170,10 @@ Future<void> showMessageActionSheet(
   BuildContext context,
   MessageActionsHandler a,
 ) {
+  final colors = context.appColors;
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: MvColors.card,
+    backgroundColor: colors.card,
     showDragHandle: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: MvRadius.card),
@@ -203,7 +207,7 @@ Future<void> showMessageActionSheet(
                         },
                         child: CircleAvatar(
                           radius: 22,
-                          backgroundColor: MvColors.input,
+                          backgroundColor: colors.input,
                           child: Text(e, style: const TextStyle(fontSize: 20)),
                         ),
                       ),
@@ -244,13 +248,10 @@ Future<void> showMessageActionSheet(
             ),
             if (a.canDelete)
               ListTile(
-                leading: const Icon(
-                  Icons.delete_outline,
-                  color: MvColors.danger,
-                ),
+                leading: Icon(Icons.delete_outline, color: colors.danger),
                 title: Text(
                   l10n.chatDelete,
-                  style: const TextStyle(color: MvColors.danger),
+                  style: TextStyle(color: colors.danger),
                 ),
                 onTap: () {
                   Navigator.pop(sheetContext);

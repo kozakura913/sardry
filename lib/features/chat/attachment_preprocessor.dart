@@ -1,4 +1,4 @@
-// 添付ファイルの前処理（HEIC 変換・EXIF 除去・確認ダイアログ）と送信時の画像リサイズ・WebP 変換。
+// 添付ファイルの前処理（HEIC 変換・メタデータ除去・確認ダイアログ）と送信時の画像リサイズ・WebP 変換。
 
 import 'dart:typed_data';
 
@@ -155,7 +155,8 @@ String _summarizeNames(List<String> names, AppLocalizations l10n) {
 
 /// 添付ファイルを前処理して返す。
 ///
-/// 非 HEIC はメタデータを除去する。HEIC は [heicConverter] で JPEG 変換を試み、
+/// 対応画像（JPEG / PNG / WebP / TIFF / SVG）はメタデータを除去し、
+/// 非対応ファイルはそのまま返す。HEIC は [heicConverter] で JPEG 変換を試み、
 /// 成功すればメタデータ除去 + `.jpg` リネーム、失敗すれば未変換 HEIC として扱う。
 /// 未変換 HEIC が 1 件以上ある場合のみ確認ダイアログを 1 回表示し、承認なら
 /// 元の順序で全件、拒否なら未変換 HEIC を除いたリストを返す。

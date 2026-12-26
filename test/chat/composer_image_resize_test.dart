@@ -49,25 +49,40 @@ void main() {
   Widget buildApp(ProviderContainer container) =>
       buildComposerApp(container, room);
 
+  final jpegCache = <(int, int), Uint8List>{};
+  final pngCache = <(int, int), Uint8List>{};
+  final apngCache = <(int, int), Uint8List>{};
+
   Uint8List makeJpeg(int width, int height) {
-    final image = img.Image(width: width, height: height);
-    img.fill(image, color: img.ColorRgb8(120, 80, 200));
-    return img.encodeJpg(image, quality: 80);
+    final cached = jpegCache[(width, height)] ??= () {
+      final image = img.Image(width: width, height: height);
+      img.fill(image, color: img.ColorRgb8(120, 80, 200));
+      return img.encodeJpg(image, quality: 80);
+    }();
+    return Uint8List.fromList(cached);
   }
 
   Uint8List makePng(int width, int height) {
-    final image = img.Image(width: width, height: height);
-    img.fill(image, color: img.ColorRgb8(120, 80, 200));
-    return img.encodePng(image);
+    final cached = pngCache[(width, height)] ??= () {
+      final image = img.Image(width: width, height: height);
+      img.fill(image, color: img.ColorRgb8(120, 80, 200));
+      return img.encodePng(image);
+    }();
+    return Uint8List.fromList(cached);
   }
 
   Uint8List makeApng(int width, int height) {
-    final first = img.Image(width: width, height: height)..frameDuration = 100;
-    img.fill(first, color: img.ColorRgb8(255, 0, 0));
-    final second = img.Image(width: width, height: height)..frameDuration = 100;
-    img.fill(second, color: img.ColorRgb8(0, 255, 0));
-    first.addFrame(second);
-    return img.encodePng(first);
+    final cached = apngCache[(width, height)] ??= () {
+      final first = img.Image(width: width, height: height)
+        ..frameDuration = 100;
+      img.fill(first, color: img.ColorRgb8(255, 0, 0));
+      final second = img.Image(width: width, height: height)
+        ..frameDuration = 100;
+      img.fill(second, color: img.ColorRgb8(0, 255, 0));
+      first.addFrame(second);
+      return img.encodePng(first);
+    }();
+    return Uint8List.fromList(cached);
   }
 
   bool isWebp(Uint8List bytes) =>

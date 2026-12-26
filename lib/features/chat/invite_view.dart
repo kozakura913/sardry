@@ -18,6 +18,8 @@ class InviteView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final text = context.appText;
+
     final l10n = context.l10n;
     return Center(
       child: MvCard(
@@ -27,10 +29,10 @@ class InviteView extends ConsumerWidget {
           children: [
             Text(
               room.getLocalizedDisplayname(),
-              style: MvText.header.copyWith(fontSize: 18),
+              style: text.header.copyWith(fontSize: 18),
             ),
             const SizedBox(height: 8),
-            Text(l10n.chatInviteBody, style: MvText.dim),
+            Text(l10n.chatInviteBody, style: text.dim),
             const SizedBox(height: 16),
             Row(
               mainAxisSize: MainAxisSize.min,

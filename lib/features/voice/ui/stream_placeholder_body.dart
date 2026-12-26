@@ -19,6 +19,8 @@ class StreamPlaceholderBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final avatarSize = compact ? 24.0 : 44.0;
     return Padding(
       padding: EdgeInsets.fromLTRB(8, compact ? 16 : 24, 8, compact ? 18 : 28),
@@ -40,8 +42,8 @@ class StreamPlaceholderBody extends StatelessWidget {
                 Container(
                   width: avatarSize,
                   height: avatarSize,
-                  decoration: const BoxDecoration(
-                    color: MvColors.background,
+                  decoration: BoxDecoration(
+                    color: colors.background,
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
@@ -50,7 +52,7 @@ class StreamPlaceholderBody extends StatelessWidget {
                         ? Icons.screen_share_outlined
                         : Icons.videocam_outlined,
                     size: compact ? 15 : 22,
-                    color: MvColors.textSoft,
+                    color: colors.textSoft,
                   ),
                 ),
               SizedBox(height: compact ? 4 : 8),
@@ -60,9 +62,9 @@ class StreamPlaceholderBody extends StatelessWidget {
                   vertical: compact ? 2 : 4,
                 ),
                 decoration: BoxDecoration(
-                  color: MvColors.accentSurface,
+                  color: colors.accentSurface,
                   borderRadius: MvRadius.brPill,
-                  border: Border.all(color: MvColors.accentBright),
+                  border: Border.all(color: colors.accentBright),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -70,7 +72,7 @@ class StreamPlaceholderBody extends StatelessWidget {
                     Icon(
                       Icons.play_arrow_rounded,
                       size: compact ? 13 : 16,
-                      color: MvColors.accentText,
+                      color: colors.accentText,
                     ),
                     const SizedBox(width: 3),
                     Text(
@@ -78,7 +80,7 @@ class StreamPlaceholderBody extends StatelessWidget {
                       style: TextStyle(
                         fontSize: compact ? 10.5 : 12,
                         fontWeight: FontWeight.w700,
-                        color: MvColors.accentText,
+                        color: colors.accentText,
                       ),
                     ),
                   ],

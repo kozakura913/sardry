@@ -11,26 +11,30 @@ class DateSeparator extends StatelessWidget {
   final DateTime date;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-    child: Row(
-      children: [
-        const Expanded(child: Divider()),
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-          decoration: BoxDecoration(
-            color: MvColors.cardRaised,
-            borderRadius: MvRadius.brPill,
-            border: Border.all(color: MvColors.border),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          const Expanded(child: Divider()),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            decoration: BoxDecoration(
+              color: colors.cardRaised,
+              borderRadius: MvRadius.brPill,
+              border: Border.all(color: colors.border),
+            ),
+            child: Text(
+              formatDateSeparator(date, context.l10n),
+              style: text.dim,
+            ),
           ),
-          child: Text(
-            formatDateSeparator(date, context.l10n),
-            style: MvText.dim,
-          ),
-        ),
-        const Expanded(child: Divider()),
-      ],
-    ),
-  );
+          const Expanded(child: Divider()),
+        ],
+      ),
+    );
+  }
 }

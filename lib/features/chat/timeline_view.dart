@@ -41,12 +41,14 @@ class ChatView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final text = context.appText;
+
     final client = ref.watch(clientProvider);
     ref.watch(syncTickProvider);
     final room = client.getRoomById(RoomId(roomId));
     if (room == null) {
       return Center(
-        child: Text(context.l10n.chatRoomNotFound, style: MvText.dim),
+        child: Text(context.l10n.chatRoomNotFound, style: text.dim),
       );
     }
     if (room.membership == Membership.invite) {

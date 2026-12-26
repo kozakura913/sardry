@@ -101,15 +101,22 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     return Scaffold(
-      backgroundColor: MvColors.background,
+      backgroundColor: colors.background,
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(-0.9, -0.9),
+            center: const Alignment(-0.9, -0.9),
             radius: 1.4,
-            colors: [Color(0x2286B300), Color(0x0838BDF8), Color(0x00111215)],
-            stops: [0, 0.45, 1],
+            colors: [
+              colors.accent.withValues(alpha: 0.13),
+              colors.info.withValues(alpha: 0.03),
+              colors.background.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.45, 1],
           ),
         ),
         // グラデーションは画面全体に敷き、操作要素だけをセーフエリア内に置く。
@@ -144,7 +151,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                             const SizedBox(width: 10),
-                            Text(_busyLabel ?? '', style: MvText.dim),
+                            Text(_busyLabel ?? '', style: text.dim),
                           ],
                         ),
                       ],
@@ -160,7 +167,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   List<Widget> _buildServerStep() => [
-    Text(context.l10n.authHomeserverLabel, style: MvText.section),
+    Text(context.l10n.authHomeserverLabel, style: context.appText.section),
     const SizedBox(height: 8),
     TextField(
       key: const Key('login.homeserver'),
@@ -174,7 +181,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       onSubmitted: (_) => _discover(),
     ),
     const SizedBox(height: 6),
-    Text(context.l10n.authHomeserverHelp, style: MvText.dim),
+    Text(context.l10n.authHomeserverHelp, style: context.appText.dim),
     const SizedBox(height: 20),
     FilledButton(
       key: const Key('login.continue'),
@@ -186,19 +193,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   List<Widget> _buildMethodStep(HomeserverInfo info) {
     final client = _client;
     final l10n = context.l10n;
+    final colors = context.appColors;
+    final text = context.appText;
     return [
       Row(
         children: [
-          const Icon(
-            Icons.dns_outlined,
-            size: 16,
-            color: MvColors.accentBright,
-          ),
+          Icon(Icons.dns_outlined, size: 16, color: colors.accentBright),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               info.baseUrl.host,
-              style: MvText.code.copyWith(fontSize: 12.5),
+              style: text.code.copyWith(fontSize: 12.5),
             ),
           ),
           TextButton(
@@ -228,7 +233,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         const SizedBox(height: 6),
         Text(
           l10n.authOauthDescription,
-          style: MvText.dim,
+          style: text.dim,
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 12),
@@ -322,33 +327,32 @@ class _Logo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     return Column(
       children: [
         Container(
           width: 56,
           height: 56,
-          decoration: const BoxDecoration(
-            gradient: MvColors.accentGradient,
+          decoration: BoxDecoration(
+            gradient: colors.accentGradient,
             borderRadius: MvRadius.brXl,
           ),
           alignment: Alignment.center,
-          child: const Icon(
-            Icons.graphic_eq,
-            color: MvColors.onAccent,
-            size: 30,
-          ),
+          child: Icon(Icons.graphic_eq, color: colors.onAccent, size: 30),
         ),
         const SizedBox(height: 14),
         Text(
           AppConfig.appName,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            color: MvColors.textStrong,
+            color: colors.textStrong,
           ),
         ),
         const SizedBox(height: 4),
-        Text(context.l10n.authTagline, style: MvText.dim),
+        Text(context.l10n.authTagline, style: text.dim),
       ],
     );
   }
@@ -359,24 +363,27 @@ class _ErrorBox extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: const BoxDecoration(
-      color: MvColors.dangerSurface,
-      borderRadius: MvRadius.brLg,
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Icon(Icons.error_outline, size: 18, color: MvColors.danger),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            message,
-            style: const TextStyle(color: MvColors.text, fontSize: 12.5),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.dangerSurface,
+        borderRadius: MvRadius.brLg,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, size: 18, color: colors.danger),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(color: colors.text, fontSize: 12.5),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

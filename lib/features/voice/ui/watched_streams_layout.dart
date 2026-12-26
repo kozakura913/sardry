@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../broadcast_settings.dart';
 import '../voice_models.dart';
+import 'participant_grid.dart';
 import 'stream_bottom_strip.dart';
 import 'stream_grid_layout.dart';
 import 'stream_stage_tile.dart';
@@ -16,6 +17,7 @@ class WatchedStreamsLayout extends ConsumerWidget {
     super.key,
     required this.roomId,
     required this.watchedStreams,
+    required this.minimizedStreams,
     required this.otherStreams,
     required this.participants,
     required this.broadcastSettings,
@@ -26,6 +28,7 @@ class WatchedStreamsLayout extends ConsumerWidget {
 
   final String roomId;
   final List<VoiceVideoStream> watchedStreams;
+  final List<VoiceVideoStream> minimizedStreams;
   final List<VoiceVideoStream> otherStreams;
   final List<VoiceParticipant> participants;
   final BroadcastSettings broadcastSettings;
@@ -39,35 +42,42 @@ class WatchedStreamsLayout extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: watchedStreams.length == 1
-                ? StreamStageTile(
-                    key: ValueKey(watchedStreams.first.streamId),
-                    roomId: roomId,
-                    stream: watchedStreams.first,
-                    broadcastSettings: broadcastSettings,
-                    status: status,
-                    cameraBusy: cameraBusy,
-                    zoomable: true,
-                    compact: compact,
-                  )
-                : StreamGridStage(
-                    streams: watchedStreams,
-                    tileBuilder: (context, stream) => StreamStageTile(
-                      key: ValueKey(stream.streamId),
-                      roomId: roomId,
-                      stream: stream,
-                      broadcastSettings: broadcastSettings,
-                      status: status,
-                      cameraBusy: cameraBusy,
-                      compact: true,
-                    ),
-                  ),
-          ),
+          child: watchedStreams.isEmpty
+              ? ParticipantGrid(
+                  participants: participants,
+                  compact: compact,
+                  enableAudioMenu: true,
+                )
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: watchedStreams.length == 1
+                      ? StreamStageTile(
+                          key: ValueKey(watchedStreams.first.streamId),
+                          roomId: roomId,
+                          stream: watchedStreams.first,
+                          broadcastSettings: broadcastSettings,
+                          status: status,
+                          cameraBusy: cameraBusy,
+                          zoomable: true,
+                          compact: compact,
+                        )
+                      : StreamGridStage(
+                          streams: watchedStreams,
+                          tileBuilder: (context, stream) => StreamStageTile(
+                            key: ValueKey(stream.streamId),
+                            roomId: roomId,
+                            stream: stream,
+                            broadcastSettings: broadcastSettings,
+                            status: status,
+                            cameraBusy: cameraBusy,
+                            compact: true,
+                          ),
+                        ),
+                ),
         ),
         StreamBottomStrip(
           roomId: roomId,
+          minimizedStreams: minimizedStreams,
           otherStreams: otherStreams,
           participants: participants,
           compact: compact,

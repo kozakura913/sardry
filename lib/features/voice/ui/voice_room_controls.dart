@@ -106,6 +106,8 @@ class ControlsState extends ConsumerState<Controls> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final c = ref.read(voiceControllerProvider);
     final call = widget.call;
     // WHIP セッションが共有中に終わった (OBS の停止・切断など) とき、
@@ -123,7 +125,7 @@ class ControlsState extends ConsumerState<Controls> {
         padding: const EdgeInsets.only(bottom: 18, top: 6),
         child: Center(
           child: FilledButton.icon(
-            key: const Key('voiceChannelView.joinButton'),
+            key: const Key('voiceRoomView.joinButton'),
             onPressed: _joining ? null : () => unawaited(_handleJoin()),
             icon: const Icon(Icons.call),
             label: Text(
@@ -192,7 +194,7 @@ class ControlsState extends ConsumerState<Controls> {
             Opacity(
               opacity: cameraDisabled ? 0.4 : 1,
               child: MvRoundButton(
-                key: const Key('voiceChannelView.cameraButton'),
+                key: const Key('voiceRoomView.cameraButton'),
                 icon: call.cameraEnabled
                     ? Icons.videocam
                     : Icons.videocam_off_outlined,
@@ -200,11 +202,11 @@ class ControlsState extends ConsumerState<Controls> {
                 size: 48,
                 iconSize: 22,
                 background: call.cameraEnabled
-                    ? MvColors.accentSurface
-                    : MvColors.input,
+                    ? colors.accentSurface
+                    : colors.input,
                 foreground: call.cameraEnabled
-                    ? MvColors.accentText
-                    : MvColors.text,
+                    ? colors.accentText
+                    : colors.text,
                 onPressed: cameraDisabled
                     ? null
                     : () => unawaited(_toggleCamera(call)),
@@ -218,7 +220,7 @@ class ControlsState extends ConsumerState<Controls> {
             Opacity(
               opacity: screenShareDisabled ? 0.4 : 1,
               child: MvRoundButton(
-                key: const Key('voiceChannelView.screenShareButton'),
+                key: const Key('voiceRoomView.screenShareButton'),
                 icon: call.screenShareEnabled
                     ? Icons.stop_screen_share_outlined
                     : Icons.screen_share_outlined,
@@ -233,11 +235,11 @@ class ControlsState extends ConsumerState<Controls> {
                 size: 48,
                 iconSize: 22,
                 background: call.screenShareEnabled
-                    ? MvColors.accentSurface
-                    : MvColors.input,
+                    ? colors.accentSurface
+                    : colors.input,
                 foreground: call.screenShareEnabled
-                    ? MvColors.accentText
-                    : MvColors.text,
+                    ? colors.accentText
+                    : colors.text,
                 onPressed: screenShareDisabled
                     ? null
                     : () => unawaited(_toggleScreenShare(call)),
@@ -260,8 +262,8 @@ class ControlsState extends ConsumerState<Controls> {
             tooltip: context.l10n.voiceDisconnect,
             size: 48,
             iconSize: 22,
-            background: MvColors.danger,
-            foreground: Colors.white,
+            background: colors.danger,
+            foreground: Theme.of(context).colorScheme.onError,
             onPressed: () => unawaited(c.leave()),
           ),
         ],
@@ -277,6 +279,8 @@ class PttButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
     final c = ref.read(voiceControllerProvider);
     return Listener(
       onPointerDown: (_) => c.setPttPressed(true),
@@ -286,25 +290,30 @@ class PttButton extends ConsumerWidget {
         duration: const Duration(milliseconds: 80),
         height: 56,
         decoration: BoxDecoration(
-          gradient: pressed ? null : MvColors.accentGradient,
-          color: pressed ? MvColors.accentText : null,
+          gradient: pressed ? null : colors.accentGradient,
+          color: pressed ? colors.accentText : null,
           borderRadius: MvRadius.brPill,
           boxShadow: pressed
-              ? const [BoxShadow(color: Color(0x6686B300), blurRadius: 18)]
+              ? [
+                  BoxShadow(
+                    color: colors.accent.withValues(alpha: 0.4),
+                    blurRadius: 18,
+                  ),
+                ]
               : null,
         ),
         alignment: Alignment.center,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.mic, color: MvColors.onAccent),
+            Icon(Icons.mic, color: colors.onAccent),
             const SizedBox(width: 8),
             Text(
               pressed
                   ? context.l10n.voicePttSending
                   : context.l10n.voicePttHoldToTalk,
-              style: const TextStyle(
-                color: MvColors.onAccent,
+              style: TextStyle(
+                color: colors.onAccent,
                 fontWeight: FontWeight.w800,
                 fontSize: 15,
               ),

@@ -63,7 +63,7 @@ Widget _wrapPopoverTest({
 }) => ProviderScope(
   overrides: [voiceControllerProvider.overrideWithValue(controller)],
   child: MaterialApp(
-    theme: buildMvTheme(),
+    theme: buildAppTheme(AppBuiltinThemes.green.dark),
     locale: const Locale('ja'),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
@@ -335,7 +335,7 @@ void main() {
         ProviderScope(
           overrides: [voiceControllerProvider.overrideWithValue(vc)],
           child: MaterialApp(
-            theme: buildMvTheme(),
+            theme: buildAppTheme(AppBuiltinThemes.green.dark),
             locale: const Locale('ja'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,

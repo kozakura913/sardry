@@ -67,30 +67,19 @@ void main() {
       expect(_current.isNightly, isTrue);
       expect(_current.isCiBuild, isTrue);
       expect(_current.label(l10n), 'ビルド 100（aaaaaaa）');
-      expect(const BuildInfo().isCiBuild, isFalse);
-      expect(const BuildInfo().label(l10n), '開発ビルド');
-      expect(const BuildInfo(buildNumber: 1).isCiBuild, isFalse);
-      expect(const BuildInfo(buildNumber: 1).label(l10n), '開発ビルド');
     });
 
-    test('デバッグ・リリースビルドは更新を確認しない', () {
+    test('CI ビルド以外は対象外で、ラベルは開発ビルドまたはバージョン名になる', () {
       const debug = BuildInfo(
         channel: BuildChannel.debug,
         buildNumber: 100,
         commitSha: 'aaaaaaa1111',
         repository: _repo,
       );
-      expect(debug.isNightly, isFalse);
-      expect(debug.isCiBuild, isFalse);
-      expect(debug.label(l10n), '開発ビルド');
-
       const debugWithVersion = BuildInfo(
         channel: BuildChannel.debug,
         versionName: '1.0.0+1',
       );
-      expect(debugWithVersion.isCiBuild, isFalse);
-      expect(debugWithVersion.label(l10n), '1.0.0+1');
-
       const release = BuildInfo(
         channel: BuildChannel.release,
         versionName: '1.0.0+1',
@@ -98,7 +87,19 @@ void main() {
         commitSha: 'aaaaaaa1111',
         repository: _repo,
       );
-      expect(release.isCiBuild, isFalse);
+
+      for (final info in [
+        const BuildInfo(),
+        debug,
+        debugWithVersion,
+        release,
+      ]) {
+        expect(info.isNightly, isFalse, reason: info.channel.name);
+        expect(info.isCiBuild, isFalse, reason: info.channel.name);
+      }
+      expect(const BuildInfo().label(l10n), '開発ビルド');
+      expect(debug.label(l10n), '開発ビルド');
+      expect(debugWithVersion.label(l10n), '1.0.0+1');
     });
   });
 
@@ -215,18 +216,20 @@ void main() {
       expect(isNewerBuild(_current, _remote(commit: 'aaaaaaa1111')), isFalse);
     });
 
-    test('開発ビルドには通知しない', () {
-      expect(isNewerBuild(const BuildInfo(), _remote()), isFalse);
-    });
-
-    test('デバッグビルドには通知しない', () {
+    test('CI ビルド以外（開発・デバッグ）には通知しない', () {
       const debug = BuildInfo(
         channel: BuildChannel.debug,
         buildNumber: 100,
         commitSha: 'aaaaaaa1111',
         repository: _repo,
       );
-      expect(isNewerBuild(debug, _remote()), isFalse);
+      for (final info in [const BuildInfo(), debug]) {
+        expect(
+          isNewerBuild(info, _remote()),
+          isFalse,
+          reason: info.channel.name,
+        );
+      }
     });
   });
 
@@ -337,26 +340,25 @@ void main() {
       expect(c.read(availableUpdateProvider), isNull);
     });
 
-    test('開発ビルドは問い合わせない', () async {
-      final c = make(info: const BuildInfo());
-      await c.read(updateSettingsProvider.future);
-      await c.read(updateCheckProvider.notifier).check();
-      expect(calls, 0);
-      expect(c.read(availableUpdateProvider), isNull);
-    });
-
-    test('デバッグビルドは問い合わせない', () async {
+    test('CI ビルド以外（開発・デバッグ）は問い合わせない', () async {
       const debug = BuildInfo(
         channel: BuildChannel.debug,
         buildNumber: 100,
         commitSha: 'aaaaaaa1111',
         repository: _repo,
       );
-      final c = make(info: debug);
-      await c.read(updateSettingsProvider.future);
-      await c.read(updateCheckProvider.notifier).check();
-      expect(calls, 0);
-      expect(c.read(availableUpdateProvider), isNull);
+      for (final info in [const BuildInfo(), debug]) {
+        calls = 0;
+        final c = make(info: info);
+        await c.read(updateSettingsProvider.future);
+        await c.read(updateCheckProvider.notifier).check();
+        expect(calls, 0, reason: info.channel.name);
+        expect(
+          c.read(availableUpdateProvider),
+          isNull,
+          reason: info.channel.name,
+        );
+      }
     });
 
     test('失敗したら理由を残し、前に見つけたビルドは消さない', () async {

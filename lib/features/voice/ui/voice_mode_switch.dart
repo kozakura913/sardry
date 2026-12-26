@@ -17,6 +17,8 @@ class VoiceModeSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     Widget seg(VoiceInputMode m, String label) {
       final on = m == value;
       return Expanded(
@@ -26,7 +28,7 @@ class VoiceModeSwitch extends StatelessWidget {
             duration: const Duration(milliseconds: 120),
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: BoxDecoration(
-              gradient: on ? MvColors.accentGradient : null,
+              gradient: on ? colors.accentGradient : null,
               borderRadius: MvRadius.brPill,
             ),
             alignment: Alignment.center,
@@ -35,7 +37,7 @@ class VoiceModeSwitch extends StatelessWidget {
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 13,
-                color: on ? MvColors.onAccent : MvColors.textMuted,
+                color: on ? colors.onAccent : colors.textMuted,
               ),
             ),
           ),
@@ -46,9 +48,9 @@ class VoiceModeSwitch extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: MvColors.input,
+        color: colors.input,
         borderRadius: MvRadius.brPill,
-        border: Border.all(color: MvColors.border),
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         children: [

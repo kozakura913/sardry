@@ -227,6 +227,10 @@ class VoiceParticipantSyncController {
       _subscriptions.watchedStreamIds,
       state.watchedStreamIds,
     );
+    final minimizedUnchanged = voiceSetEquals(
+      _subscriptions.minimizedStreamIds,
+      state.minimizedStreamIds,
+    );
     final cameraEnabled = _camera.isActive;
     final cameraBusy = _camera.busy;
     final cameraFacing = _camera.facing;
@@ -244,12 +248,16 @@ class VoiceParticipantSyncController {
     if (!(participantsUnchanged &&
         streamsUnchanged &&
         watchedUnchanged &&
+        minimizedUnchanged &&
         broadcastUnchanged)) {
       _emit(
         state.copyWith(
           participants: List.unmodifiable(out),
           videoStreams: List.unmodifiable(streams),
           watchedStreamIds: Set.unmodifiable(_subscriptions.watchedStreamIds),
+          minimizedStreamIds: Set.unmodifiable(
+            _subscriptions.minimizedStreamIds,
+          ),
           cameraEnabled: cameraEnabled,
           cameraBusy: cameraBusy,
           cameraFacing: cameraFacing,
@@ -382,13 +390,28 @@ class VoiceParticipantSyncController {
   }
 
   /// 指定した配信の視聴（購読）を開始する。
+  ///
+  /// 視聴中でも最小化されている場合は通常表示へ戻す。
   void watchStream(String streamId) {
     if (!_state().videoStreams.any((s) => s.streamId == streamId)) return;
-    if (_subscriptions.watchedStreamIds.contains(streamId)) return;
+    if (_subscriptions.watchedStreamIds.contains(streamId)) {
+      if (!_subscriptions.minimizedStreamIds.contains(streamId)) return;
+      _subscriptions.restoreMinimizedStream(streamId);
+      _emit(
+        _state().copyWith(
+          watchedStreamIds: Set.unmodifiable(_subscriptions.watchedStreamIds),
+          minimizedStreamIds: Set.unmodifiable(
+            _subscriptions.minimizedStreamIds,
+          ),
+        ),
+      );
+      return;
+    }
     _subscriptions.addLocalWatch(streamId);
     _emit(
       _state().copyWith(
         watchedStreamIds: Set.unmodifiable(_subscriptions.watchedStreamIds),
+        minimizedStreamIds: Set.unmodifiable(_subscriptions.minimizedStreamIds),
       ),
     );
     _subscriptions.syncAll();
@@ -402,9 +425,24 @@ class VoiceParticipantSyncController {
     _emit(
       state.copyWith(
         watchedStreamIds: Set.unmodifiable(_subscriptions.watchedStreamIds),
+        minimizedStreamIds: Set.unmodifiable(_subscriptions.minimizedStreamIds),
       ),
     );
     _subscriptions.syncAll();
+  }
+
+  /// 視聴中の配信を最小化する。購読は継続し、下部の「その他の配信」に小画面表示する。
+  void minimizeStream(String streamId) {
+    if (!_state().videoStreams.any((s) => s.streamId == streamId)) return;
+    if (!_subscriptions.watchedStreamIds.contains(streamId)) return;
+    if (_subscriptions.minimizedStreamIds.contains(streamId)) return;
+    _subscriptions.minimizeStream(streamId);
+    _emit(
+      _state().copyWith(
+        watchedStreamIds: Set.unmodifiable(_subscriptions.watchedStreamIds),
+        minimizedStreamIds: Set.unmodifiable(_subscriptions.minimizedStreamIds),
+      ),
+    );
   }
 
   /// 配信 ID に対応する映像トラックを返す（UI の VideoTrackRenderer 用）。

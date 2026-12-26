@@ -1,7 +1,7 @@
 // Discord 風シェル。
 //
-// - デスクトップ（幅 1000px 以上）: サーバーレール / チャンネル / メイン / メンバー の 4 カラム
-// - モバイル: 左スワイプでサーバーとチャンネル、右スワイプでメンバー一覧（ドロワー）
+// - デスクトップ（幅 1000px 以上）: スペースレール / ルーム / メイン / メンバー の 4 カラム
+// - モバイル: 左スワイプでスペースとルーム、右スワイプでメンバー一覧（ドロワー）
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,12 +9,12 @@ import 'package:matrix/matrix.dart';
 
 import '../core/client_manager.dart';
 import '../features/chat/timeline_view.dart';
-import '../features/shell/channel_sidebar.dart';
 import '../features/shell/member_list.dart';
-import '../features/shell/server_rail.dart';
+import '../features/shell/room_sidebar.dart';
+import '../features/shell/space_rail.dart';
 import '../features/update/update_banner.dart';
-import '../features/voice/ui/voice_channel_view.dart';
 import '../features/voice/ui/voice_chat_side_pane.dart';
+import '../features/voice/ui/voice_room_view.dart';
 import 'l10n.dart';
 import 'navigation.dart';
 import 'responsive.dart';
@@ -39,6 +39,8 @@ class _DesktopShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+
     final nav = ref.watch(navProvider);
     final roomId = nav.roomId;
     final showRight =
@@ -48,19 +50,19 @@ class _DesktopShell extends ConsumerWidget {
         nav.mainView == MainView.voice &&
         nav.showVoiceChatPane;
     return Scaffold(
-      backgroundColor: MvColors.base,
+      backgroundColor: colors.base,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(MvSize.gap),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              // ServerRail(72 + border 2) + gap + ChannelSidebar(240) + gap
+              // SpaceRail(72 + border 2) + gap + RoomSidebar(240) + gap
               // + メイン最小幅(360) + リサイズハンドル幅 を差し引いた残りをサイドペイン上限とする。
               const fixedWidth =
-                  MvSize.serverRail +
+                  MvSize.spaceRail +
                   2 +
                   MvSize.gap +
-                  MvSize.channelSidebar +
+                  MvSize.roomSidebar +
                   MvSize.gap +
                   MvSize.voiceMainMin +
                   kVoiceChatResizeHandleWidth;
@@ -70,9 +72,9 @@ class _DesktopShell extends ConsumerWidget {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const ServerRail(),
+                  const SpaceRail(),
                   const SizedBox(width: MvSize.gap),
-                  const ChannelSidebar(),
+                  const RoomSidebar(),
                   const SizedBox(width: MvSize.gap),
                   Expanded(
                     child: MvCard(
@@ -175,27 +177,29 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     ref.listen<NavState>(navProvider, _onNavChanged);
     final nav = ref.watch(navProvider);
     final width = MediaQuery.sizeOf(context).width;
     final roomId = nav.roomId;
     return Scaffold(
       key: _scaffold,
-      backgroundColor: MvColors.base,
+      backgroundColor: colors.base,
       // 画面の端からだけでなく広い範囲でスワイプできるようにする。
       drawerEdgeDragWidth: width * 0.45,
       drawer: Drawer(
-        width: MvSize.serverRail + MvSize.channelSidebar + MvSize.gap * 3,
-        backgroundColor: MvColors.base,
+        width: MvSize.spaceRail + MvSize.roomSidebar + MvSize.gap * 3,
+        backgroundColor: colors.base,
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(MvSize.gap),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const ServerRail(),
+                const SpaceRail(),
                 const SizedBox(width: MvSize.gap),
-                ChannelSidebar(
+                RoomSidebar(
                   onNavigate: () => _scaffold.currentState?.closeDrawer(),
                 ),
               ],
@@ -209,7 +213,7 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
               onDismissed: _onEndDrawerDismissed,
               child: Drawer(
                 width: 320,
-                backgroundColor: MvColors.base,
+                backgroundColor: colors.base,
                 child: SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.all(MvSize.gap),
@@ -287,7 +291,7 @@ class _MainArea extends ConsumerWidget {
       return _Welcome(onOpenDrawer: onOpenDrawer);
     }
     if (view == MainView.voice) {
-      return VoiceChannelView(
+      return VoiceRoomView(
         key: ValueKey('voice:$id'),
         roomId: id,
         onOpenDrawer: onOpenDrawer,
@@ -308,33 +312,33 @@ class _Welcome extends StatelessWidget {
   final VoidCallback? onOpenDrawer;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      if (onOpenDrawer != null)
-        Positioned(
-          left: 8,
-          top: 8,
-          child: IconButton(
-            onPressed: onOpenDrawer,
-            icon: const Icon(Icons.menu),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+    return Stack(
+      children: [
+        if (onOpenDrawer != null)
+          Positioned(
+            left: 8,
+            top: 8,
+            child: IconButton(
+              onPressed: onOpenDrawer,
+              icon: const Icon(Icons.menu),
+            ),
+          ),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.forum_outlined, size: 48, color: colors.accentBright),
+              const SizedBox(height: 12),
+              Text(context.l10n.shellWelcomeTitle, style: text.header),
+              const SizedBox(height: 4),
+              Text(context.l10n.shellWelcomeBody, style: text.dim),
+            ],
           ),
         ),
-      Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.forum_outlined,
-              size: 48,
-              color: MvColors.accentBright,
-            ),
-            const SizedBox(height: 12),
-            Text(context.l10n.shellWelcomeTitle, style: MvText.header),
-            const SizedBox(height: 4),
-            Text(context.l10n.shellWelcomeBody, style: MvText.dim),
-          ],
-        ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

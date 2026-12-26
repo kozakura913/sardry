@@ -43,11 +43,14 @@ class _VoiceInputGainCardState extends State<VoiceInputGainCard> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final clamped = clampMicInputGainDb(_draggingDb ?? widget.gainDb);
     final boosted = widget.enabled && clamped > 0.05;
     return MvCard(
       shadow: false,
-      color: MvColors.cardRaised,
+      color: colors.cardRaised,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,8 +69,8 @@ class _VoiceInputGainCardState extends State<VoiceInputGainCard> {
               Text(
                 _formatDb(clamped),
                 style: boosted
-                    ? MvText.code.copyWith(color: MvColors.warning)
-                    : MvText.code,
+                    ? text.code.copyWith(color: colors.warning)
+                    : text.code,
               ),
             ],
           ),
@@ -75,7 +78,7 @@ class _VoiceInputGainCardState extends State<VoiceInputGainCard> {
             min: kMinMicInputGainDb,
             max: kMaxMicInputGainDb,
             value: clamped,
-            activeColor: boosted ? MvColors.warning : null,
+            activeColor: boosted ? colors.warning : null,
             onChanged: widget.enabled
                 ? (v) {
                     final rounded = _roundHalfDb(v);
@@ -100,7 +103,7 @@ class _VoiceInputGainCardState extends State<VoiceInputGainCard> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('-24 dB', style: MvText.handle),
+                Text('-24 dB', style: text.handle),
                 InkWell(
                   borderRadius: MvRadius.brSm,
                   onTap: widget.enabled
@@ -121,13 +124,13 @@ class _VoiceInputGainCardState extends State<VoiceInputGainCard> {
                       child: Text(
                         '0 dB',
                         style: widget.enabled
-                            ? MvText.handle.copyWith(color: MvColors.textMuted)
-                            : MvText.handle,
+                            ? text.handle.copyWith(color: colors.textMuted)
+                            : text.handle,
                       ),
                     ),
                   ),
                 ),
-                Text('+24 dB', style: MvText.handle),
+                Text('+24 dB', style: text.handle),
               ],
             ),
           ),
@@ -135,7 +138,7 @@ class _VoiceInputGainCardState extends State<VoiceInputGainCard> {
             const SizedBox(height: 6),
             Text(
               context.l10n.voiceMicGainUnsupported,
-              style: const TextStyle(fontSize: 11, color: MvColors.textDim),
+              style: TextStyle(fontSize: 11, color: colors.textDim),
             ),
           ],
         ],

@@ -53,6 +53,9 @@ class _VoiceChatSidePaneState extends ConsumerState<VoiceChatSidePane> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final storedWidth = ref.watch(
       navProvider.select((s) => s.voiceChatPaneWidth),
     );
@@ -98,10 +101,10 @@ class _VoiceChatSidePaneState extends ConsumerState<VoiceChatSidePane> {
                   height: _dragging || _hoveringHandle ? 120 : 48,
                   decoration: BoxDecoration(
                     color: _dragging
-                        ? MvColors.accentBright
+                        ? colors.accentBright
                         : _hoveringHandle
-                        ? MvColors.borderStrong
-                        : MvColors.border,
+                        ? colors.borderStrong
+                        : colors.border,
                     borderRadius: MvRadius.brPill,
                   ),
                 ),
@@ -133,10 +136,10 @@ class _VoiceChatSidePaneState extends ConsumerState<VoiceChatSidePane> {
                                     .closeThread(),
                               ),
                               const SizedBox(width: 8),
-                              const Icon(
+                              Icon(
                                 Icons.forum_outlined,
                                 size: 18,
-                                color: MvColors.info,
+                                color: colors.info,
                               ),
                               const SizedBox(width: 6),
                               Expanded(
@@ -144,7 +147,7 @@ class _VoiceChatSidePaneState extends ConsumerState<VoiceChatSidePane> {
                                   context.l10n.chatThreads,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: MvText.header,
+                                  style: text.header,
                                 ),
                               ),
                               MvRoundButton(

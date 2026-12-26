@@ -35,6 +35,9 @@ class _VoicePttKeyBoxState extends State<VoicePttKeyBox> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final note = Platform.isAndroid
         ? context.l10n.voicePttAndroidNote
         : isWayland
@@ -42,7 +45,7 @@ class _VoicePttKeyBoxState extends State<VoicePttKeyBox> {
         : context.l10n.voicePttGlobalNote;
     return MvCard(
       shadow: false,
-      color: MvColors.cardRaised,
+      color: colors.cardRaised,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Focus(
         focusNode: _focus,
@@ -73,29 +76,24 @@ class _VoicePttKeyBoxState extends State<VoicePttKeyBox> {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: MvColors.accentSurface,
+                  color: colors.accentSurface,
                   borderRadius: MvRadius.brPill,
                   border: Border.all(
-                    color: _recording
-                        ? MvColors.warning
-                        : MvColors.accentBright,
+                    color: _recording ? colors.warning : colors.accentBright,
                   ),
                 ),
                 child: Text(
                   _recording
                       ? context.l10n.voicePttPressKey
                       : PttKeys.label(widget.keyName),
-                  style: MvText.code.copyWith(
+                  style: text.code.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ),
-            Text(
-              note,
-              style: const TextStyle(fontSize: 11, color: MvColors.warning),
-            ),
+            Text(note, style: TextStyle(fontSize: 11, color: colors.warning)),
           ],
         ),
       ),

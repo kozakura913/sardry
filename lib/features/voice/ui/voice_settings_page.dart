@@ -111,6 +111,9 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+
     final settings =
         ref.watch(audioSettingsProvider).value ?? const AudioSettings();
     final inputs = _devices.where((d) => d.isInput).toList();
@@ -125,12 +128,12 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
     ) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: MvText.dim),
+        Text(title, style: text.dim),
         const SizedBox(height: 6),
         DropdownButtonFormField<String?>(
           initialValue: list.any((d) => d.id == value) ? value : null,
           isExpanded: true,
-          dropdownColor: MvColors.cardRaised,
+          dropdownColor: colors.cardRaised,
           items: [
             DropdownMenuItem(
               value: null,
@@ -176,18 +179,18 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 2),
-        Text(context.l10n.voiceSettingsDescription, style: MvText.dim),
+        Text(context.l10n.voiceSettingsDescription, style: text.dim),
         const SizedBox(height: 20),
         if (!audioBackendAvailable) ...[
           MvCard(
             shadow: false,
-            color: MvColors.cardRaised,
+            color: colors.cardRaised,
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.warning_amber_rounded,
-                  color: MvColors.warning,
+                  color: colors.warning,
                   size: 18,
                 ),
                 const SizedBox(width: 8),
@@ -220,7 +223,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
           outDev,
         ],
         const SizedBox(height: 22),
-        Text(context.l10n.voiceInputMode, style: MvText.dim),
+        Text(context.l10n.voiceInputMode, style: text.dim),
         const SizedBox(height: 6),
         VoiceModeSwitch(
           value: settings.inputMode,
@@ -236,7 +239,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
                     children: [
                       TextSpan(
                         text: context.l10n.voiceInputSensitivityPrefix,
-                        style: MvText.dim,
+                        style: text.dim,
                       ),
                       TextSpan(
                         text: context.l10n.voiceVadThresholdLabel,
@@ -247,13 +250,13 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
                       ),
                       TextSpan(
                         text: context.l10n.voiceInputSensitivitySuffix,
-                        style: MvText.dim,
+                        style: text.dim,
                       ),
                     ],
                   ),
                 ),
               ),
-              Text('${settings.vadThresholdDb.round()} dB', style: MvText.code),
+              Text('${settings.vadThresholdDb.round()} dB', style: text.code),
             ],
           ),
           const SizedBox(height: 8),
@@ -264,14 +267,14 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
                 unawaited(_update((s) => s.copyWith(vadThresholdDb: v))),
           ),
           const SizedBox(height: 4),
-          Text(context.l10n.voiceVadBelowThreshold, style: MvText.dim),
+          Text(context.l10n.voiceVadBelowThreshold, style: text.dim),
         ] else
           VoicePttKeyBox(
             keyName: settings.pttKey,
             onChanged: (k) => unawaited(_update((s) => s.copyWith(pttKey: k))),
           ),
         const SizedBox(height: 24),
-        Text(context.l10n.voiceNoiseSuppression, style: MvText.dim),
+        Text(context.l10n.voiceNoiseSuppression, style: text.dim),
         const SizedBox(height: 6),
         VoiceNoiseSuppressionSwitch(
           value: settings.noiseSuppressionMode,
@@ -288,7 +291,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
                 : context.l10n.voiceRnnoiseWithAecNote,
             style: TextStyle(
               fontSize: 11,
-              color: rnnoiseDisablesAec ? MvColors.warning : MvColors.textDim,
+              color: rnnoiseDisablesAec ? colors.warning : colors.textDim,
             ),
           ),
         ],
@@ -368,7 +371,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
           ),
         ),
         const SizedBox(height: 24),
-        Text(context.l10n.voiceJoinInitialState, style: MvText.dim),
+        Text(context.l10n.voiceJoinInitialState, style: text.dim),
         const SizedBox(height: 6),
         KeyedSubtree(
           key: const Key('voiceSettings.joinMuteMode'),
@@ -376,7 +379,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
             key: ValueKey(settings.joinMuteMode),
             initialValue: settings.joinMuteMode,
             isExpanded: true,
-            dropdownColor: MvColors.cardRaised,
+            dropdownColor: colors.cardRaised,
             items: [
               DropdownMenuItem(
                 value: VoiceJoinMuteMode.speakerMuted,
@@ -409,10 +412,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage>
         ),
         if (ref.watch(voiceSettingsAndroidProvider)) ...[
           const SizedBox(height: 24),
-          Text(
-            context.l10n.voiceSettingsBackgroundCallTitle,
-            style: MvText.dim,
-          ),
+          Text(context.l10n.voiceSettingsBackgroundCallTitle, style: text.dim),
           const SizedBox(height: 6),
           VoiceBatteryOptimizationCard(
             ignoring: _ignoringBatteryOptimizations,

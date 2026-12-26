@@ -34,12 +34,15 @@ class SardryApp extends ConsumerWidget {
     // ロケール設定の変更で再構築する（実際のロケールは下の provider で解決）。
     ref.watch(localeSettingsProvider);
     final locale = ref.watch(effectiveLocaleProvider);
+    final settings =
+        ref.watch(themeSettingsProvider).value ?? const ThemeSettings();
+    final definition = resolveThemeDefinition(settings);
     return MaterialApp(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
-      theme: buildMvTheme(),
-      darkTheme: buildMvTheme(),
-      themeMode: ThemeMode.dark,
+      theme: buildAppTheme(definition.light),
+      darkTheme: buildAppTheme(definition.dark),
+      themeMode: settings.mode.toThemeMode(),
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [
@@ -209,25 +212,29 @@ class _Splash extends StatelessWidget {
   final String? label;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: MvColors.background,
-    // AppBar がないため status bar / ナビゲーションバーの両方を避ける。
-    body: SafeArea(
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox.square(
-              dimension: 28,
-              child: CircularProgressIndicator(strokeWidth: 3),
-            ),
-            if (label != null) ...[
-              const SizedBox(height: 14),
-              Text(label!, style: MvText.dim),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final text = context.appText;
+    return Scaffold(
+      backgroundColor: colors.background,
+      // AppBar がないため status bar / ナビゲーションバーの両方を避ける。
+      body: SafeArea(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox.square(
+                dimension: 28,
+                child: CircularProgressIndicator(strokeWidth: 3),
+              ),
+              if (label != null) ...[
+                const SizedBox(height: 14),
+                Text(label!, style: text.dim),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

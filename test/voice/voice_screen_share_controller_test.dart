@@ -19,7 +19,17 @@ import 'package:sardry/features/voice/voice_error_format.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/whip/whip_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FakeDb extends Fake implements DatabaseApi {}
+
+class _TestClient extends Client {
+  _TestClient(super.name) : super(database: _FakeDb()) {
+    userID = const UserId('@me:example.org');
+  }
+
+  @override
+  DeviceId? get deviceID => const DeviceId('DEV0');
+}
 
 class _MockLkRoom extends Mock implements lk.Room {}
 
@@ -94,7 +104,6 @@ void main() {
   late _MockMatrixRoom matrixRoom;
 
   setUpAll(() {
-    sqfliteFfiInit();
     registerFallbackValue(_MockScreenShareVideoTrack());
     registerFallbackValue(_MockScreenShareAudioTrack());
     registerFallbackValue(_MockVideoPublication());
@@ -106,24 +115,9 @@ void main() {
     registerFallbackValue(const UserId('@me:example.org'));
   });
 
-  setUp(() async {
+  setUp(() {
     SharedPreferences.setMockInitialValues({});
-    client = Client(
-      'screen-share-test',
-      database: await MatrixSdkDatabase.init(
-        'screen_share_test_${DateTime.now().microsecondsSinceEpoch}',
-        database: await databaseFactoryFfi.openDatabase(
-          ':memory:',
-          options: OpenDatabaseOptions(singleInstance: false),
-        ),
-        sqfliteFactory: databaseFactoryFfi,
-      ),
-    );
-    await client.init(
-      newUserID: const UserId('@me:example.org'),
-      newDeviceID: const DeviceId('DEV0'),
-      waitForFirstSync: false,
-    );
+    client = _TestClient('screen-share-test');
 
     room = _MockLkRoom();
     participant = _MockLocalParticipant();
@@ -150,10 +144,6 @@ void main() {
         .thenReturn(user);
     when(() => user.calcDisplayname()).thenReturn('自分');
     when(() => user.avatarUrl).thenReturn(null);
-  });
-
-  tearDown(() async {
-    await client.dispose(closeDatabase: true);
   });
 
   _MockScreenShareVideoTrack screenShareVideoTrack({

@@ -1,4 +1,4 @@
-// VoiceController における映像配信の自動再生（autoWatchVideoStreams）の統合テスト。
+// VoiceController における映像配信の自動再生（autoWatchVideoStreams）の配線テスト。
 
 import 'dart:collection';
 
@@ -13,7 +13,17 @@ import 'package:sardry/features/voice/rtc/matrix_rtc_session.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FakeDb extends Fake implements DatabaseApi {}
+
+class _TestClient extends Client {
+  _TestClient(super.name) : super(database: _FakeDb()) {
+    userID = const UserId('@me:example.org');
+  }
+
+  @override
+  DeviceId? get deviceID => const DeviceId('DEV0');
+}
 
 class _MockLkRoom extends Mock implements lk.Room {}
 
@@ -41,29 +51,13 @@ void main() {
   late Map<String, lk.RemoteParticipant> remoteParticipants;
 
   setUpAll(() {
-    sqfliteFfiInit();
     registerFallbackValue(const UserId('@me:example.org'));
     registerFallbackValue(<String, String>{});
   });
 
-  setUp(() async {
+  setUp(() {
     SharedPreferences.setMockInitialValues({});
-    client = Client(
-      'auto-watch-test',
-      database: await MatrixSdkDatabase.init(
-        'auto_watch_test_${DateTime.now().microsecondsSinceEpoch}',
-        database: await databaseFactoryFfi.openDatabase(
-          ':memory:',
-          options: OpenDatabaseOptions(singleInstance: false),
-        ),
-        sqfliteFactory: databaseFactoryFfi,
-      ),
-    );
-    await client.init(
-      newUserID: const UserId('@me:example.org'),
-      newDeviceID: const DeviceId('DEV0'),
-      waitForFirstSync: false,
-    );
+    client = _TestClient('auto-watch-test');
 
     lkRoom = _MockLkRoom();
     localParticipant = _MockLocalParticipant();
@@ -91,10 +85,6 @@ void main() {
         .thenReturn(user);
     when(() => user.calcDisplayname()).thenReturn('参加者');
     when(() => user.avatarUrl).thenReturn(null);
-  });
-
-  tearDown(() async {
-    await client.dispose(closeDatabase: true);
   });
 
   _MockRemoteVideoPublication makeVideoPub(
@@ -273,27 +263,52 @@ void main() {
     verify(() => pub2.subscribe()).called(1);
   });
 
-  test('再接続完了時は既存配信をベースラインへ静かに登録し、自動視聴しない', () async {
+  test('再接続完了時は手動停止済み・再接続中出現の配信をベースラインへ静かに登録し、再接続後の新規配信は自動視聴される', () async {
     final vc = createController(autoWatchVideoStreams: true);
     addTearDown(vc.dispose);
 
     vc.debugRebuildParticipantsForTest();
     vc.debugSeedStreamBaselineForTest();
 
-    // 再接続中に新規配信が出現して再接続が完了した場合も、再接続直後はベースラインとして静かに登録する。
+    // 再接続前に開始された配信を手動停止しておく。
+    final pub0 = makeVideoPub(lk.TrackSource.screenShareVideo, sid: 'TR_0');
+    remoteParticipants['@alice:example.org:DEV1'] = makeRemoteParticipant(
+      '@alice:example.org:DEV1',
+      videoPubs: [pub0],
+    );
+    vc.debugRebuildParticipantsForTest();
+    expect(vc.state.watchedStreamIds, {'@alice:example.org|DEV1|screenShare'});
+    vc.unwatchStream('@alice:example.org|DEV1|screenShare');
+    expect(vc.state.watchedStreamIds, isEmpty);
+    clearInteractions(pub0);
+
+    // 再接続中に新規配信が出現して再接続が完了した場合も、手動停止済み・既存配信ともベースラインとして静かに登録する。
     vc.debugHandleLivekitEventForTest(const lk.RoomReconnectingEvent());
     expect(vc.state.status, VoiceConnectionStatus.reconnecting);
 
-    final pub = makeVideoPub(lk.TrackSource.screenShareVideo, sid: 'TR_rec');
-    remoteParticipants['@alice:example.org:DEV1'] = makeRemoteParticipant(
-      '@alice:example.org:DEV1',
-      videoPubs: [pub],
+    final pub1 = makeVideoPub(lk.TrackSource.screenShareVideo, sid: 'TR_rec');
+    remoteParticipants['@carol:example.org:DEV3'] = makeRemoteParticipant(
+      '@carol:example.org:DEV3',
+      videoPubs: [pub1],
     );
     vc.debugHandleLivekitEventForTest(const lk.RoomReconnectedEvent());
 
     expect(vc.state.status, VoiceConnectionStatus.connected);
     expect(vc.state.watchedStreamIds, isEmpty);
-    verifyNever(() => pub.subscribe());
+    verifyNever(() => pub0.subscribe());
+    verifyNever(() => pub1.subscribe());
+
+    // 再接続後に新しく開始された配信は再び自動視聴される。
+    final pub2 = makeVideoPub(lk.TrackSource.camera, sid: 'TR_2');
+    remoteParticipants['@bob:example.org:DEV2'] = makeRemoteParticipant(
+      '@bob:example.org:DEV2',
+      videoPubs: [pub2],
+    );
+    vc.debugRebuildParticipantsForTest();
+    expect(vc.state.watchedStreamIds, {'@bob:example.org|DEV2|camera'});
+    verify(() => pub2.subscribe()).called(1);
+    verifyNever(() => pub0.subscribe());
+    verifyNever(() => pub1.subscribe());
   });
 
   test('メンバーシップ遅延解決でハッシュ化 ID が移行されても参加前配信を誤って自動視聴しない', () async {
@@ -369,38 +384,6 @@ void main() {
     verifyNever(() => pub2.subscribe());
   });
 
-  test('再接続完了後も手動停止済み配信は再視聴されず、再接続後の新規配信は自動視聴される', () async {
-    final vc = createController(autoWatchVideoStreams: true);
-    addTearDown(vc.dispose);
-
-    vc.debugRebuildParticipantsForTest();
-    vc.debugSeedStreamBaselineForTest();
-
-    final pub1 = makeVideoPub(lk.TrackSource.screenShareVideo, sid: 'TR_1');
-    remoteParticipants['@alice:example.org:DEV1'] = makeRemoteParticipant(
-      '@alice:example.org:DEV1',
-      videoPubs: [pub1],
-    );
-    vc.debugRebuildParticipantsForTest();
-    vc.unwatchStream('@alice:example.org|DEV1|screenShare');
-    expect(vc.state.watchedStreamIds, isEmpty);
-
-    // 再接続が発生しても手動停止済み配信は再視聴されない。
-    vc.debugHandleLivekitEventForTest(const lk.RoomReconnectingEvent());
-    vc.debugHandleLivekitEventForTest(const lk.RoomReconnectedEvent());
-    expect(vc.state.watchedStreamIds, isEmpty);
-
-    // 再接続後に新しく開始された配信は再び自動視聴される。
-    final pub2 = makeVideoPub(lk.TrackSource.camera, sid: 'TR_2');
-    remoteParticipants['@bob:example.org:DEV2'] = makeRemoteParticipant(
-      '@bob:example.org:DEV2',
-      videoPubs: [pub2],
-    );
-    vc.debugRebuildParticipantsForTest();
-    expect(vc.state.watchedStreamIds, {'@bob:example.org|DEV2|camera'});
-    verify(() => pub2.subscribe()).called(1);
-  });
-
   test('画面共有の自動視聴時に screenShareAudio トラックも同時に購読される', () async {
     final vc = createController(autoWatchVideoStreams: true);
     addTearDown(vc.dispose);
@@ -427,4 +410,93 @@ void main() {
     verify(() => videoPub.subscribe()).called(1);
     verify(() => audioPub.subscribe()).called(1);
   });
+
+  test(
+    'minimizeStream は購読を維持したまま最小化し、watchStream で復元・unwatchStream で両方解除する',
+    () async {
+      final vc = createController(autoWatchVideoStreams: true);
+      addTearDown(vc.dispose);
+
+      vc.debugRebuildParticipantsForTest();
+      vc.debugSeedStreamBaselineForTest();
+
+      const streamId = '@alice:example.org|DEV1|screenShare';
+      final videoPub = makeVideoPub(
+        lk.TrackSource.screenShareVideo,
+        sid: 'TR_ss_v',
+      );
+      final audioPub = makeAudioPub(
+        lk.TrackSource.screenShareAudio,
+        sid: 'TR_ss_a',
+      );
+      remoteParticipants['@alice:example.org:DEV1'] = makeRemoteParticipant(
+        '@alice:example.org:DEV1',
+        videoPubs: [videoPub],
+        audioPubs: [audioPub],
+      );
+      vc.debugRebuildParticipantsForTest();
+      expect(vc.state.watchedStreamIds, {streamId});
+      expect(vc.state.minimizedStreamIds, isEmpty);
+
+      // 最小化しても購読は解除されない。
+      vc.minimizeStream(streamId);
+      expect(vc.state.watchedStreamIds, {streamId});
+      expect(vc.state.minimizedStreamIds, {streamId});
+      verifyNever(() => videoPub.unsubscribe());
+      verifyNever(() => audioPub.unsubscribe());
+
+      // 再構築しても最小化状態が維持される。
+      vc.debugRebuildParticipantsForTest();
+      expect(vc.state.watchedStreamIds, {streamId});
+      expect(vc.state.minimizedStreamIds, {streamId});
+      verifyNever(() => videoPub.unsubscribe());
+
+      // watchStream で最小化だけ解除され、再購読は走らない。
+      vc.watchStream(streamId);
+      expect(vc.state.watchedStreamIds, {streamId});
+      expect(vc.state.minimizedStreamIds, isEmpty);
+      verifyNever(() => videoPub.unsubscribe());
+      verify(() => videoPub.subscribe()).called(1);
+      verify(() => audioPub.subscribe()).called(1);
+
+      // 実際の購読完了後の状態を模擬し、視聴終了で購読解除されることを確認する。
+      when(() => videoPub.subscribed).thenReturn(true);
+      when(() => audioPub.subscribed).thenReturn(true);
+
+      // 最小化してから unwatchStream すると両方解除され、購読も解除される。
+      vc.minimizeStream(streamId);
+      expect(vc.state.minimizedStreamIds, {streamId});
+      vc.unwatchStream(streamId);
+      expect(vc.state.watchedStreamIds, isEmpty);
+      expect(vc.state.minimizedStreamIds, isEmpty);
+      verify(() => videoPub.unsubscribe()).called(1);
+      verify(() => audioPub.unsubscribe()).called(1);
+    },
+  );
+
+  test(
+    '最小化中の配信が終了すると watchedStreamIds と minimizedStreamIds の両方から消える',
+    () async {
+      final vc = createController(autoWatchVideoStreams: true);
+      addTearDown(vc.dispose);
+
+      vc.debugRebuildParticipantsForTest();
+      vc.debugSeedStreamBaselineForTest();
+
+      const streamId = '@alice:example.org|DEV1|screenShare';
+      final pub = makeVideoPub(lk.TrackSource.screenShareVideo, sid: 'TR_ss_v');
+      remoteParticipants['@alice:example.org:DEV1'] = makeRemoteParticipant(
+        '@alice:example.org:DEV1',
+        videoPubs: [pub],
+      );
+      vc.debugRebuildParticipantsForTest();
+      vc.minimizeStream(streamId);
+      expect(vc.state.minimizedStreamIds, {streamId});
+
+      remoteParticipants.remove('@alice:example.org:DEV1');
+      vc.debugRebuildParticipantsForTest();
+      expect(vc.state.watchedStreamIds, isEmpty);
+      expect(vc.state.minimizedStreamIds, isEmpty);
+    },
+  );
 }

@@ -158,6 +158,8 @@ class CustomEmoteImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     // 本文の文字サイズ設定に合わせる。
     final scaledSize = MediaQuery.textScalerOf(context).scale(size);
     final ratio = emoteAspectRatio(width, height).clamp(0.25, 4.0);
@@ -168,10 +170,7 @@ class CustomEmoteImage extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Text(
           ':$shortcode:',
-          style: TextStyle(
-            fontSize: scaledSize * 0.5,
-            color: MvColors.textMuted,
-          ),
+          style: TextStyle(fontSize: scaledSize * 0.5, color: colors.textMuted),
         ),
       ),
     );

@@ -1,5 +1,5 @@
-// ボイスチャンネルの参加者 1 行。
-// 参加中のチャンネルでは右クリック（モバイルは長押し）で参加者ごとの音量調整。
+// ボイスルームの参加者 1 行。
+// 参加中のルームでは右クリック（モバイルは長押し）で参加者ごとの音量調整。
 
 import 'dart:async';
 
@@ -26,6 +26,8 @@ class VoiceParticipantRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final p = participant;
     final locallyMuted = !p.isLocal && p.volume == 0;
     final hasMuteIndicator = locallyMuted || p.isDeafened || p.isMuted;
@@ -47,7 +49,7 @@ class VoiceParticipantRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12.5,
-                color: p.isSpeaking ? MvColors.textStrong : MvColors.textSoft,
+                color: p.isSpeaking ? colors.textStrong : colors.textSoft,
                 fontWeight: p.isSpeaking ? FontWeight.w600 : FontWeight.w500,
               ),
             ),
@@ -56,17 +58,17 @@ class VoiceParticipantRow extends StatelessWidget {
           if (isStreaming)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-              decoration: const BoxDecoration(
-                color: MvColors.danger,
+              decoration: BoxDecoration(
+                color: colors.danger,
                 borderRadius: MvRadius.brPill,
               ),
-              child: const Text(
+              child: Text(
                 'LIVE',
                 style: TextStyle(
                   fontSize: 9,
                   height: 1.1,
                   fontWeight: FontWeight.w800,
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onError,
                 ),
               ),
             ),
@@ -76,19 +78,15 @@ class VoiceParticipantRow extends StatelessWidget {
           if (locallyMuted)
             Tooltip(
               message: context.l10n.voiceLocalMute,
-              child: const Icon(
-                Icons.volume_off,
-                size: 14,
-                color: MvColors.danger,
-              ),
+              child: Icon(Icons.volume_off, size: 14, color: colors.danger),
             ),
           if (locallyMuted && (p.isDeafened || p.isMuted))
             const SizedBox(width: 4),
           // 発話中はアバターの縁取りと太字で分かるため、タグは出さない。
           if (p.isDeafened)
-            const Icon(Icons.headset_off, size: 14, color: MvColors.textSoft)
+            Icon(Icons.headset_off, size: 14, color: colors.textSoft)
           else if (p.isMuted)
-            const Icon(Icons.mic_off, size: 14, color: MvColors.textSoft),
+            Icon(Icons.mic_off, size: 14, color: colors.textSoft),
         ],
       ),
     );

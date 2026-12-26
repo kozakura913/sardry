@@ -15,17 +15,19 @@ class SendError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, size: 14, color: MvColors.danger),
+          Icon(Icons.error_outline, size: 14, color: colors.danger),
           const SizedBox(width: 6),
           Text(
             l10n.chatSendFailed,
-            style: const TextStyle(color: MvColors.danger, fontSize: 12),
+            style: TextStyle(color: colors.danger, fontSize: 12),
           ),
           TextButton(
             onPressed: () => unawaited(

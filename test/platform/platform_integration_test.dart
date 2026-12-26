@@ -18,6 +18,7 @@ import 'package:sardry/features/voice/voice_models.dart';
 import 'package:sardry/features/voice/voice_providers.dart';
 import 'package:sardry/platform/android_call_service.dart';
 import 'package:sardry/platform/desktop_shell.dart';
+import 'package:sardry/platform/keep_screen_on.dart';
 import 'package:sardry/platform/notification_settings.dart';
 import 'package:sardry/platform/notifications.dart';
 import 'package:sardry/platform/platform_init.dart';
@@ -99,6 +100,21 @@ class _FakeAndroidCallService extends AndroidCallService {
   Future<void> dispose() async {}
 }
 
+class _FakeKeepScreenOn extends KeepScreenOn {
+  final enabledCalls = <bool>[];
+  int disposeCount = 0;
+
+  @override
+  Future<void> setEnabled(bool enabled) async {
+    enabledCalls.add(enabled);
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposeCount++;
+  }
+}
+
 class _FakeNotificationService extends NotificationService {
   _FakeNotificationService(Client client)
     : super(
@@ -144,7 +160,7 @@ SpaceRoomsChunk$2 _chunk(String roomId, String name) =>
 void main() {
   const spaceId = '!space:example.org';
   const roomId = '!voice:example.org';
-  const unjoinedChannelId = '!unjoined:example.org';
+  const unjoinedRoomId = '!unjoined:example.org';
 
   late _MockClient client;
   late _MockRoom room;
@@ -152,6 +168,7 @@ void main() {
   late _FakeDesktopShell desktop;
   late _FakeAndroidCallService android;
   late _FakeNotificationService notifications;
+  late _FakeKeepScreenOn keepScreenOn;
   late StreamController<int> syncTicks;
   late StreamController<VoiceCallState> callStates;
   late CachedStreamController<({String roomId, StrippedStateEvent state})>
@@ -169,12 +186,13 @@ void main() {
     desktop = _FakeDesktopShell();
     android = _FakeAndroidCallService();
     notifications = _FakeNotificationService(client);
+    keepScreenOn = _FakeKeepScreenOn();
     syncTicks = StreamController<int>.broadcast();
     callStates = StreamController<VoiceCallState>.broadcast();
     roomStateController = CachedStreamController();
 
     when(() => room.id).thenReturn(const RoomId(roomId));
-    when(() => room.getLocalizedDisplayname()).thenReturn('旧チャンネル');
+    when(() => room.getLocalizedDisplayname()).thenReturn('旧ルーム');
     when(() => client.getRoomById(any())).thenAnswer((invocation) {
       final id = invocation.positionalArguments.first as RoomId;
       return id == const RoomId(roomId) ? room : null;
@@ -201,6 +219,7 @@ void main() {
           desktop: desktop,
           android: android,
           notifications: notifications,
+          keepScreenOn: keepScreenOn,
           child: const SizedBox.shrink(),
         ),
       ),
@@ -213,102 +232,144 @@ void main() {
     roomId: roomId,
   );
 
-  testWidgets('sync tick で通話中ルーム名が変わったらデスクトップの update が新しい名前で呼ばれる', (
-    tester,
-  ) async {
-    var currentName = '旧チャンネル';
-    when(() => room.getLocalizedDisplayname()).thenAnswer((_) => currentName);
+  testWidgets(
+    'sync tick で通話中ルーム名が変わったらデスクトップと Android の update が新しい名前で呼ばれ、変わっていなければ追加更新しない',
+    (tester) async {
+      var currentName = '旧ルーム';
+      when(() => room.getLocalizedDisplayname()).thenAnswer((_) => currentName);
 
-    final container = ProviderContainer(
-      overrides: [
-        clientProvider.overrideWithValue(client),
-        voiceControllerProvider.overrideWithValue(voiceController),
-        loginStateProvider.overrideWithValue(
-          const AsyncData(LoginState.loggedIn),
-        ),
-        syncTickProvider.overrideWith((ref) => syncTicks.stream),
-        voiceCallStateProvider.overrideWith((ref) => callStates.stream),
-      ],
+      final container = ProviderContainer(
+        overrides: [
+          clientProvider.overrideWithValue(client),
+          voiceControllerProvider.overrideWithValue(voiceController),
+          loginStateProvider.overrideWithValue(
+            const AsyncData(LoginState.loggedIn),
+          ),
+          syncTickProvider.overrideWith((ref) => syncTicks.stream),
+          voiceCallStateProvider.overrideWith((ref) => callStates.stream),
+        ],
+      );
+      await pumpIntegration(tester, container);
+
+      callStates.add(connectedCall);
+      await tester.pumpAndSettle();
+      expect(desktop.updates.map((s) => s.roomName).toList(), ['旧ルーム']);
+      expect(android.updates.map((s) => s.roomName).toList(), ['旧ルーム']);
+
+      desktop.updates.clear();
+      android.updates.clear();
+      currentName = '新ルーム';
+      syncTicks.add(1);
+      await tester.pumpAndSettle();
+      expect(desktop.updates.map((s) => s.roomName).toList(), ['新ルーム']);
+      expect(android.updates.map((s) => s.roomName).toList(), ['新ルーム']);
+      expect(android.updates.single.inCall, isTrue);
+
+      // ルーム名が変わっていない sync tick では追加の update を呼ばない。
+      desktop.updates.clear();
+      android.updates.clear();
+      syncTicks.add(2);
+      await tester.pumpAndSettle();
+      expect(desktop.updates, isEmpty);
+      expect(android.updates, isEmpty);
+    },
+  );
+
+  group('画面常時点灯', () {
+    const stream = VoiceVideoStream(
+      streamId: 'stream-1',
+      userId: '@alice:example.org',
+      deviceId: 'DEVICE',
+      displayName: 'Alice',
+      source: VoiceVideoSource.screenShare,
     );
-    await pumpIntegration(tester, container);
 
-    callStates.add(connectedCall);
-    await tester.pumpAndSettle();
-    expect(desktop.updates.map((s) => s.roomName).toList(), ['旧チャンネル']);
-
-    desktop.updates.clear();
-    currentName = '新チャンネル';
-    syncTicks.add(1);
-    await tester.pumpAndSettle();
-    expect(desktop.updates.map((s) => s.roomName).toList(), ['新チャンネル']);
-
-    // ルーム名が変わっていない sync tick では追加の update を呼ばない。
-    syncTicks.add(2);
-    await tester.pumpAndSettle();
-    expect(desktop.updates.map((s) => s.roomName).toList(), ['新チャンネル']);
-  });
-
-  testWidgets('sync tick で通話中ルーム名が変わったら Android の update が新しい名前で呼ばれる', (
-    tester,
-  ) async {
-    var currentName = '旧チャンネル';
-    when(() => room.getLocalizedDisplayname()).thenAnswer((_) => currentName);
-
-    final container = ProviderContainer(
-      overrides: [
-        clientProvider.overrideWithValue(client),
-        voiceControllerProvider.overrideWithValue(voiceController),
-        loginStateProvider.overrideWithValue(
-          const AsyncData(LoginState.loggedIn),
-        ),
-        syncTickProvider.overrideWith((ref) => syncTicks.stream),
-        voiceCallStateProvider.overrideWith((ref) => callStates.stream),
-      ],
+    VoiceCallState watchingCall({bool watching = true}) => VoiceCallState(
+      status: VoiceConnectionStatus.connected,
+      roomId: roomId,
+      videoStreams: const [stream],
+      watchedStreamIds: watching ? const {'stream-1'} : const {},
     );
-    await pumpIntegration(tester, container);
 
-    callStates.add(connectedCall);
-    await tester.pumpAndSettle();
-    expect(android.updates.map((s) => s.roomName).toList(), ['旧チャンネル']);
+    testWidgets('マウント時点ですでに視聴中なら有効にする', (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          clientProvider.overrideWithValue(client),
+          voiceControllerProvider.overrideWithValue(voiceController),
+          loginStateProvider.overrideWithValue(
+            const AsyncData(LoginState.loggedIn),
+          ),
+          syncTickProvider.overrideWith((ref) => syncTicks.stream),
+          voiceCallStateProvider.overrideWithValue(AsyncData(watchingCall())),
+        ],
+      );
+      container
+          .read(navProvider.notifier)
+          .openRoom(roomId, view: MainView.voice);
 
-    android.updates.clear();
-    currentName = '新チャンネル';
-    syncTicks.add(1);
-    await tester.pumpAndSettle();
-    expect(android.updates.map((s) => s.roomName).toList(), ['新チャンネル']);
-    expect(android.updates.single.inCall, isTrue);
+      await pumpIntegration(tester, container);
 
-    // ルーム名が変わっていない sync tick では追加の update を呼ばない。
-    syncTicks.add(2);
-    await tester.pumpAndSettle();
-    expect(android.updates.map((s) => s.roomName).toList(), ['新チャンネル']);
-  });
+      expect(keepScreenOn.enabledCalls, [true]);
+    });
 
-  testWidgets('ルーム名が変わっていない sync tick では update が追加で呼ばれない', (tester) async {
-    final container = ProviderContainer(
-      overrides: [
-        clientProvider.overrideWithValue(client),
-        voiceControllerProvider.overrideWithValue(voiceController),
-        loginStateProvider.overrideWithValue(
-          const AsyncData(LoginState.loggedIn),
-        ),
-        syncTickProvider.overrideWith((ref) => syncTicks.stream),
-        voiceCallStateProvider.overrideWith((ref) => callStates.stream),
-      ],
-    );
-    await pumpIntegration(tester, container);
+    testWidgets('視聴開始・画面切替・視聴終了・通話切断・破棄に連動する', (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          clientProvider.overrideWithValue(client),
+          voiceControllerProvider.overrideWithValue(voiceController),
+          loginStateProvider.overrideWithValue(
+            const AsyncData(LoginState.loggedIn),
+          ),
+          syncTickProvider.overrideWith((ref) => syncTicks.stream),
+          voiceCallStateProvider.overrideWith((ref) => callStates.stream),
+        ],
+      );
+      await pumpIntegration(tester, container);
+      container
+          .read(navProvider.notifier)
+          .openRoom(roomId, view: MainView.voice);
+      await tester.pumpAndSettle();
+      keepScreenOn.enabledCalls.clear();
 
-    callStates.add(connectedCall);
-    await tester.pumpAndSettle();
-    desktop.updates.clear();
-    android.updates.clear();
+      // 視聴開始 → テキスト切替 → ボイス復帰 → 別ルーム移動 → 復帰
+      callStates.add(watchingCall());
+      await tester.pumpAndSettle();
+      container.read(navProvider.notifier).setMainView(MainView.chat);
+      await tester.pumpAndSettle();
+      container.read(navProvider.notifier).setMainView(MainView.voice);
+      await tester.pumpAndSettle();
+      container
+          .read(navProvider.notifier)
+          .openRoom('!other:example.org', view: MainView.voice);
+      await tester.pumpAndSettle();
+      container
+          .read(navProvider.notifier)
+          .openRoom(roomId, view: MainView.voice);
+      await tester.pumpAndSettle();
 
-    syncTicks.add(1);
-    syncTicks.add(2);
-    await tester.pumpAndSettle();
+      // 視聴終了 → 再視聴 → 通話切断
+      callStates.add(watchingCall(watching: false));
+      await tester.pumpAndSettle();
+      callStates.add(watchingCall());
+      await tester.pumpAndSettle();
+      callStates.add(const VoiceCallState());
+      await tester.pumpAndSettle();
 
-    expect(desktop.updates, isEmpty);
-    expect(android.updates, isEmpty);
+      expect(keepScreenOn.enabledCalls, [
+        true,
+        false,
+        true,
+        false,
+        true,
+        false,
+        true,
+        false,
+      ]);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(keepScreenOn.disposeCount, 1);
+    });
   });
 
   testWidgets('アプリ復帰時に選択中スペースの階層キャッシュを再取得する', (tester) async {
@@ -322,7 +383,7 @@ void main() {
     ).thenAnswer((_) async {
       callCount++;
       return GetSpaceHierarchyResponse(
-        rooms: [_chunk(unjoinedChannelId, 'チャンネル$callCount')],
+        rooms: [_chunk(unjoinedRoomId, 'ルーム$callCount')],
       );
     });
 
@@ -349,8 +410,8 @@ void main() {
     expect(
       (await container.read(
         spaceHierarchyProvider(spaceId).future,
-      ))[unjoinedChannelId]?.name,
-      'チャンネル1',
+      ))[unjoinedRoomId]?.name,
+      'ルーム1',
     );
     expect(callCount, 1);
 
@@ -361,9 +422,9 @@ void main() {
     expect(
       container
           .read(spaceHierarchyProvider(spaceId))
-          .value?[unjoinedChannelId]
+          .value?[unjoinedRoomId]
           ?.name,
-      'チャンネル2',
+      'ルーム2',
     );
   });
 }

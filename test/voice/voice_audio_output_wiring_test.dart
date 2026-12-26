@@ -17,7 +17,19 @@ import 'package:sardry/features/voice/rtc/call_membership_models.dart';
 import 'package:sardry/features/voice/rtc/livekit_token.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_models.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FakeDb extends Fake implements DatabaseApi {}
+
+class _TestClient extends Client {
+  _TestClient(super.name) : super(database: _FakeDb()) {
+    userID = const UserId('@me:example.org');
+    homeserver = Uri.parse('https://hs.example.org');
+    accessToken = 'token';
+  }
+
+  @override
+  DeviceId? get deviceID => const DeviceId('DEV0');
+}
 
 class _MockMatrixRoom extends Mock implements Room {}
 
@@ -40,7 +52,6 @@ void main() {
   final pulseDefault = _output('default: Speakers', 'default: Speakers');
 
   setUpAll(() {
-    sqfliteFfiInit();
     registerFallbackValue(_MockMatrixRoom());
     registerFallbackValue(_MockLkRoom());
     registerFallbackValue(_MockEventsListener());
@@ -113,29 +124,8 @@ void main() {
   group('VoiceController.join の出力デバイス適用', () {
     late Client client;
 
-    setUp(() async {
-      client = Client(
-        'audio-output-wiring-test',
-        database: await MatrixSdkDatabase.init(
-          'audio_output_wiring_${DateTime.now().microsecondsSinceEpoch}',
-          database: await databaseFactoryFfi.openDatabase(
-            ':memory:',
-            options: OpenDatabaseOptions(singleInstance: false),
-          ),
-          sqfliteFactory: databaseFactoryFfi,
-        ),
-      );
-      await client.init(
-        newUserID: const UserId('@me:example.org'),
-        newDeviceID: const DeviceId('DEV0'),
-        waitForFirstSync: false,
-      );
-      client.homeserver = Uri.parse('https://hs.example.org');
-      client.accessToken = 'token';
-    });
-
-    tearDown(() async {
-      await client.dispose(closeDatabase: true);
+    setUp(() {
+      client = _TestClient('audio-output-wiring-test');
     });
 
     test('join 時に applyToRoom を出力デバイス ID 付きで呼ぶ', () async {

@@ -28,49 +28,28 @@ void main() {
     ConnectivityPlatform.instance = originalPlatform;
   });
 
-  group('DesktopConnectivityPlatform', () {
-    test('checkConnectivity は常に other を返す', () async {
-      final platform = DesktopConnectivityPlatform();
+  test('DesktopConnectivityPlatform は常に other を返し、イベントを発行しない', () async {
+    final platform = DesktopConnectivityPlatform();
 
-      expect(await platform.checkConnectivity(), [ConnectivityResult.other]);
-      expect(await platform.checkConnectivity(), [ConnectivityResult.other]);
-    });
-
-    test('onConnectivityChanged はイベントを発行せず完了する', () async {
-      final platform = DesktopConnectivityPlatform();
-
-      expect(await platform.onConnectivityChanged.toList(), isEmpty);
-    });
+    expect(await platform.checkConnectivity(), [ConnectivityResult.other]);
+    expect(await platform.checkConnectivity(), [ConnectivityResult.other]);
+    expect(await platform.onConnectivityChanged.toList(), isEmpty);
   });
 
-  group('installDesktopConnectivityPlatform', () {
-    test('非モバイル環境では固定実装に差し替える', () {
-      final fake = _FakeConnectivityPlatform();
-      ConnectivityPlatform.instance = fake;
+  test('installDesktopConnectivityPlatform は非モバイルだけ固定実装に差し替える', () async {
+    final fake = _FakeConnectivityPlatform();
+    ConnectivityPlatform.instance = fake;
+    installDesktopConnectivityPlatform(isMobile: false);
 
-      installDesktopConnectivityPlatform(isMobile: false);
+    expect(ConnectivityPlatform.instance, isA<DesktopConnectivityPlatform>());
+    expect(identical(ConnectivityPlatform.instance, fake), isFalse);
 
-      expect(ConnectivityPlatform.instance, isA<DesktopConnectivityPlatform>());
-      expect(identical(ConnectivityPlatform.instance, fake), isFalse);
-    });
+    final connectivity = Connectivity();
+    expect(await connectivity.checkConnectivity(), [ConnectivityResult.other]);
+    expect(await connectivity.onConnectivityChanged.toList(), isEmpty);
 
-    test('モバイル環境では既存の実装を上書きしない', () {
-      final fake = _FakeConnectivityPlatform();
-      ConnectivityPlatform.instance = fake;
-
-      installDesktopConnectivityPlatform(isMobile: true);
-
-      expect(identical(ConnectivityPlatform.instance, fake), isTrue);
-    });
-
-    test('差し替え後は Connectivity 経由でも固定結果になる', () async {
-      installDesktopConnectivityPlatform(isMobile: false);
-
-      final connectivity = Connectivity();
-      expect(await connectivity.checkConnectivity(), [
-        ConnectivityResult.other,
-      ]);
-      expect(await connectivity.onConnectivityChanged.toList(), isEmpty);
-    });
+    ConnectivityPlatform.instance = fake;
+    installDesktopConnectivityPlatform(isMobile: true);
+    expect(identical(ConnectivityPlatform.instance, fake), isTrue);
   });
 }
