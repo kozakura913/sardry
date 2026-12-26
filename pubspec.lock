@@ -622,9 +622,9 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "74d6b1403361d36a34da5f9d2e88a08baa351e00"
-      resolved-ref: "74d6b1403361d36a34da5f9d2e88a08baa351e00"
-      url: "https://github.com/sardry-dev/flutter-webrtc.git"
+      ref: "6d417eb65c8dabb346e9f0b59cf8fa395e087df1"
+      resolved-ref: "6d417eb65c8dabb346e9f0b59cf8fa395e087df1"
+      url: "https://github.com/kozakura913/flutter-webrtc.git"
     source: git
     version: "1.7.0"
   freezed:
@@ -846,7 +846,7 @@ packages:
     source: hosted
     version: "0.16.0"
   logger:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: logger
       sha256: "2a0dc097e7b01d942475bdd552356db2d0f768b05540bd4b2b53f1840f2239a7"

@@ -99,7 +99,7 @@ class _StreamStageTileState extends ConsumerState<StreamStageTile> {
   Widget _buildVideo(VoiceController controller) {
     final stream = widget.stream;
     final colors = context.appColors;
-    final video = buildLivekitVideo(context, controller, stream);
+    final video = buildStreamVideo(ref, context, controller, stream);
     if (!widget.zoomable) {
       return GestureDetector(
         behavior: HitTestBehavior.opaque,

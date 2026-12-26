@@ -1131,6 +1131,8 @@
   "voiceErrorScreenShareSourceNotFound": "共有する画面が見つかりません",
   "voiceErrorScreenShareUnavailable": "画面共有を開始できません",
   "voiceErrorScreenSharePublishFailed": "画面共有の配信に失敗しました",
+  "voiceErrorScreenShareCodecUnsupported": "配信サーバーがその映像コーデックを許可していないため、そのまま配信できませんでした",
+  "voiceErrorScreenSharePeerDisconnected": "OBS の配信が終わりました",
   "voiceScreenSharePickerTitle": "画面を共有",
   "voiceScreenShareStart": "画面共有を開始",
   "voiceScreenShareStop": "画面共有を停止",
@@ -1203,6 +1205,138 @@
   "voiceScreenShareApplyNote": "解像度・システム音声・カーソル・コーデックとフレームレートの引き上げは次回の共有開始時、ビットレートとフレームレートの引き下げは配信中にも反映されます",
   "voiceScreenShareCodecTitle": "コーデック",
   "voiceScreenShareCodecNote": "どれも CPU でエンコードします。VP9 は同じビットレートでも VP8 よりきれいになりやすい代わりに、CPU の負荷が上がります。サーバーが対応していないコーデックは自動で別のコーデックに切り替わります",
+  "voiceWhipTab": "OBS (WHIP)",
+  "voiceWhipIdle": "OBS の配信開始を待っています",
+  "voiceWhipConnecting": "OBS に接続しています",
+  "voiceWhipConnected": "接続済み。最初のキーフレームを待機中です",
+  "voiceWhipStreaming": "OBS から映像を受信中",
+  "voiceWhipStatResolution": "解像度",
+  "voiceWhipStatFrames": "受信フレーム",
+  "@voiceWhipStatFrames": {
+    "description": "WHIP リレーが転送した受信フレーム数"
+  },
+  "voiceWhipStatKeyFrames": "キーフレーム",
+  "@voiceWhipStatKeyFrames": {
+    "description": "WHIP リレーが転送したキーフレーム数"
+  },
+  "voiceWhipStatCodec": "コーデック",
+  "voiceWhipStatAudio": "音声",
+  "voiceWhipStatSendCodec": "配信コーデック",
+  "@voiceWhipStatSendCodec": {
+    "description": "LiveKit への配信で実際に使われているコーデック"
+  },
+  "voiceWhipStatSendEncoder": "配信エンコーダー",
+  "@voiceWhipStatSendEncoder": {
+    "description": "LiveKit 配信側の libwebrtc エンコーダー実装名"
+  },
+  "voiceWhipStatSendFrames": "送信フレーム",
+  "@voiceWhipStatSendFrames": {
+    "description": "LiveKit へ送信済みの映像フレーム数"
+  },
+  "voiceWhipStatSendFps": "配信 FPS",
+  "@voiceWhipStatSendFps": {
+    "description": "LiveKit 配信側の直近フレームレート"
+  },
+  "voiceWhipStatSendGap": "未送信フレーム",
+  "@voiceWhipStatSendGap": {
+    "description": "リレーが受信したが配信側に送信されなかったフレーム数 (受信 - 送信)"
+  },
+  "voiceWhipStatSendPli": "PLI 受信",
+  "@voiceWhipStatSendPli": {
+    "description": "配信側が視聴側 (SFU 経由) から受けた PLI 数"
+  },
+  "voiceWhipStatSendFir": "FIR 受信",
+  "@voiceWhipStatSendFir": {
+    "description": "配信側が視聴側 (SFU 経由) から受けた FIR 数"
+  },
+  "voiceWhipStatSendNack": "NACK 受信",
+  "@voiceWhipStatSendNack": {
+    "description": "配信側が視聴側 (SFU 経由) から受けた NACK 数"
+  },
+  "voiceWhipStatSendRetx": "再送パケット",
+  "@voiceWhipStatSendRetx": {
+    "description": "RTX で再送したパケット数"
+  },
+  "voiceWhipStatSendHugeFrames": "超大型フレーム",
+  "@voiceWhipStatSendHugeFrames": {
+    "description": "単一フレームとして異常に大きく送信されたフレーム数"
+  },
+  "voiceWhipStatSendTargetBitrate": "目標ビットレート",
+  "@voiceWhipStatSendTargetBitrate": {
+    "description": "配信側のエンコーダーへ提示されている目標ビットレート"
+  },
+  "voiceWhipSendStatsMissing": "配信側の統計が読めません (共有が開始されていないか、停止中です)",
+  "@voiceWhipSendStatsMissing": {
+    "description": "LiveKit 配信側の統計 (outbound-rtp) が読めないときの補足"
+  },
+  "voiceWhipAudioYes": "あり",
+  "voiceWhipAudioNo": "なし",
+  "voiceWhipNoAudioNote": "音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）",
+  "voiceWhipRequestKeyFrame": "キーフレームを要求",
+  "@voiceWhipRequestKeyFrame": {
+    "description": "OBS にキーフレームを要求するボタン"
+  },
+  "voiceWhipDroppedWarning": "リレーで {dropped} フレームが破棄されています",
+  "@voiceWhipDroppedWarning": {
+    "description": "WHIP パススルーのリレーでフレームが捨てられている警告",
+    "placeholders": {
+      "dropped": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceWhipEndedStopped": "OBS 入力を終了しました",
+  "voiceWhipEndedConnectionFailed": "OBS との接続が切れました",
+  "voiceWhipEndedAudioFailed": "OBS の音声を中継できませんでした。音声なしで共有します",
+  "voiceWhipEndedSetupFailed": "OBS とのセッション確立に失敗しました",
+  "voiceWhipErrorPortInUse": "ポート {port} はすでに使われています",
+  "@voiceWhipErrorPortInUse": {
+    "description": "WHIP サーバーのポート競合エラー",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceWhipSettingsTitle": "OBS 入力 (WHIP)",
+  "voiceWhipSettingsDescription": "OBS の WHIP 配信を受け取り、再エンコードせずに画面共有として中継します",
+  "voiceWhipUrlTitle": "WHIP URL",
+  "voiceWhipTokenTitle": "ベアラートークン",
+  "voiceWhipTokenRegenerate": "トークンを作り直す",
+  "voiceWhipTokenRegenerateNote": "作り直したあとは OBS 側にも貼り直しが必要です",
+  "voiceWhipTokenCopied": "トークンをコピーしました",
+  "voiceWhipPortTitle": "ポート",
+  "voiceWhipPortSave": "ポートを保存",
+  "voiceWhipListening": "127.0.0.1:{port} で待ち受けています",
+  "@voiceWhipListening": {
+    "description": "WHIP サーバーの待受け中表示",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "voiceWhipNotListening": "WHIP サーバーは待機していません。通話中に OBS (WHIP) タブを開いている間だけ待ち受けます",
+  "voiceWhipRecommendedTitle": "OBS の推奨設定",
+  "voiceWhipRecommendedBody": "配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートとフレームレートは OBS に準拠) / 音声: Opus",
+  "voiceWhipPreviewTitle": "OBS 入力のプレビュー",
+  "voiceWhipPreviewSub": "OBS の配信開始待ちと共有中の自分のタイルで受信映像を表示します。表示中はデコードするため CPU を使います",
+  "voiceWhipPreviewOff": "プレビューは設定でオフになっています",
+  "voiceWhipPreviewWaiting": "OBS の配信を待っています",
+  "voiceWhipPreviewStarting": "最初のフレームを待機中",
+  "voiceWhipPreviewFailed": "プレビューを開始できませんでした",
+  "voiceWhipStatsTitle": "統計",
+  "@voiceWhipStatsTitle": {
+    "description": "画面共有設定の WHIP 統計節"
+  },
+  "voiceWhipStatsDescription": "WHIP セッション中は受信と配信のカウンタを定期的に読み直します",
+  "@voiceWhipStatsDescription": {
+    "description": "WHIP 統計節の説明"
+  },
+  "voiceWhipNoStats": "統計はまだありません",
+  "@voiceWhipNoStats": {
+    "description": "WHIP 統計がまだ取得できないときの表示"
+  },
   "voicePttShortcut": "PTT ショートカット",
   "voicePttPressKey": "キーを押してください…",
   "voicePttAndroidNote": "※ Android では通話画面の PTT ボタンを使います",

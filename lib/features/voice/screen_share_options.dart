@@ -7,6 +7,7 @@
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'broadcast_settings.dart';
+import 'whip/whip_models.dart';
 
 /// [lk.ScreenShareCaptureOptions] に画面共有独自の制約（解像度上限・カーソル）を足したもの。
 ///
@@ -129,11 +130,64 @@ lk.VideoParameters _screenShareVideoParameters(
     lk.VideoParametersPresets.screenShareH2160FPS30,
 };
 
+/// エンコード済みリレーのソース ID の接頭辞 (flutter-webrtc 側と共通)。
+const String kWhipRelaySourcePrefix = 'whip-relay:';
+
+/// [sourceId] が WHIP のエンコード済みリレーのソース ID かどうか。
+bool isWhipRelaySourceId(String sourceId) =>
+    sourceId.startsWith(kWhipRelaySourcePrefix);
+
+/// WHIP パススルー配信のビットレート上限 (bps)。
+///
+/// ビットレートは OBS 側の設定に従うため、アプリからは制御しない。ここには
+/// 現実的な OBS の出力を大きく上回る値を置くだけでよい。
+///
+/// `RtpEncodingParameters.maxBitrate` を未指定にすると、libwebrtc は
+/// 960x540 を超える映像で既定の 2500 kbps を適用する
+/// (`EncoderStreamFactory::CreateDefaultVideoStreams`)。そのため「指定しない」
+/// ことは無制限を意味しない。
+///
+/// 一方、livekit_client 2.15.0 は画面共有だけ 1 Mbps のスタートビットレート
+/// 上限を免除し、初回オファーの SDP に `x-google-start-bitrate` として
+/// maxBitrate の 90% を書き込む。100 Mbps では 90,000 kbps になり初期の
+/// 帯域推定を過大にするため、一般的な OBS の出力をカバーしつつ
+/// `kMaxScreenShareBitrateKbps` (20 Mbps) を上回る 30 Mbps に抑える。
+const int kWhipPassthroughMaxBitrate = 30 * 1000 * 1000;
+
+/// WHIP パススルー配信に使うフレームレートの上限。
+///
+/// `VideoEncoding.maxFramerate` は必須で、パススルーではフレームレートを
+/// 制御しない。OBS 側が出す値を常に上回る大きな値を置き、フレームを
+/// 落とさないようにするだけでよい。
+const int kWhipPassthroughMaxFramerate = 240;
+
+/// WHIP パススルー配信で AV1 に求める scalabilityMode。
+///
+/// livekit_client は AV1 の画面共有で常に `L1T3` を指定するが、パススルー
+/// エンコーダーは単一の空間・時間レイヤーしか転送できない。libwebrtc が
+/// `QueryCodecSupport` のスケーラビリティ情報 (フォークは L1T1 だけを広告)
+/// を見て `L1T3` → `L1T1` へ自動補正するため、アプリ側での補正は不要。
+const String kWhipPassthroughScalabilityMode = 'L1T1';
+
 /// [BroadcastSettings] から画面共有のキャプチャオプションを組み立てる。
+///
+/// [whipAudio] は WHIP のリレーソースを使うときに音声を付けるかどうか。
+/// リレー由来のソースはキャプチャではなく転送なので、解像度上限・カーソル・
+/// フレームレートは付けられない (ネイティブ側でも無視される)。
 MvScreenShareCaptureOptions buildScreenShareCaptureOptions(
   BroadcastSettings settings, {
   required String sourceId,
+  bool whipAudio = false,
 }) {
+  if (isWhipRelaySourceId(sourceId)) {
+    return MvScreenShareCaptureOptions(
+      sourceId: sourceId,
+      params: lk.VideoParametersPresets.screenShareH1080FPS30,
+      captureScreenAudio: whipAudio,
+      // 解像度上限はつけない (リレーはスケールできない)。
+      showCursor: false,
+    );
+  }
   final resolution = settings.screenShareResolution;
   return MvScreenShareCaptureOptions(
     sourceId: sourceId,
@@ -154,16 +208,36 @@ MvScreenShareCaptureOptions buildScreenShareCaptureOptions(
 /// LiveKit の backup codec は無効にする。VP8 以外では既定で有効になり、再生できない
 /// 視聴者がいると VP8 も並行してエンコードする（エンコーダーが 2 つ動く）ため。
 /// サーバーが受け付けないコーデックは livekit_client が自動で受け付けるものに切り替える。
+///
+/// [codec] を渡すと WHIP のパススルー配信として組み立てる。ネゴシエートされた
+/// コーデックをそのまま指定し、バックアップコーデックを off、ビットレートと
+/// フレームレートは OBS の出力に任せるため実質無制限の値を置く。
+/// サイマルキャストと `maintainResolution` は通常の共有と同じ。
 lk.VideoPublishOptions buildScreenSharePublishOptions(
-  BroadcastSettings settings,
-) => lk.VideoPublishOptions(
-  simulcast: false,
-  videoCodec: settings.screenShareCodec.name,
-  backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
-  screenShareEncoding: lk.VideoEncoding(
-    maxBitrate:
-        clampScreenShareBitrateKbps(settings.screenShareBitrateKbps) * 1000,
-    maxFramerate: clampScreenShareFps(settings.screenShareFps),
-  ),
-  degradationPreference: lk.DegradationPreference.maintainResolution,
-);
+  BroadcastSettings settings, {
+  WhipVideoCodec? codec,
+}) {
+  if (codec != null) {
+    return lk.VideoPublishOptions(
+      simulcast: false,
+      videoCodec: codec.name,
+      backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
+      screenShareEncoding: const lk.VideoEncoding(
+        maxBitrate: kWhipPassthroughMaxBitrate,
+        maxFramerate: kWhipPassthroughMaxFramerate,
+      ),
+      degradationPreference: lk.DegradationPreference.maintainResolution,
+    );
+  }
+  return lk.VideoPublishOptions(
+    simulcast: false,
+    videoCodec: settings.screenShareCodec.name,
+    backupVideoCodec: const lk.BackupVideoCodec(enabled: false),
+    screenShareEncoding: lk.VideoEncoding(
+      maxBitrate:
+          clampScreenShareBitrateKbps(settings.screenShareBitrateKbps) * 1000,
+      maxFramerate: clampScreenShareFps(settings.screenShareFps),
+    ),
+    degradationPreference: lk.DegradationPreference.maintainResolution,
+  );
+}

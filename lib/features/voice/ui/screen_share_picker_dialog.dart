@@ -19,9 +19,11 @@ import '../broadcast_settings.dart';
 import '../voice_controller.dart';
 import '../voice_models.dart';
 import '../voice_providers.dart';
+import '../whip/whip_providers.dart';
 import 'screen_share_picker_controller.dart';
 import 'screen_share_picker_sections.dart';
 import 'screen_share_picker_state.dart';
+import 'screen_share_whip_tab.dart';
 
 export 'screen_share_picker_provider.dart';
 
@@ -29,15 +31,26 @@ export 'screen_share_picker_provider.dart';
 ///
 /// X11 / Windows では選んだソース（[source]）を返し、
 /// Wayland（OS ネイティブポータル）では事前取得済みトラック（[prepared]）を返す。
+/// 「OBS (WHIP)」タブでは共有開始の合図だけ返す（[whip] が true）。
 class ScreenSharePickerResult {
   const ScreenSharePickerResult.source(VoiceScreenShareSource this.source)
-    : prepared = null;
+    : prepared = null,
+      whip = false;
 
   const ScreenSharePickerResult.prepared(PreparedScreenShare this.prepared)
-    : source = null;
+    : source = null,
+      whip = false;
+
+  const ScreenSharePickerResult.whip()
+    : source = null,
+      prepared = null,
+      whip = true;
 
   final VoiceScreenShareSource? source;
   final PreparedScreenShare? prepared;
+
+  /// WHIP（OBS 入力）で共有を開始する合図。
+  final bool whip;
 }
 
 /// 画面共有のキャプチャ元を選ばせる。
@@ -72,6 +85,11 @@ class ScreenSharePickerDialog extends ConsumerWidget {
           .read(screenSharePickerControllerProvider.notifier)
           .releasePrepared(prepared);
     }
+    if (result.whip) {
+      // ダイアログを閉じたあともセッションと待受けを残す
+      // (共有が始まれば共有終了まで維持される)。
+      ref.read(whipRuntimeProvider.notifier).beginHandoff();
+    }
     Navigator.of(context).pop(result);
   }
 
@@ -80,6 +98,7 @@ class ScreenSharePickerDialog extends ConsumerWidget {
     final colors = context.appColors;
 
     final nativePicker = ref.watch(voiceScreenShareNativePickerProvider);
+    final whipSupported = ref.watch(whipInputSupportedProvider).value == true;
     final settings =
         ref.watch(broadcastSettingsProvider).value ?? const BroadcastSettings();
     final picker = ref.watch(screenSharePickerControllerProvider);
@@ -94,6 +113,7 @@ class ScreenSharePickerDialog extends ConsumerWidget {
     final nativeError = nativeState.error;
     final preparingNative = nativeState.isPreparing;
     final windowsTab = picker.windowsTab;
+    final whipTab = picker.whipTab;
     final selected = picker.selected;
 
     final visible = <VoiceScreenShareSource>[
@@ -103,8 +123,13 @@ class ScreenSharePickerDialog extends ConsumerWidget {
 
     // 開始できるのは、OS ネイティブポータル利用時は事前取得済みのとき、
     // それ以外は読み込みも失敗もしておらず選択中ソースがいま表示中のタブにあるとき。
+    // WHIP タブはセッションが配信中のとき。
     ScreenSharePickerResult? readyResult;
-    if (nativePicker) {
+    if (whipTab) {
+      if (ref.watch(whipRuntimeProvider).canStartShare) {
+        readyResult = const ScreenSharePickerResult.whip();
+      }
+    } else if (nativePicker) {
       if (!preparingNative && prepared != null) {
         readyResult = ScreenSharePickerResult.prepared(prepared);
       }
@@ -138,12 +163,16 @@ class ScreenSharePickerDialog extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const PickerHeader(),
-            if (!nativePicker)
+            if (!nativePicker || whipSupported)
               PickerTabs(
                 windowsTab: windowsTab,
                 loading: loading,
                 onTabSelected: controller.selectTab,
                 onReload: () => unawaited(controller.load()),
+                showSourceTabs: !nativePicker,
+                whipSupported: whipSupported,
+                whipTab: whipTab,
+                onWhipTabSelected: () => controller.selectWhipTab(true),
               ),
             const Divider(height: 1),
             Flexible(
@@ -151,7 +180,9 @@ class ScreenSharePickerDialog extends ConsumerWidget {
                 shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
                 children: [
-                  if (nativePicker)
+                  if (whipTab)
+                    const ScreenShareWhipTab()
+                  else if (nativePicker)
                     NativePickerSection(
                       prepared: prepared,
                       nativeError: nativeError,
@@ -173,32 +204,35 @@ class ScreenSharePickerDialog extends ConsumerWidget {
                     const SizedBox(height: 18),
                     const Divider(height: 1),
                   ],
-                  const SizedBox(height: 14),
-                  QuickSettings(
-                    settings: settings,
-                    onResolutionChanged: (resolution) =>
-                        controller.updateBroadcastSettings(
-                          (s) => s.copyWith(screenShareResolution: resolution),
-                          invalidatesPrepared:
-                              resolution != settings.screenShareResolution,
-                        ),
-                    onFpsChanged: (fps) => controller.updateBroadcastSettings(
-                      (s) => s.copyWith(screenShareFps: fps),
+                  if (!whipTab) ...[
+                    const SizedBox(height: 14),
+                    QuickSettings(
+                      settings: settings,
+                      onResolutionChanged: (resolution) =>
+                          controller.updateBroadcastSettings(
+                            (s) =>
+                                s.copyWith(screenShareResolution: resolution),
+                            invalidatesPrepared:
+                                resolution != settings.screenShareResolution,
+                          ),
+                      onFpsChanged: (fps) => controller.updateBroadcastSettings(
+                        (s) => s.copyWith(screenShareFps: fps),
+                      ),
+                      onBitrateChanged: (bitrate) =>
+                          controller.updateBroadcastSettings(
+                            (s) => s.copyWith(screenShareBitrateKbps: bitrate),
+                          ),
+                      onCodecChanged: (codec) =>
+                          controller.updateBroadcastSettings(
+                            (s) => s.copyWith(screenShareCodec: codec),
+                          ),
+                      onAudioChanged: (v) => controller.updateBroadcastSettings(
+                        (s) => s.copyWith(screenShareAudioEnabled: v),
+                        invalidatesPrepared:
+                            v != settings.screenShareAudioEnabled,
+                      ),
                     ),
-                    onBitrateChanged: (bitrate) =>
-                        controller.updateBroadcastSettings(
-                          (s) => s.copyWith(screenShareBitrateKbps: bitrate),
-                        ),
-                    onCodecChanged: (codec) =>
-                        controller.updateBroadcastSettings(
-                          (s) => s.copyWith(screenShareCodec: codec),
-                        ),
-                    onAudioChanged: (v) => controller.updateBroadcastSettings(
-                      (s) => s.copyWith(screenShareAudioEnabled: v),
-                      invalidatesPrepared:
-                          v != settings.screenShareAudioEnabled,
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),

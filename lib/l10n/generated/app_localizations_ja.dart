@@ -1638,6 +1638,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceErrorScreenSharePublishFailed => '画面共有の配信に失敗しました';
 
   @override
+  String get voiceErrorScreenShareCodecUnsupported =>
+      '配信サーバーがその映像コーデックを許可していないため、そのまま配信できませんでした';
+
+  @override
+  String get voiceErrorScreenSharePeerDisconnected => 'OBS の配信が終わりました';
+
+  @override
   String get voiceScreenSharePickerTitle => '画面を共有';
 
   @override
@@ -1767,6 +1774,179 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get voiceScreenShareCodecNote =>
       'どれも CPU でエンコードします。VP9 は同じビットレートでも VP8 よりきれいになりやすい代わりに、CPU の負荷が上がります。サーバーが対応していないコーデックは自動で別のコーデックに切り替わります';
+
+  @override
+  String get voiceWhipTab => 'OBS (WHIP)';
+
+  @override
+  String get voiceWhipIdle => 'OBS の配信開始を待っています';
+
+  @override
+  String get voiceWhipConnecting => 'OBS に接続しています';
+
+  @override
+  String get voiceWhipConnected => '接続済み。最初のキーフレームを待機中です';
+
+  @override
+  String get voiceWhipStreaming => 'OBS から映像を受信中';
+
+  @override
+  String get voiceWhipStatResolution => '解像度';
+
+  @override
+  String get voiceWhipStatFrames => '受信フレーム';
+
+  @override
+  String get voiceWhipStatKeyFrames => 'キーフレーム';
+
+  @override
+  String get voiceWhipStatCodec => 'コーデック';
+
+  @override
+  String get voiceWhipStatAudio => '音声';
+
+  @override
+  String get voiceWhipStatSendCodec => '配信コーデック';
+
+  @override
+  String get voiceWhipStatSendEncoder => '配信エンコーダー';
+
+  @override
+  String get voiceWhipStatSendFrames => '送信フレーム';
+
+  @override
+  String get voiceWhipStatSendFps => '配信 FPS';
+
+  @override
+  String get voiceWhipStatSendGap => '未送信フレーム';
+
+  @override
+  String get voiceWhipStatSendPli => 'PLI 受信';
+
+  @override
+  String get voiceWhipStatSendFir => 'FIR 受信';
+
+  @override
+  String get voiceWhipStatSendNack => 'NACK 受信';
+
+  @override
+  String get voiceWhipStatSendRetx => '再送パケット';
+
+  @override
+  String get voiceWhipStatSendHugeFrames => '超大型フレーム';
+
+  @override
+  String get voiceWhipStatSendTargetBitrate => '目標ビットレート';
+
+  @override
+  String get voiceWhipSendStatsMissing => '配信側の統計が読めません (共有が開始されていないか、停止中です)';
+
+  @override
+  String get voiceWhipAudioYes => 'あり';
+
+  @override
+  String get voiceWhipAudioNo => 'なし';
+
+  @override
+  String get voiceWhipNoAudioNote =>
+      '音声なしで共有します（OBS が音声を送っていないか、音声のリレーを作れませんでした）';
+
+  @override
+  String get voiceWhipRequestKeyFrame => 'キーフレームを要求';
+
+  @override
+  String voiceWhipDroppedWarning(int dropped) {
+    return 'リレーで $dropped フレームが破棄されています';
+  }
+
+  @override
+  String get voiceWhipEndedStopped => 'OBS 入力を終了しました';
+
+  @override
+  String get voiceWhipEndedConnectionFailed => 'OBS との接続が切れました';
+
+  @override
+  String get voiceWhipEndedAudioFailed => 'OBS の音声を中継できませんでした。音声なしで共有します';
+
+  @override
+  String get voiceWhipEndedSetupFailed => 'OBS とのセッション確立に失敗しました';
+
+  @override
+  String voiceWhipErrorPortInUse(int port) {
+    return 'ポート $port はすでに使われています';
+  }
+
+  @override
+  String get voiceWhipSettingsTitle => 'OBS 入力 (WHIP)';
+
+  @override
+  String get voiceWhipSettingsDescription =>
+      'OBS の WHIP 配信を受け取り、再エンコードせずに画面共有として中継します';
+
+  @override
+  String get voiceWhipUrlTitle => 'WHIP URL';
+
+  @override
+  String get voiceWhipTokenTitle => 'ベアラートークン';
+
+  @override
+  String get voiceWhipTokenRegenerate => 'トークンを作り直す';
+
+  @override
+  String get voiceWhipTokenRegenerateNote => '作り直したあとは OBS 側にも貼り直しが必要です';
+
+  @override
+  String get voiceWhipTokenCopied => 'トークンをコピーしました';
+
+  @override
+  String get voiceWhipPortTitle => 'ポート';
+
+  @override
+  String get voiceWhipPortSave => 'ポートを保存';
+
+  @override
+  String voiceWhipListening(int port) {
+    return '127.0.0.1:$port で待ち受けています';
+  }
+
+  @override
+  String get voiceWhipNotListening =>
+      'WHIP サーバーは待機していません。通話中に OBS (WHIP) タブを開いている間だけ待ち受けます';
+
+  @override
+  String get voiceWhipRecommendedTitle => 'OBS の推奨設定';
+
+  @override
+  String get voiceWhipRecommendedBody =>
+      '配信サービス: WHIP / 映像: H.264 か AV1 (CBR、キーフレーム間隔 1〜2 秒、ビットレートとフレームレートは OBS に準拠) / 音声: Opus';
+
+  @override
+  String get voiceWhipPreviewTitle => 'OBS 入力のプレビュー';
+
+  @override
+  String get voiceWhipPreviewSub =>
+      'OBS の配信開始待ちと共有中の自分のタイルで受信映像を表示します。表示中はデコードするため CPU を使います';
+
+  @override
+  String get voiceWhipPreviewOff => 'プレビューは設定でオフになっています';
+
+  @override
+  String get voiceWhipPreviewWaiting => 'OBS の配信を待っています';
+
+  @override
+  String get voiceWhipPreviewStarting => '最初のフレームを待機中';
+
+  @override
+  String get voiceWhipPreviewFailed => 'プレビューを開始できませんでした';
+
+  @override
+  String get voiceWhipStatsTitle => '統計';
+
+  @override
+  String get voiceWhipStatsDescription => 'WHIP セッション中は受信と配信のカウンタを定期的に読み直します';
+
+  @override
+  String get voiceWhipNoStats => '統計はまだありません';
 
   @override
   String get voicePttShortcut => 'PTT ショートカット';
