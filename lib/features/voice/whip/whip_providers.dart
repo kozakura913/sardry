@@ -24,6 +24,7 @@ import 'whip_models.dart';
 import 'whip_server.dart';
 import 'whip_session.dart';
 import 'whip_settings.dart';
+import 'whip_webrtc_init.dart' show whipNativeLogsConfigured;
 
 /// WHIP 入力が使えるか (Linux かつエンコード済みリレー対応のビルド)。
 ///
@@ -433,7 +434,7 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
   /// flutter_webrtc は `package:logger` の Logger を要求するので、受け口は
   /// そちらの Output にし、実体はアプリ共通ログ (`log('webrtc')`) へ流す。
   static void _enableNativeLogs() {
-    if (_nativeLogsEnabled) return;
+    if (_nativeLogsEnabled || whipNativeLogsConfigured) return;
     // flutter_test は binding を初期化しないテストもあるため、テスト実行時は
     // 中継しない (EventChannel の購読が zone 例外になる)。
     if (Platform.environment.containsKey('FLUTTER_TEST')) return;
@@ -565,6 +566,9 @@ class _WhipShareHandle implements WhipScreenShareSource {
 
   @override
   bool get hasAudio => _session.audioRelayEnabled;
+
+  @override
+  Future<WhipRelayStats?> stats() => _session.stats();
 }
 
 final whipRuntimeProvider = NotifierProvider<WhipRuntime, WhipRuntimeState>(

@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:logger/logger.dart' as pkg_logger;
+import 'package:meta/meta.dart';
 
 import '../../../core/logging.dart';
 
@@ -43,12 +44,69 @@ Future<void> initializeWebRtcForWhip() async {
   enableWhipNativeLogs();
 }
 
+bool _whipNativeLogsConfigured = false;
+
+/// `enableWhipNativeLogs` で libwebrtc のネイティブログを設定済みか。
+///
+/// `WhipRuntime` の既定 `warning` 中継が、`SARDRY_WEBRTC_LOG` /
+/// `SARDRY_WHIP_DEBUG` で指定した `info` / `verbose` を上書きしないように
+/// 判定する。
+bool get whipNativeLogsConfigured => _whipNativeLogsConfigured;
+
+/// テスト用: [whipNativeLogsConfigured] を初期化する。
+@visibleForTesting
+void resetWhipNativeLogsConfiguredForTest() {
+  _whipNativeLogsConfigured = false;
+}
+
+/// 環境変数 `SARDRY_WHIP_DEBUG` が有効かどうかを判定する。
+///
+/// 値が `1` / `true` / `yes` / `verbose`（前後空白トリム・大文字小文字無視）
+/// なら true を返す。
+bool isWhipDebugEnabled({Map<String, String>? environment}) {
+  final env = environment ?? Platform.environment;
+  final raw = env['SARDRY_WHIP_DEBUG']?.trim().toLowerCase();
+  return raw == '1' || raw == 'true' || raw == 'yes' || raw == 'verbose';
+}
+
+/// 環境変数から libwebrtc ネイティブログの重大度を解決する。
+///
+/// `SARDRY_WEBRTC_LOG` が非空ならその値を優先する（`none` 指定時は無効の
+/// null を返す）。未設定でも `SARDRY_WHIP_DEBUG` が有効なら、`verbose` 指定時
+/// は `'verbose'`、それ以外は `'info'` を返す。どちらも無効なら null。
+String? resolveWhipNativeLogSeverity({Map<String, String>? environment}) {
+  final env = environment ?? Platform.environment;
+  final explicit = env['SARDRY_WEBRTC_LOG']?.trim().toLowerCase();
+  if (explicit != null && explicit.isNotEmpty) {
+    return explicit == 'none' ? null : explicit;
+  }
+  if (!isWhipDebugEnabled(environment: env)) {
+    return null;
+  }
+  final debugRaw = env['SARDRY_WHIP_DEBUG']?.trim().toLowerCase();
+  return debugRaw == 'verbose' ? 'verbose' : 'info';
+}
+
+/// WHIP のデバッグ診断ログ（バックグラウンド統計タイマー等）が有効か。
+///
+/// `SARDRY_WHIP_DEBUG` が有効、または `SARDRY_WEBRTC_LOG` が有効（`none` 以外）
+/// のとき true。`environment` を省略したテスト実行時は `FLUTTER_TEST` により
+/// false を返す。
+bool isWhipDiagnosticLoggingEnabled({Map<String, String>? environment}) {
+  if (environment == null && Platform.environment.containsKey('FLUTTER_TEST')) {
+    return false;
+  }
+  return isWhipDebugEnabled(environment: environment) ||
+      resolveWhipNativeLogSeverity(environment: environment) != null;
+}
+
 /// libwebrtc のネイティブログをアプリのログへ送る。
 ///
 /// flutter_webrtc は、`Helper.setLogger` でシンクが付けられている場合のみ
 /// ネイティブログを Dart へ転送する。既定の重大度は 'none' (無効)。
 /// アプリ起動時に `SARDRY_WEBRTC_LOG` を
-/// verbose|info|warning|error のいずれかに設定すると有効になる。
+/// verbose|info|warning|error のいずれかに設定するか、`SARDRY_WHIP_DEBUG`
+/// を有効 (`1`/`true`/`yes`/`verbose`) にすると有効になる。
 /// ビルドモードは問わない。リリースビルドでも、ログシンクを登録すると
 /// libwebrtc の最小重大度が引き下げられるため (`rtc_base/logging.cc` の
 /// `AddLogToStream` が `g_min_severity` を下げる)、RTC_LOG の行は届く。
@@ -58,12 +116,40 @@ Future<void> initializeWebRtcForWhip() async {
 /// キーフレーム要求・待機行が主対象になる。
 /// リレー自身の std::cerr 出力はここでは拾えない。確認するなら
 /// アプリをターミナルから起動する。
-void enableWhipNativeLogs() {
-  final severity = Platform.environment['SARDRY_WEBRTC_LOG'];
-  if (severity == null || severity.isEmpty) {
+void enableWhipNativeLogs({
+  Map<String, String>? environment,
+  @visibleForTesting
+  void Function(pkg_logger.Logger logger, String severity)? setLogger,
+}) {
+  final env = environment ?? Platform.environment;
+  if (env.containsKey('FLUTTER_TEST')) {
     return;
   }
-  rtc.Helper.setLogger(pkg_logger.Logger(output: _WebrtcLogOutput()), severity);
+  final severity = resolveWhipNativeLogSeverity(environment: env);
+  if (severity == null) {
+    return;
+  }
+  final apply = setLogger ?? rtc.Helper.setLogger;
+  try {
+    apply(
+      pkg_logger.Logger(
+        filter: _WebrtcLogPassFilter(),
+        printer: pkg_logger.SimplePrinter(colors: false),
+        output: _WebrtcLogOutput(),
+      ),
+      severity,
+    );
+    _whipNativeLogsConfigured = true;
+    log('voice').info('WHIP ネイティブログを有効化しました (severity=$severity)');
+  } on Object catch (e) {
+    log('voice').fine('WHIP ネイティブログの有効化に失敗しました', e);
+  }
+}
+
+/// ネイティブログのフィルタ (重大度は libwebrtc 側で絞済みのため常に通す)。
+class _WebrtcLogPassFilter extends pkg_logger.LogFilter {
+  @override
+  bool shouldLog(pkg_logger.LogEvent event) => true;
 }
 
 /// flutter_webrtc が要求する package:logger の出力先を、アプリのロガーへ橋渡しする。

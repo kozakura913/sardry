@@ -16,6 +16,7 @@ import '../screen_share_options.dart';
 import '../voice_error_format.dart';
 import '../voice_models.dart';
 import '../whip/whip_models.dart';
+import '../whip/whip_webrtc_init.dart' show isWhipDiagnosticLoggingEnabled;
 import 'voice_track_utils.dart';
 
 // コンストラクタの引数名を読みやすい公開名に保つため、private フィールドへの
@@ -59,6 +60,9 @@ abstract interface class WhipScreenShareSource {
 
   /// 音声のリレーが動いているか。false なら映像だけで共有する。
   bool get hasAudio;
+
+  /// リレーの現在統計を取得する（取得できない場合は null）。
+  Future<WhipRelayStats?> stats();
 }
 
 /// WHIP パススルー配信の、配信側 (LiveKit への送信) で実際に起きていること。
@@ -142,6 +146,111 @@ class WhipSendStats {
     final mime = codecMime;
     if (mime == null || mime.isEmpty) return null;
     return mime.split('/').last.toLowerCase();
+  }
+}
+
+/// WHIP デバッグ統計ログの定期ポーリング間隔。
+const Duration kWhipDebugStatsInterval = Duration(seconds: 2);
+
+String _formatWhipTargetMbps(int? targetBitrate) =>
+    targetBitrate == null ? '-' : (targetBitrate / 1000000).toStringAsFixed(1);
+
+/// WHIP 配信統計の初回スナップショット行を整形する。
+String formatWhipStatsLog({
+  WhipRelayStats? relay,
+  required WhipSendStats send,
+}) {
+  final targetMbps = _formatWhipTargetMbps(send.targetBitrate);
+  final relayPart = relay == null
+      ? ''
+      : 'relay(frames=${relay.frames}, key=${relay.keyFrames}, '
+            'dropped=${relay.dropped}) ';
+  final gapPart = relay == null
+      ? ''
+      : ', gap=${relay.frames - send.framesSent}';
+  return 'WHIP stats: $relayPart'
+      'send(codec=${send.codecName ?? '-'}, '
+      'encoder=${send.encoderImplementation ?? '-'}, '
+      'ssrc=${send.ssrc}, active=${send.active}, '
+      'framesSent=${send.framesSent}, '
+      'fps=${send.framesPerSecond.toStringAsFixed(1)}, '
+      'packetsSent=${send.packetsSent}, bytesSent=${send.bytesSent}, '
+      'pli=${send.pliCount}, fir=${send.firCount}, '
+      'nack=${send.nackCount}, retx=${send.retransmittedPacketsSent}, '
+      'huge=${send.hugeFramesSent}, targetMbps=$targetMbps$gapPart)';
+}
+
+/// WHIP 配信統計の 2 秒ごとの差分ログ行を整形する。
+String formatWhipStatsDeltaLog({
+  WhipRelayStats? prevRelay,
+  WhipRelayStats? relay,
+  required WhipSendStats prevSend,
+  required WhipSendStats send,
+}) {
+  final targetMbps = _formatWhipTargetMbps(send.targetBitrate);
+  final relayPart = prevRelay != null && relay != null
+      ? 'relay(+${relay.frames - prevRelay.frames}, '
+            'key+${relay.keyFrames - prevRelay.keyFrames}, '
+            'dropped+${relay.dropped - prevRelay.dropped}) '
+      : '';
+  final gapPart = relay == null
+      ? ''
+      : ', gap=${relay.frames - send.framesSent}';
+  return 'WHIP stats delta: $relayPart'
+      'send(+${send.framesSent - prevSend.framesSent}, '
+      'codec=${send.codecName ?? '-'}, '
+      'encoder=${send.encoderImplementation ?? '-'}, '
+      'ssrc=${send.ssrc}, '
+      'fps=${send.framesPerSecond.toStringAsFixed(1)}, '
+      'packets+${send.packetsSent - prevSend.packetsSent}, '
+      'bytes+${send.bytesSent - prevSend.bytesSent}, '
+      'pli+${send.pliCount - prevSend.pliCount}, '
+      'fir+${send.firCount - prevSend.firCount}, '
+      'nack+${send.nackCount - prevSend.nackCount}, '
+      'retx+${send.retransmittedPacketsSent - prevSend.retransmittedPacketsSent}, '
+      'huge+${send.hugeFramesSent - prevSend.hugeFramesSent}, '
+      'targetMbps=$targetMbps, '
+      'active=${send.active}$gapPart)';
+}
+
+/// WHIP 統計の前回スナップショットを保持し、初回・差分・SSRC 変化をログへ出す。
+class WhipStatsLogTracker {
+  WhipRelayStats? _lastRelay;
+  WhipSendStats? _lastSend;
+
+  /// 保持している前回スナップショットを破棄する。
+  void reset() {
+    _lastRelay = null;
+    _lastSend = null;
+  }
+
+  /// 統計スナップショットを `log('voice').info` へ出力する。
+  ///
+  /// [send] が null のときは何も出力しない。[relay] は取得できたときだけ載せる。
+  void record({WhipRelayStats? relay, WhipSendStats? send}) {
+    if (send == null) return;
+    final prevRelay = _lastRelay;
+    final prevSend = _lastSend;
+    _lastRelay = relay;
+    _lastSend = send;
+    if (prevSend?.ssrc != null &&
+        send.ssrc != null &&
+        prevSend!.ssrc != send.ssrc) {
+      log('voice')
+          .info('WHIP send SSRC changed: ${prevSend.ssrc} -> ${send.ssrc}');
+    }
+    if (prevSend == null) {
+      log('voice').info(formatWhipStatsLog(relay: relay, send: send));
+      return;
+    }
+    log('voice').info(
+      formatWhipStatsDeltaLog(
+        prevRelay: prevRelay,
+        relay: relay,
+        prevSend: prevSend,
+        send: send,
+      ),
+    );
   }
 }
 
@@ -344,6 +453,9 @@ class VoiceScreenShareController {
   VoiceScreenShareController({
     ScreenShareTracksFactory? tracksFactory,
     DesktopSourcesFetcher? desktopSourcesFetcher,
+    bool Function()? whipDebugLoggingEnabled,
+    Duration whipDebugStatsInterval = kWhipDebugStatsInterval,
+    @visibleForTesting Future<WhipSendStats?> Function()? whipSendStatsFetcher,
     required lk.Room? Function() room,
     required bool Function() isConnected,
     required int Function() generation,
@@ -358,6 +470,10 @@ class VoiceScreenShareController {
   }) : _tracksFactory = tracksFactory ?? _defaultScreenShareTracksFactory,
        _desktopSourcesFetcher =
            desktopSourcesFetcher ?? _defaultDesktopSourcesFetcher,
+       _whipDebugLoggingEnabled =
+           whipDebugLoggingEnabled ?? isWhipDiagnosticLoggingEnabled,
+       _whipDebugStatsInterval = whipDebugStatsInterval,
+       _whipSendStatsFetcher = whipSendStatsFetcher,
        _room = room,
        _isConnected = isConnected,
        _generation = generation,
@@ -372,6 +488,9 @@ class VoiceScreenShareController {
 
   final ScreenShareTracksFactory _tracksFactory;
   final DesktopSourcesFetcher _desktopSourcesFetcher;
+  final bool Function() _whipDebugLoggingEnabled;
+  final Duration _whipDebugStatsInterval;
+  final Future<WhipSendStats?> Function()? _whipSendStatsFetcher;
   final lk.Room? Function() _room;
   final bool Function() _isConnected;
   final int Function() _generation;
@@ -391,6 +510,9 @@ class VoiceScreenShareController {
 
   /// 共有中の WHIP パススルーの映像コーデック（通常の共有・未共有なら null）。
   WhipVideoCodec? _whipCodec;
+
+  /// 共有中の WHIP ソース（通常の共有・未共有なら null）。
+  WhipScreenShareSource? _whipSource;
 
   /// 画面共有の開始・停止を直列化するための実行中 Future。
   Future<void>? _op;
@@ -602,6 +724,7 @@ class VoiceScreenShareController {
     await _startScreenShare(
       sourceId: source.sourceId,
       sourceName: sourceName,
+      whipSource: source,
       whipCodec: source.codec,
       whipAudio: source.hasAudio,
     );
@@ -610,6 +733,7 @@ class VoiceScreenShareController {
   Future<void> _startScreenShare({
     required String sourceId,
     String? sourceName,
+    WhipScreenShareSource? whipSource,
     WhipVideoCodec? whipCodec,
     bool whipAudio = false,
   }) async {
@@ -654,6 +778,7 @@ class VoiceScreenShareController {
       audioTrack: audioTrack,
       gen: gen,
       sourceName: sourceName,
+      whipSource: whipSource,
       whipCodec: whipCodec,
     );
   }
@@ -692,6 +817,7 @@ class VoiceScreenShareController {
     required lk.LocalAudioTrack? audioTrack,
     required int gen,
     String? sourceName,
+    WhipScreenShareSource? whipSource,
     WhipVideoCodec? whipCodec,
   }) async {
     var activeAudioTrack = audioTrack;
@@ -805,12 +931,16 @@ class VoiceScreenShareController {
     _audioPublication = audioPublication;
     _sourceName = sourceName;
     _whipCodec = whipCodec;
+    _whipSource = whipSource;
     final localId = _localStreamId();
     if (localId != null) _onLocalStreamStarted(localId);
     // E2EE ルームでは自分の鍵インデックスを画面共有の送信側にも適用する。
     if (_isE2ee()) await _applyOwnKeyIndex();
     _onRebuildParticipants();
-    if (whipCodec != null) _scheduleWhipPublishCheck(gen);
+    if (whipCodec != null) {
+      _scheduleWhipPublishCheck(gen);
+      _startWhipDebugStatsTimer(gen);
+    }
   }
 
   // ---------------------------------------------------------------- WHIP 配信側検査
@@ -822,6 +952,9 @@ class VoiceScreenShareController {
   ];
 
   Timer? _whipCheckTimer;
+  Timer? _whipDebugStatsTimer;
+  bool _whipDebugStatsBusy = false;
+  final WhipStatsLogTracker _whipStatsLogTracker = WhipStatsLogTracker();
 
   /// 進行済みの検査回数。
   int _whipCheckRound = 0;
@@ -836,12 +969,23 @@ class VoiceScreenShareController {
   WhipSendStats? get whipSendStats =>
       _whipCodec == null ? null : _whipSendStats;
 
+  /// バックグラウンドの WHIP デバッグ統計ログタイマーが稼働中か。
+  bool get isWhipDebugStatsLoggingActive => _whipDebugStatsTimer != null;
+
   /// 共有中の WHIP 配信の統計を現在値へ更新する。
   ///
   /// 設定画面の統計カードが定期的に呼ぶ。統計が取れないときは直近の
   /// スナップショットを返して、共有の制御やログには影響させない。
   Future<WhipSendStats?> refreshSendStats() async {
     if (_whipCodec == null || _track == null) return null;
+    if (_whipSendStatsFetcher != null) {
+      final stats = await _whipSendStatsFetcher();
+      if (stats != null) {
+        _whipSendStats = stats;
+        _lastSendStatsNote = null;
+      }
+      return _whipSendStats;
+    }
     String note;
     try {
       // `engine` / `publisher` は LiveKit が internal 指定しているが、配信側の
@@ -879,6 +1023,58 @@ class VoiceScreenShareController {
     _whipCheckTimer = null;
     _whipCheckRound = 0;
     _whipSendStats = null;
+  }
+
+  /// WHIP デバッグ統計の定期ログ出力を開始する（デバッグ有効時のみ）。
+  void _startWhipDebugStatsTimer(int gen) {
+    _stopWhipDebugStatsTimer();
+    if (!_whipDebugLoggingEnabled()) return;
+    late final Timer timer;
+    timer = Timer.periodic(_whipDebugStatsInterval, (_) {
+      unawaited(_pollWhipDebugStats(gen, timer));
+    });
+    _whipDebugStatsTimer = timer;
+  }
+
+  void _stopWhipDebugStatsTimer() {
+    _whipDebugStatsTimer?.cancel();
+    _whipDebugStatsTimer = null;
+    _whipDebugStatsBusy = false;
+    _whipStatsLogTracker.reset();
+  }
+
+  Future<void> _pollWhipDebugStats(int gen, Timer timer) async {
+    if (_whipDebugStatsBusy) return;
+    if (!identical(_whipDebugStatsTimer, timer) ||
+        gen != _generation() ||
+        _track == null ||
+        _whipCodec == null) {
+      return;
+    }
+    _whipDebugStatsBusy = true;
+    try {
+      WhipRelayStats? relayStats;
+      final source = _whipSource;
+      if (source != null) {
+        try {
+          relayStats = await source.stats();
+        } on Object catch (e) {
+          log('voice').fine('WHIP リレー統計の取得に失敗しました', e);
+        }
+      }
+      final sendStats = await refreshSendStats();
+      if (!identical(_whipDebugStatsTimer, timer) ||
+          gen != _generation() ||
+          _track == null ||
+          _whipCodec == null) {
+        return;
+      }
+      _whipStatsLogTracker.record(relay: relayStats, send: sendStats);
+    } on Object catch (e) {
+      log('voice').fine('WHIP デバッグ統計の定期取得に失敗しました', e);
+    } finally {
+      _whipDebugStatsBusy = false;
+    }
   }
 
   /// WHIP 共有開始後の配信側検査を予約する。
@@ -1008,6 +1204,7 @@ class VoiceScreenShareController {
   Future<void> _stopScreenShare() async {
     final gen = _generation();
     _cancelWhipPublishCheck();
+    _stopWhipDebugStatsTimer();
     // 先にフィールドを空にし、停止待ちの間に再開始・参照されないようにする。
     final track = _track;
     final audioTrack = _audioTrack;
@@ -1023,6 +1220,7 @@ class VoiceScreenShareController {
     _audioPublication = null;
     _sourceName = null;
     _whipCodec = null;
+    _whipSource = null;
     final local = _room()?.localParticipant;
     if (local != null) {
       log('voice').fine('画面共有の停止: unpublish から');
@@ -1215,6 +1413,7 @@ class VoiceScreenShareController {
     _stopRequested = true;
     _busy = false;
     _cancelWhipPublishCheck();
+    _stopWhipDebugStatsTimer();
     final video = _track;
     final audio = _audioTrack;
     _track = null;
@@ -1223,6 +1422,7 @@ class VoiceScreenShareController {
     _audioPublication = null;
     _sourceName = null;
     _whipCodec = null;
+    _whipSource = null;
     return (video: video, audio: audio);
   }
 }

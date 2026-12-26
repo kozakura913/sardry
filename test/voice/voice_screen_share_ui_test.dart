@@ -151,6 +151,7 @@ void main() {
         .thenAnswer((_) async => [monitor]);
     when(() => controller.whipSendStats).thenReturn(null);
     when(() => controller.refreshWhipSendStats()).thenAnswer((_) async => null);
+    when(() => controller.isWhipDebugStatsLoggingActive).thenReturn(false);
   });
 
   VoiceVideoStream localScreenShare() => const VoiceVideoStream(

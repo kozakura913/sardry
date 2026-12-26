@@ -1382,6 +1382,10 @@ class VoiceController {
   Future<WhipSendStats?> refreshWhipSendStats() =>
       _screenShare.refreshSendStats();
 
+  /// バックグラウンドの WHIP デバッグ統計ログタイマーが稼働中か。
+  bool get isWhipDebugStatsLoggingActive =>
+      _screenShare.isWhipDebugStatsLoggingActive;
+
   /// 画面共有を停止する。
   ///
   /// 共有中でも開始処理中でもないときは何もしない。停止は再接続中でも実行し、
