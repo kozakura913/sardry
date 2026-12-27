@@ -406,30 +406,32 @@ List<rtc.SourceType> desktopCaptureSourceTypes({
 /// 既定の画面共有キャプチャ元の列挙。
 ///
 /// 画面共有はデスクトップ（Linux / Windows）専用なので、それ以外では空を返す。
-/// サムネイルは全ソース分を並列で要求し、失敗したソースは thumbnail を null にして
-/// 一覧から落とさない（一部のウィンドウだけ取得できない環境がある）。
+/// X11 等での同時サムネイル取得による競合・負荷を避けるためサムネイルは 1 件ずつ
+/// 順次要求し、失敗したソースは thumbnail を null にして一覧から落とさない
+/// （一部のウィンドウだけ取得できない環境がある）。
 Future<List<VoiceScreenShareSource>> _defaultDesktopSourcesFetcher() async {
   if (kIsWeb || !(Platform.isLinux || Platform.isWindows)) return const [];
   final sources = await rtc.desktopCapturer.getSources(
     types: desktopCaptureSourceTypes(),
   );
-  return Future.wait([
-    for (final source in sources)
-      () async {
-        Uint8List? thumbnail;
-        try {
-          thumbnail = await rtc.desktopCapturer.getThumbnail(source);
-        } on Object catch (e) {
-          log('voice').fine('画面共有ソースのサムネイル取得に失敗しました: ${source.id}', e);
-        }
-        return VoiceScreenShareSource(
-          id: source.id,
-          name: source.name,
-          isWindow: source.type == rtc.SourceType.Window,
-          thumbnail: thumbnail,
-        );
-      }(),
-  ]);
+  final results = <VoiceScreenShareSource>[];
+  for (final source in sources) {
+    Uint8List? thumbnail;
+    try {
+      thumbnail = await rtc.desktopCapturer.getThumbnail(source);
+    } on Object catch (e) {
+      log('voice').fine('画面共有ソースのサムネイル取得に失敗しました: ${source.id}', e);
+    }
+    results.add(
+      VoiceScreenShareSource(
+        id: source.id,
+        name: source.name,
+        isWindow: source.type == rtc.SourceType.Window,
+        thumbnail: thumbnail,
+      ),
+    );
+  }
+  return results;
 }
 
 /// 画面共有操作中の状態変化を通知するコールバック。
