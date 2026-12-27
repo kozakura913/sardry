@@ -26,12 +26,25 @@ import 'whip_session.dart';
 import 'whip_settings.dart';
 import 'whip_webrtc_init.dart' show whipNativeLogsConfigured;
 
-/// WHIP 入力が使えるか (Linux かつエンコード済みリレー対応のビルド)。
+/// WHIP 入力を使うためのプラットフォームか。
+///
+/// Web は対象外。Linux と Windows のデスクトップビルドは、ネイティブの
+/// エンコード済みリレーがあれば使える。
+bool isWhipInputPlatformSupported({
+  bool? isWeb,
+  bool? isLinux,
+  bool? isWindows,
+}) {
+  if (isWeb ?? kIsWeb) return false;
+  return (isLinux ?? Platform.isLinux) || (isWindows ?? Platform.isWindows);
+}
+
+/// WHIP 入力が使えるか (Linux / Windows でエンコード済みリレー対応のビルド)。
 ///
 /// 開発者向け設定では判定しない。ネイティブ插件が無いテスト環境では
 /// false になるため、UI テストでは override する。
 final whipInputSupportedProvider = FutureProvider<bool>((ref) async {
-  if (kIsWeb || !Platform.isLinux) return false;
+  if (!isWhipInputPlatformSupported()) return false;
   try {
     return await WhipWebRtcRelay.isSupported();
   } on Object catch (e) {

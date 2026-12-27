@@ -151,6 +151,43 @@ void main() {
 
   setUpAll(() => registerFallbackValue(_FallbackWhipSource()));
 
+  group('isWhipInputPlatformSupported プラットフォーム対応', () {
+    test('Linux と Windows はサポートされ、Web とその他は対象外', () {
+      expect(
+        isWhipInputPlatformSupported(
+          isWeb: false,
+          isLinux: true,
+          isWindows: false,
+        ),
+        isTrue,
+      );
+      expect(
+        isWhipInputPlatformSupported(
+          isWeb: false,
+          isLinux: false,
+          isWindows: true,
+        ),
+        isTrue,
+      );
+      expect(
+        isWhipInputPlatformSupported(
+          isWeb: true,
+          isLinux: true,
+          isWindows: true,
+        ),
+        isFalse,
+      );
+      expect(
+        isWhipInputPlatformSupported(
+          isWeb: false,
+          isLinux: false,
+          isWindows: false,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   late ProviderContainer container;
   late StreamController<VoiceCallState> callState;
   late _FakeSessionFactory sessionFactory;

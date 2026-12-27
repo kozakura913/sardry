@@ -137,8 +137,9 @@ class ScreenShareSettingsPage extends ConsumerWidget {
 
 /// OBS (WHIP) 入力の設定節（URL・トークン・ポート・待受け状態・推奨設定）。
 ///
-/// WHIP 入力に対応する環境（Linux でエンコード済みリレーが使えるビルド）でだけ
-/// 表示する。表示の可否は呼び出し側が [whipInputSupportedProvider] で判定する。
+/// WHIP 入力をサポートする環境（エンコード済みリレーをサポートする
+/// Linux または Windows ビルド）でのみ表示する。表示するかどうかは、
+/// 呼び出し側が [whipInputSupportedProvider] を用いて決定する。
 class _WhipSettingsSection extends ConsumerStatefulWidget {
   const _WhipSettingsSection();
 

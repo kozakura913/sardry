@@ -10,7 +10,7 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 
 - 画面共有のソースとして「OBS (WHIP)」を選べるようにします。
 - OBS はストリームを、アプリが localhost で立てる WHIP のエンドポイントに送ります。アプリは受け取った映像 (H.264 / AV1) と音声 (Opus) をデコードも再エンコードもせず、flutter-webrtc のエンコード済みリレーを使って画面共有 (映像と `screenShareAudio`) として LiveKit に配信します。
-- PoC のスコープ: Linux x64、映像 (H.264 / AV1)、音声 (Opus)、E2EE ルームでの利用。開発者向けの設定は設けず、対応環境では常に使えるようにします。
+- PoC のスコープ: Linux x64 / Windows x64、映像 (H.264 / AV1)、音声 (Opus)、E2EE ルームでの利用。開発者向けの設定は設けず、対応環境では常に使えるようにします。
 - flutter-webrtc の実装は本計画の対象外です。sardry はフォークが公開するリレー API を利用し、`pubspec.yaml` の override で固定します。
 - libwebrtc の運用がフォークから「上流 + パッチ」に変わっても、アプリ側のコードは変わりません。
 
@@ -180,7 +180,6 @@ flutter-webrtc 側の実装は別作業で完了しています (`https://github
 ## 9. スコープ外とあとの作業
 
 - HEVC のパススルー。
-- Windows への対応。
 - サイマルキャストのパススルー (OBS の rid レイヤー)。
 - デコードや再エンコードによるフォールバック (AV1 非対応クライアント向けのトランスコードなど)。
 - WHIP のトリクル ICE (`PATCH`) 対応。
@@ -221,3 +220,9 @@ main が画面共有まわりを大きく分割したため、WHIP 側をその�
 - パッチ 03 から、目標ビットレート 0 での全フレーム破棄と、1.5 倍超過が 30 フレーム続いたときのキーフレーム待ちを削除しました。
 - ネイティブテスト `third_party/libwebrtc/tests/passthrough_rate_test.cc` を追加し、目標 0 と超過時に全フレームが転送されることを確認しています。
 - `libwebrtc_version.ini` は `m150.7871.09-p8` (sha256 `3bac3069...`) を指します。Linux デバッグバンドルの `libwebrtc.so` は p8 アーカイブとバイト単位で一致します。
+
+## 13. Windows x64 対応 (2026-12-27)
+
+- Windows x64 対応は後から追加した。ピン留め済みの flutter-webrtc は `kozakura913/libwebrtc-wrapper` が `m150.7871.09-p18` で公開したパッチ適用済み Windows x64 アーカイブを使い、Windows x64 ではエンコード済みリレーを既定で有効にする。Windows arm64 は上流アーカイブを使い、リレーはスタブとしてビルドする。
+- sardry 側は `whipInputSupportedProvider` の OS 判定を Linux / Windows に広げた。x64 / arm64 の判定はアプリでは持たず、ネイティブの `encodedRelayIsSupported` の結果で WHIP タブの表示可否を決める。
+- Windows x64 の受け入れ確認は未実施。PR の Windows ビルドでピン留め済みアーカイブを取得し、`libwebrtc.dll` が同梱されることを確認したあと、OBS の H.264 / AV1 + Opus、E2EE、プレビュー、共有停止・再共有、OBS の配信終了を確認する。
