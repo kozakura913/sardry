@@ -226,3 +226,18 @@ main が画面共有まわりを大きく分割したため、WHIP 側をその�
 - Windows x64 対応は後から追加した。ピン留め済みの flutter-webrtc は `kozakura913/libwebrtc-wrapper` が `m150.7871.09-p18` で公開したパッチ適用済み Windows x64 アーカイブを使い、Windows x64 ではエンコード済みリレーを既定で有効にする。Windows arm64 は上流アーカイブを使い、リレーはスタブとしてビルドする。
 - sardry 側は `whipInputSupportedProvider` の OS 判定を Linux / Windows に広げた。x64 / arm64 の判定はアプリでは持たず、ネイティブの `encodedRelayIsSupported` の結果で WHIP タブの表示可否を決める。
 - Windows x64 の受け入れ確認は未実施。PR の Windows ビルドでピン留め済みアーカイブを取得し、`libwebrtc.dll` が同梱されることを確認したあと、OBS の H.264 / AV1 + Opus、E2EE、プレビュー、共有停止・再共有、OBS の配信終了を確認する。
+
+### Windows の AV1 未送信フレーム (2026-12-27)
+
+- Windows の AV1 のみ、共有は開始されるが全フレームが未送信のまま (0 fps)。
+  H.264 は動作する。
+- 根本原因: livekit_client は画面共有で常に L1T3 を要求する。Windows の
+  libwebrtc アーカイブは libaom AV1 を含むため、Linux が依存する L1T3 → L1T1
+  の自動補正 (`QueryCodecSupport` 経由) が実行されず、フォークの
+  `PassthroughVideoEncoder::InitEncode` が L1T3 設定を拒否して送信側に
+  エンコーダーが居ない状態になっていた。
+- ラッパー側でモードを受け付けて L1T1 としてリレーするよう修正した
+  (アーティファクト m150.7871.09-p19)。Linux の挙動は不変。p19 への再ピンは
+  保留中で、手順は `obs_whip_win_av1_svc_patches/` に保存した。
+- プレビュー有効時の切断は切り分け中。プレビュー無効では切断せず 0 fps のみ。
+  p19 で送信が復活した後に改めて再現を確認する。

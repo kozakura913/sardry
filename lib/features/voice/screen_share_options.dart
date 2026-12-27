@@ -164,9 +164,15 @@ const int kWhipPassthroughMaxFramerate = 240;
 /// WHIP パススルー配信で AV1 に求める scalabilityMode。
 ///
 /// livekit_client は AV1 の画面共有で常に `L1T3` を指定するが、パススルー
-/// エンコーダーは単一の空間・時間レイヤーしか転送できない。libwebrtc が
-/// `QueryCodecSupport` のスケーラビリティ情報 (フォークは L1T1 だけを広告)
-/// を見て `L1T3` → `L1T1` へ自動補正するため、アプリ側での補正は不要。
+/// エンコーダーは空間レイヤーと時間レイヤーをそれぞれ 1 つずつしか転送できない。
+/// Linux x64 では libwebrtc がフォークの `QueryCodecSupport` のスケーラビリティ
+/// 情報 (L1T1 のみ広告) を読み取り、`L1T3` を `L1T1` へ自動補正するため、
+/// アプリ側での補正は不要。Windows x64 ではデリゲートの libaom が `L1T3` を
+/// 広告するため補正が実行されず、設定がそのままエンコーダーへ届く。フォークの
+/// アーティファクト m150.7871.09-p19 以降はエンコーダーがこれを受け付けて
+/// L1T1 としてリレーする。それより古いピンでは Windows の AV1 共有は
+/// エンコーダー初期化に失敗し、全フレームが未送信になる
+/// (`obs_whip_win_av1_svc_patches/` を参照)。
 const String kWhipPassthroughScalabilityMode = 'L1T1';
 
 /// [BroadcastSettings] から画面共有のキャプチャオプションを組み立てる。
