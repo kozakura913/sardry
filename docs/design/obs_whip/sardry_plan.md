@@ -242,3 +242,17 @@ main が画面共有まわりを大きく分割したため、WHIP 側をその�
   手順は `obs_whip_win_av1_svc_patches/` に保存した。
 - プレビュー有効時の切断は切り分け中。プレビュー無効では切断せず 0 fps のみ。
   p19 で送信が復活した後に改めて再現を確認する。
+
+## 14. WHIP ピアが LiveKit の STUN/TURN を継承していた問題 (2026-12-29)
+
+- flutter-webrtc の `FlutterWebRTCBase` は `configuration_` をメンバーとして持ち、
+  ピア接続ごとに使い回していた。`iceServers: []` で WHIP ピアを作っても、先に
+  作成した LiveKit のピア接続で解析された STUN/TURN が共有設定に残ったまま
+  使われていた。
+- フォーク側は設定をピア接続ごとに組み立て、解析のたびに初期化し、
+  `CreateIceServers` の範囲外書き込みを直し、`urls` の複数エントリを個別の
+  IceServer スロットへ展開するよう修正した (flutter-webrtc `19effbc`)。
+- libwebrtc アーティファクトは m150.7871.09-p19 のまま。C++ のみの変更で
+  アーティファクトの再ビルドは不要。sardry のピンを `19effbc` へ更新し、
+  `flutter analyze` と `flutter test -j "$(nproc)"` (1547 件) を通した。
+  Linux デバッグビルドでも p19 ヘッダーに対してプラグインが再ビルドされる。
