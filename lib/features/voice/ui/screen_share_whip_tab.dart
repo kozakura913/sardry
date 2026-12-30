@@ -1,7 +1,8 @@
 // 画面共有ピッカーの「OBS (WHIP)」タブ。
 //
 // 受信・配信のカウンタは設定画面の統計カテゴリへ移動した。ここには
-// サーバー状態、プレビュー、セッション状態だけを表示する。
+// サーバー状態、待受けアドレスのチェックボックス、プレビュー、
+// セッション状態だけを表示する。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../voice_error_format.dart';
 import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
+import 'whip_allow_remote_checkbox.dart';
 import 'whip_preview_view.dart';
 
 /// WHIP タブ本文。ピッカーから呼ばれる。
@@ -56,8 +58,11 @@ class ScreenShareWhipTab extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       switch (server) {
-                        WhipServerListening(:final port) =>
-                          l10n.voiceWhipListening(port),
+                        final WhipServerListening listening =>
+                          l10n.voiceWhipListening(
+                            listening.bindHost,
+                            listening.port,
+                          ),
                         WhipServerStartFailed(:final error) => formatVoiceError(
                           error,
                           l10n,
@@ -86,6 +91,9 @@ class ScreenShareWhipTab extends ConsumerWidget {
                 ),
                 key: const Key('screenShareWhip.url'),
                 style: TextStyle(fontSize: 12, color: colors.textStrong),
+              ),
+              const WhipAllowRemoteCheckbox(
+                checkboxKey: Key('screenShareWhip.allowRemote'),
               ),
             ],
           ),

@@ -1307,10 +1307,17 @@
   "voiceWhipTokenCopied": "トークンをコピーしました",
   "voiceWhipPortTitle": "ポート",
   "voiceWhipPortSave": "ポートを保存",
-  "voiceWhipListening": "127.0.0.1:{port} で待ち受けています",
+  "voiceWhipAllowRemote": "他のPCからの接続を受け入れる",
+  "@voiceWhipAllowRemote": {
+    "description": "WHIP の待受けを 0.0.0.0 へ広げるチェックボックス"
+  },
+  "voiceWhipListening": "{host}:{port} で待ち受けています",
   "@voiceWhipListening": {
     "description": "WHIP サーバーの待受け中表示",
     "placeholders": {
+      "host": {
+        "type": "String"
+      },
       "port": {
         "type": "int"
       }

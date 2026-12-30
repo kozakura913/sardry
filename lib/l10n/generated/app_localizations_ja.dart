@@ -1905,8 +1905,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get voiceWhipPortSave => 'ポートを保存';
 
   @override
-  String voiceWhipListening(int port) {
-    return '127.0.0.1:$port で待ち受けています';
+  String get voiceWhipAllowRemote => '他のPCからの接続を受け入れる';
+
+  @override
+  String voiceWhipListening(String host, int port) {
+    return '$host:$port で待ち受けています';
   }
 
   @override

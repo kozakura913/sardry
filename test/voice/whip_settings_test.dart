@@ -46,6 +46,23 @@ void main() {
       expect((await store.load()).port, kMaxWhipPort);
     });
 
+    test('他 PC からの接続は既定でオフで、保存すると再現する', () async {
+      final store = const WhipSettingsStore();
+      final first = await store.load();
+      expect(first.allowRemote, kDefaultWhipAllowRemote);
+
+      final saved = await store.saveAllowRemote(true);
+      expect(saved.allowRemote, isTrue);
+      // 他の設定はそのまま残す。
+      expect(saved.port, first.port);
+      expect(saved.token, first.token);
+
+      final loaded = await store.load();
+      expect(loaded.allowRemote, isTrue);
+      expect((await store.saveAllowRemote(false)).allowRemote, isFalse);
+      expect((await store.load()).allowRemote, isFalse);
+    });
+
     test('プレビュー設定は既定 ON で、保存すると再現する', () async {
       final store = const WhipSettingsStore();
       expect(await store.loadPreviewEnabled(), kDefaultWhipPreviewEnabled);
@@ -72,6 +89,30 @@ void main() {
       expect(config.port, kDefaultWhipPort);
       // 不正なトークンは作り直す。
       expect(config.token.length, 43);
+    });
+
+    test('allowRemote の型が不正なら既定値を使う', () async {
+      SharedPreferences.setMockInitialValues({
+        'voice_whip.v1': jsonEncode({
+          'port': 16000,
+          'token': 'saved-token',
+          'allowRemote': 'yes',
+        }),
+      });
+      final config = await const WhipSettingsStore().load();
+      expect(config.port, 16000);
+      expect(config.token, 'saved-token');
+      expect(config.allowRemote, kDefaultWhipAllowRemote);
+    });
+
+    test('保存する JSON に allowRemote を含める', () async {
+      final store = const WhipSettingsStore();
+      final saved = await store.saveAllowRemote(true);
+      final prefs = await SharedPreferences.getInstance();
+      final raw = jsonDecode(prefs.getString('voice_whip.v1')!) as Map;
+      expect(raw['allowRemote'], isTrue);
+      expect(raw['port'], saved.port);
+      expect(raw['token'], saved.token);
     });
   });
 

@@ -25,14 +25,20 @@ class _MockVoiceController extends Mock implements VoiceController {}
 /// mocktail のフォールバック値 (共有ソース)。
 class _FallbackWhipSource extends Fake implements WhipScreenShareSource {}
 
-/// 固定の設定を返すプロバイダ (トークン生成と保存を省略する)。
+/// 設定を保持するだけのプロバイダ (トークン生成と保存を省略する)。
 class _FixedWhipConfigNotifier extends WhipConfigNotifier {
-  _FixedWhipConfigNotifier(this.config);
+  _FixedWhipConfigNotifier(this._config);
 
-  final WhipConfig config;
+  WhipConfig _config;
 
   @override
-  Future<WhipConfig> build() async => config;
+  Future<WhipConfig> build() async => _config;
+
+  @override
+  Future<void> setAllowRemote(bool allowRemote) async {
+    _config = _config.copyWith(allowRemote: allowRemote);
+    state = AsyncData(_config);
+  }
 }
 
 /// プレビュー設定の可変値 (shared_preferences を呼ばない)。
@@ -193,6 +199,7 @@ void main() {
   late _FakeSessionFactory sessionFactory;
   late _MockVoiceController voiceController;
   late WhipConfig config;
+  late _FixedWhipConfigNotifier configNotifier;
 
   VoiceCallState call({bool connected = true, bool sharing = false}) =>
       VoiceCallState(
@@ -206,6 +213,7 @@ void main() {
   /// ランタイムを作る (通話状態は [callState] 経由で流し込む)。
   void setupContainer() {
     config = const WhipConfig(port: 0, token: token);
+    configNotifier = _FixedWhipConfigNotifier(config);
     sessionFactory = _FakeSessionFactory();
     voiceController = _MockVoiceController();
     when(() => voiceController.stopScreenShare()).thenAnswer((_) async {});
@@ -219,7 +227,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         voiceCallStateProvider.overrideWith((ref) => callState.stream),
-        whipConfigProvider.overrideWith(() => _FixedWhipConfigNotifier(config)),
+        whipConfigProvider.overrideWith(() => configNotifier),
         whipPreviewEnabledProvider.overrideWith(
           () => _MutableWhipPreviewNotifier(true),
         ),
@@ -289,6 +297,30 @@ void main() {
         container.read(whipRuntimeProvider).server,
         isA<WhipServerStopped>(),
       );
+    });
+
+    test('他 PC 許可へ切り替えると 0.0.0.0 で待ち受け直す', () async {
+      await runtime().openTab();
+      final first =
+          container.read(whipRuntimeProvider).server as WhipServerListening;
+      expect(first.allowRemote, isFalse);
+      expect(first.bindHost, '127.0.0.1');
+
+      await configNotifier.setAllowRemote(true);
+      await settle();
+
+      final next =
+          container.read(whipRuntimeProvider).server as WhipServerListening;
+      expect(next.allowRemote, isTrue);
+      expect(next.bindHost, '0.0.0.0');
+      expect(next.port, greaterThan(0));
+
+      await configNotifier.setAllowRemote(false);
+      await settle();
+      final back =
+          container.read(whipRuntimeProvider).server as WhipServerListening;
+      expect(back.allowRemote, isFalse);
+      expect(back.bindHost, '127.0.0.1');
     });
 
     test('通話中でないタブ開きでは待受けしない', () async {

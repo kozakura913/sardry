@@ -1558,6 +1558,41 @@ void main() {
       );
     });
 
+    testWidgets('WHIP タブのチェックボックスで他 PC からの接続を切り替えられる', (tester) async {
+      final container = await pumpPicker(
+        tester,
+        whipSupported: true,
+        whipRuntime: _FakeWhipRuntime(),
+      );
+
+      await tester.tap(find.byKey(const Key('screenSharePicker.tabWhip')));
+      await tester.pumpAndSettle();
+
+      final checkbox = find.descendant(
+        of: find.byKey(const Key('screenShareWhip.allowRemote')),
+        matching: find.byType(Checkbox),
+      );
+      expect(checkbox, findsOneWidget);
+      expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+
+      // オンにすると設定へ保存される (サーバーは偽物なので待受けは変わらない)。
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+      expect(
+        (await container.read(whipConfigProvider.future)).allowRemote,
+        isTrue,
+      );
+      expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+
+      // オフに戻せる。
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+      expect(
+        (await container.read(whipConfigProvider.future)).allowRemote,
+        isFalse,
+      );
+    });
+
     testWidgets('セッションがあるとプレビュー枠を表示し、トラックでビルダーを描画する', (tester) async {
       final runtime = _FakeWhipRuntime(
         initial: const WhipRuntimeState(
@@ -2031,6 +2066,41 @@ void main() {
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(await container.read(whipPreviewEnabledProvider.future), isTrue);
+    });
+
+    testWidgets('他 PC からの接続を受け入れるチェックボックスが保存される', (tester) async {
+      final container = await pumpSettingsPage(
+        tester,
+        screenShareUiSupported: true,
+        whipSupported: true,
+      );
+      await tester.tap(find.text(l10n.settingsSectionScreenShare));
+      await tester.pumpAndSettle();
+
+      final checkbox = find.descendant(
+        of: find.byKey(const Key('screenShareSettings.whipAllowRemote')),
+        matching: find.byType(Checkbox),
+      );
+      await tester.scrollUntilVisible(
+        checkbox,
+        200,
+        scrollable: screenShareSettingsScrollable(),
+      );
+      // チェックボックスまでスクロールしてからタップする。
+      await tester.ensureVisible(checkbox);
+      await tester.pumpAndSettle();
+      expect(checkbox, findsOneWidget);
+      expect(tester.widget<Checkbox>(checkbox).value, kDefaultWhipAllowRemote);
+
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+      final saved = await container.read(whipConfigProvider.future);
+      expect(saved.allowRemote, isTrue);
+      expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+
+      // 設定は shared_preferences に残る (他設定と同じキーに保存)。
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('voice_whip.v1'), contains('allowRemote'));
     });
 
     testWidgets('設定画面の統計カテゴリで WHIP の統計を表示しキーフレームを要求できる', (tester) async {

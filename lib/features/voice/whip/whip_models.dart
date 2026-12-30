@@ -18,6 +18,9 @@ const int kMaxWhipPort = 65535;
 /// OBS 入力のプレビューを有効にするかの既定値。
 const bool kDefaultWhipPreviewEnabled = true;
 
+/// 他 PC からの接続を受け入れるかの既定値 (オフなら 127.0.0.1 だけ)。
+const bool kDefaultWhipAllowRemote = false;
+
 /// WHIP の設定で保存するポートの範囲を丸める。
 int clampWhipPort(int port) => port.clamp(kMinWhipPort, kMaxWhipPort);
 
@@ -65,7 +68,11 @@ enum WhipEndReason {
 /// WHIP の接続設定。有効化フラグは持たず、対応環境では常に使える。
 @immutable
 class WhipConfig {
-  const WhipConfig({required this.port, required this.token});
+  const WhipConfig({
+    required this.port,
+    required this.token,
+    this.allowRemote = kDefaultWhipAllowRemote,
+  });
 
   /// サーバーが待ち受けるポート。
   final int port;
@@ -73,19 +80,29 @@ class WhipConfig {
   /// OBS が Authorization ヘッダーに載せるベアラートークン。
   final String token;
 
-  WhipConfig copyWith({int? port, String? token}) =>
-      WhipConfig(port: port ?? this.port, token: token ?? this.token);
+  /// 0.0.0.0 で待ち受けて、他の PC からも受け付けるか。
+  final bool allowRemote;
+
+  WhipConfig copyWith({int? port, String? token, bool? allowRemote}) =>
+      WhipConfig(
+        port: port ?? this.port,
+        token: token ?? this.token,
+        allowRemote: allowRemote ?? this.allowRemote,
+      );
 
   @override
   bool operator ==(Object other) =>
-      other is WhipConfig && other.port == port && other.token == token;
+      other is WhipConfig &&
+      other.port == port &&
+      other.token == token &&
+      other.allowRemote == allowRemote;
 
   @override
-  int get hashCode => Object.hash(port, token);
+  int get hashCode => Object.hash(port, token, allowRemote);
 
   /// トークンはログへ出さないため、表示には載せない。
   @override
-  String toString() => 'WhipConfig(port: $port)';
+  String toString() => 'WhipConfig(port: $port, allowRemote: $allowRemote)';
 }
 
 /// WHIP セッションの進行状態。
@@ -164,9 +181,18 @@ final class WhipServerStopped extends WhipServerState {
 
 /// 待ち受けている。[port] は実際にバインドしたポート。
 final class WhipServerListening extends WhipServerState {
-  const WhipServerListening(this.port);
+  const WhipServerListening(
+    this.port, {
+    this.allowRemote = kDefaultWhipAllowRemote,
+  });
 
   final int port;
+
+  /// 0.0.0.0 で待ち受けているか (false は 127.0.0.1 だけ)。
+  final bool allowRemote;
+
+  /// 待受けアドレスの表示 (`127.0.0.1` か `0.0.0.0`)。
+  String get bindHost => allowRemote ? '0.0.0.0' : '127.0.0.1';
 }
 
 /// 待受けに失敗した。原因はエラーメッセージとして出す。

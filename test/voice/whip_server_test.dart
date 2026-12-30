@@ -1,7 +1,8 @@
 // OBS を受け付ける WHIP サーバーのテスト。
 //
 // 認証、メソッド、Content-Type、ボディサイズ、同時セッション数、
-// 待受けの開始と停止、トークンをログへ出さないことを確かめる。
+// 待受けの開始と停止、待受けアドレス (127.0.0.1 / 0.0.0.0)、
+// トークンをログへ出さないことを確かめる。
 
 import 'dart:async';
 import 'dart:convert';
@@ -341,13 +342,50 @@ void main() {
       expect(factory!.sessions.single.closeCalls, 1);
     });
 
+    test('既定は 127.0.0.1 だけで待ち受ける', () async {
+      await startServer();
+      expect(
+        server!.boundAddress?.address,
+        InternetAddress.loopbackIPv4.address,
+      );
+    });
+
+    test('他 PC 許可なら 0.0.0.0 で待ち受け、そのアドレスへ接続できる', () async {
+      await startServer(
+        config: const WhipConfig(port: 0, token: _token, allowRemote: true),
+      );
+      expect(server!.boundAddress?.address, InternetAddress.anyIPv4.address);
+      final port = server!.boundPort!;
+      final others = (await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+      )).expand((i) => i.addresses).where((a) => !a.isLoopback).toList();
+      if (others.isEmpty) return;
+      final probe = HttpClient();
+      probe.connectionTimeout = const Duration(seconds: 2);
+      addTearDown(() => probe.close(force: true));
+      for (final address in others) {
+        final request = await probe.postUrl(
+          Uri.parse('http://${address.address}:$port/whip'),
+        );
+        request.headers.contentType = ContentType.parse('application/sdp');
+        request.write('v=0\r\noffer\r\n');
+        final response = await request.close();
+        // 待受けできていることだけ確かめる (セッションを作らず 401 で応答させる)。
+        expect(
+          response.statusCode,
+          HttpStatus.unauthorized,
+          reason: address.address,
+        );
+        await _bodyOf(response);
+      }
+    });
+
     test('localhost 以外では待ち受けない', () async {
       await startServer();
       final port = server!.boundPort!;
-      final others = (await NetworkInterface.list())
-          .expand((i) => i.addresses)
-          .where((a) => !a.isLoopback)
-          .toList();
+      final others = (await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+      )).expand((i) => i.addresses).where((a) => !a.isLoopback).toList();
       if (others.isEmpty) return;
       final probe = HttpClient();
       probe.connectionTimeout = const Duration(seconds: 2);

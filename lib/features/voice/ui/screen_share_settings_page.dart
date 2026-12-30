@@ -23,6 +23,7 @@ import '../whip/whip_models.dart';
 import '../whip/whip_providers.dart';
 import 'screen_share_quality_controls.dart';
 import 'voice_settings_widgets.dart';
+import 'whip_allow_remote_checkbox.dart';
 import 'whip_stats_section.dart';
 
 class ScreenShareSettingsPage extends ConsumerWidget {
@@ -305,9 +306,14 @@ class _WhipSettingsSectionState extends ConsumerState<_WhipSettingsSection> {
                 ],
               ),
               const SizedBox(height: 8),
+              const WhipAllowRemoteCheckbox(
+                checkboxKey: Key('screenShareSettings.whipAllowRemote'),
+              ),
+              const SizedBox(height: 8),
               Text(
                 switch (server) {
-                  WhipServerListening() => l10n.voiceWhipListening(server.port),
+                  final WhipServerListening listening =>
+                    l10n.voiceWhipListening(listening.bindHost, listening.port),
                   WhipServerStartFailed(:final error) => formatVoiceError(
                     error,
                     l10n,

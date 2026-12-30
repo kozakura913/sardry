@@ -1,6 +1,7 @@
 // WHIP の HTTP サーバー。
 //
-// 127.0.0.1 だけで待ち受け、OBS から届く SDP オファーをセッションへ渡す。
+// 既定は 127.0.0.1 だけの待受けで、他 PC からの接続を許可したときだけ
+// 0.0.0.0 で待ち受ける。OBS から届く SDP オファーをセッションへ渡す。
 // 待受けは、通話中に画面共有ピッカーの WHIP タブを開いている間だけ行う。
 // トークンはログへ記録しない。
 
@@ -67,13 +68,19 @@ class WhipServer {
   /// バインドしたポート。待受けしていなければ null。
   int? get boundPort => _server?.port;
 
+  /// バインドしたアドレス (`127.0.0.1` か `0.0.0.0`)。待受けしていなければ null。
+  InternetAddress? get boundAddress => _server?.address;
+
   /// 待受けを始める。ポートが使用中なら [WhipPortInUseException] を投げる。
   Future<void> start() async {
     if (_server != null) return;
+    // 他 PC からの接続を許可している間だけ 0.0.0.0 で待ち受ける。
+    final address = config.allowRemote
+        ? InternetAddress.anyIPv4
+        : InternetAddress.loopbackIPv4;
     final HttpServer server;
     try {
-      // ループバック ONLY: never accept connections from other hosts.
-      server = await HttpServer.bind(InternetAddress.loopbackIPv4, config.port);
+      server = await HttpServer.bind(address, config.port);
     } on SocketException catch (e) {
       if (_isAddressInUse(e)) {
         throw WhipPortInUseException(config.port);
@@ -81,7 +88,8 @@ class WhipServer {
       rethrow;
     }
     _server = server;
-    log('voice').info('WHIP サーバーを 127.0.0.1:${server.port} で開始しました');
+    log('voice')
+        .info('WHIP サーバーを ${server.address.address}:${server.port} で開始しました');
     unawaited(_accept(server));
   }
 

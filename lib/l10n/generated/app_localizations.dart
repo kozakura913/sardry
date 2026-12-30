@@ -3493,11 +3493,17 @@ abstract class AppLocalizations {
   /// **'ポートを保存'**
   String get voiceWhipPortSave;
 
+  /// WHIP の待受けを 0.0.0.0 へ広げるチェックボックス
+  ///
+  /// In ja, this message translates to:
+  /// **'他のPCからの接続を受け入れる'**
+  String get voiceWhipAllowRemote;
+
   /// WHIP サーバーの待受け中表示
   ///
   /// In ja, this message translates to:
-  /// **'127.0.0.1:{port} で待ち受けています'**
-  String voiceWhipListening(int port);
+  /// **'{host}:{port} で待ち受けています'**
+  String voiceWhipListening(String host, int port);
 
   /// No description provided for @voiceWhipNotListening.
   ///

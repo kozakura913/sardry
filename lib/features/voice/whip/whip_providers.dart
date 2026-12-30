@@ -53,7 +53,7 @@ final whipInputSupportedProvider = FutureProvider<bool>((ref) async {
   }
 });
 
-/// WHIP の設定 (ポートとトークン)。
+/// WHIP の設定 (ポート・トークン・他 PC からの接続)。
 class WhipConfigNotifier extends AsyncNotifier<WhipConfig> {
   final _store = const WhipSettingsStore();
 
@@ -69,6 +69,12 @@ class WhipConfigNotifier extends AsyncNotifier<WhipConfig> {
   /// ベアラートークンを作り直す。
   Future<void> regenerateToken() async {
     final next = await _store.regenerateToken();
+    state = AsyncData(next);
+  }
+
+  /// 他 PC からの接続を受け付けるかを保存する (稼働中は設定変更で再起動する)。
+  Future<void> setAllowRemote(bool allowRemote) async {
+    final next = await _store.saveAllowRemote(allowRemote);
     state = AsyncData(next);
   }
 }
@@ -417,7 +423,10 @@ class WhipRuntime extends Notifier<WhipRuntimeState> {
     _server = server;
     _serverConfig = config;
     state = state.copyWith(
-      server: WhipServerListening(server.boundPort ?? config.port),
+      server: WhipServerListening(
+        server.boundPort ?? config.port,
+        allowRemote: config.allowRemote,
+      ),
     );
   }
 
