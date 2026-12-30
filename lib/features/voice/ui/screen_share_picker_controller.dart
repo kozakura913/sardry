@@ -8,10 +8,18 @@ import '../broadcast_settings.dart';
 import '../voice_controller.dart';
 import '../voice_models.dart';
 import '../voice_providers.dart';
+import '../whip/whip_providers.dart';
 import 'screen_share_picker_state.dart';
 
 class ScreenSharePickerController extends Notifier<ScreenSharePickerState> {
   late VoiceController _controller;
+
+  /// WHIP ランタイム。dispose では ref を使えないので、タブを開いたときに
+  /// 確保しておく (初回は [selectWhipTab] で初期化する)。
+  WhipRuntime? _whipRuntime;
+
+  /// WHIP タブを開いたことがあるか（閉じる処理の判定用）。
+  bool _whipTabOpened = false;
 
   /// 古い取得結果が新しい結果を上書きしないための世代番号。
   int _loadToken = 0;
@@ -33,6 +41,14 @@ class ScreenSharePickerController extends Notifier<ScreenSharePickerState> {
       _ownedPrepared = null;
       if (prepared != null) {
         unawaited(_controller.discardPreparedScreenShare(prepared));
+      }
+      // ピッカーコントローラは autoDispose なので、ここで WHIP タブも閉じる。
+      // 「共有を開始」で閉じるときはコントローラ側が handoff を立てており、
+      // セッションと待受けは共有の終了まで残る。
+      final runtime = _whipRuntime;
+      if (_whipTabOpened && runtime != null) {
+        _whipTabOpened = false;
+        unawaited(runtime.closeTab());
       }
     });
     // Wayland（OS ネイティブポータル）では Flutter 側でソース列挙を行わない。
@@ -98,12 +114,25 @@ class ScreenSharePickerController extends Notifier<ScreenSharePickerState> {
 
   /// 表示中のタブを切り替える。
   void selectTab(bool windows) {
+    // ソースタブへ戻るなら WHIP タブを閉じる (待受けとセッションも止まる)。
+    if (state.whipTab) selectWhipTab(false);
     if (state.windowsTab == windows) return;
     state = state.copyWith(
       windowsTab: windows,
       // 表示していないタブの選択を持ち越さない。
       selected: null,
     );
+  }
+
+  /// OBS (WHIP) タブに切り替える。タブを開くと WHIP サーバーが起動し、
+  /// 離れるとサーバーは止まる。
+  void selectWhipTab(bool whip) {
+    if (state.whipTab == whip) return;
+    state = state.copyWith(whipTab: whip);
+    final runtime = ref.read(whipRuntimeProvider.notifier);
+    _whipRuntime = runtime;
+    _whipTabOpened = whip;
+    unawaited(whip ? runtime.openTab() : runtime.closeTab());
   }
 
   /// キャプチャ元を選択する。

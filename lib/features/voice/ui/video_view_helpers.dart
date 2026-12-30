@@ -2,13 +2,16 @@
 
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../voice_controller.dart';
 import '../voice_models.dart';
+import '../whip/whip_providers.dart';
 import 'video_stream_tile.dart';
+import 'whip_preview_view.dart';
 
 /// 配信のミラー表示を決める。
 ///
@@ -49,6 +52,32 @@ Widget buildLivekitVideo(
     key: ValueKey('${stream.streamId}:${track.sid ?? track.hashCode}'),
     fit: lk.VideoViewFit.contain,
     mirrorMode: resolveVideoMirrorMode(stream),
+  );
+}
+
+/// 配信カードに描画する映像を選ぶ。
+///
+/// WHIP での画面共有中は、配信しているローカルトラックがエンコード済みフレーム
+/// のため LiveKit の renderer では描画できない。受信側リモートトラックの
+/// プレビューに切り替える。通常の画面共有・カメラ配信は従来どおり LiveKit の
+/// トラックを描画する。
+Widget buildStreamVideo(
+  WidgetRef ref,
+  BuildContext context,
+  VoiceController controller,
+  VoiceVideoStream stream, {
+  Color? loadingColor,
+}) {
+  if (stream.isLocal &&
+      stream.source == VoiceVideoSource.screenShare &&
+      ref.watch(whipRuntimeProvider).shareActive) {
+    return WhipPreviewView(key: ValueKey('whipPreview:${stream.streamId}'));
+  }
+  return buildLivekitVideo(
+    context,
+    controller,
+    stream,
+    loadingColor: loadingColor,
   );
 }
 

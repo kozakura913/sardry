@@ -10,11 +10,14 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sardry/core/logging.dart';
 import 'package:sardry/features/voice/broadcast_settings.dart';
+import 'package:sardry/features/voice/controller/voice_screen_share_controller.dart';
 import 'package:sardry/features/voice/screen_share_options.dart';
 import 'package:sardry/features/voice/voice_controller.dart';
 import 'package:sardry/features/voice/voice_error_format.dart';
 import 'package:sardry/features/voice/voice_models.dart';
+import 'package:sardry/features/voice/whip/whip_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeDb extends Fake implements DatabaseApi {}
@@ -71,6 +74,29 @@ class _FakeMediaStream extends Fake implements rtc.MediaStream {
   String get id => _id;
 }
 
+/// WHIP（OBS 入力）の共有ソースのフェイク。
+class _FakeWhipSource implements WhipScreenShareSource {
+  _FakeWhipSource({
+    this.codec = WhipVideoCodec.h264,
+    this.hasAudio = true,
+    this.relayStats,
+  });
+
+  @override
+  String get sourceId => 'whip-relay:42';
+
+  @override
+  final WhipVideoCodec codec;
+
+  @override
+  final bool hasAudio;
+
+  WhipRelayStats? relayStats;
+
+  @override
+  Future<WhipRelayStats?> stats() async => relayStats;
+}
+
 void main() {
   late Client client;
   late _MockLkRoom room;
@@ -123,6 +149,7 @@ void main() {
   _MockScreenShareVideoTrack screenShareVideoTrack({
     _FakeMediaStreamTrack? mediaTrack,
     rtc.MediaStream? mediaStream,
+    rtc.RTCRtpSender? sender,
   }) {
     final track = _MockScreenShareVideoTrack();
     when(() => track.stop()).thenAnswer((_) async => true);
@@ -131,7 +158,7 @@ void main() {
         .thenReturn(mediaTrack ?? _FakeMediaStreamTrack());
     when(() => track.mediaStream)
         .thenReturn(mediaStream ?? _FakeMediaStream('stream-video'));
-    when(() => track.sender).thenReturn(null);
+    when(() => track.sender).thenReturn(sender);
     return track;
   }
 
@@ -1360,5 +1387,597 @@ void main() {
         expect(videoMediaTrack.stopCount, 0);
       },
     );
+  });
+
+  group('WHIP（OBS 入力）での共有', () {
+    test('パススルーで映像と音声公開し、音声リレー中は screenShareAudio も配信する', () async {
+      final video = screenShareVideoTrack();
+      final audio = screenShareAudioTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      final audioPub = audioPublication('TR_WA', track: audio);
+      MvScreenShareCaptureOptions? captured;
+
+      final vc = createController(
+        tracksFactory: (options) async {
+          captured = options;
+          return [video, audio];
+        },
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+      stubPublishAudio(audioPub);
+
+      await vc.startWhipScreenShare(
+        _FakeWhipSource(hasAudio: true),
+        sourceName: 'OBS (WHIP)',
+      );
+
+      // リレー由来のソース。解像度上限は付けず、音声はリレーから取る。
+      expect(captured, isNotNull);
+      expect(captured!.sourceId, 'whip-relay:42');
+      expect(captured!.captureScreenAudio, isTrue);
+      expect(captured!.maxWidth, isNull);
+      expect(captured!.maxHeight, isNull);
+
+      final published = verify(
+        () => participant.publishVideoTrack(
+          captureAny(),
+          publishOptions: captureAny(named: 'publishOptions'),
+        ),
+      ).captured;
+      final options = published[1] as lk.VideoPublishOptions;
+      expect(options.videoCodec, 'h264');
+      expect(options.backupVideoCodec.enabled, isFalse);
+      expect(options.simulcast, isFalse);
+      // OBS の設定に従うため、アプリのスライダー上限は使わない。
+      expect(
+        options.screenShareEncoding!.maxBitrate,
+        kWhipPassthroughMaxBitrate,
+      );
+
+      verify(() => audio.start()).called(1);
+      verify(
+        () => participant.publishAudioTrack(
+          audio,
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).called(1);
+      expect(vc.state.screenShareEnabled, isTrue);
+      expect(vc.state.screenShareSourceName, 'OBS (WHIP)');
+    });
+
+    test('音声なしのセッションは captureScreenAudio なしで映像だけ配信する', () async {
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      MvScreenShareCaptureOptions? captured;
+
+      final vc = createController(
+        tracksFactory: (options) async {
+          captured = options;
+          return [video];
+        },
+      );
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await vc.startWhipScreenShare(_FakeWhipSource(hasAudio: false));
+
+      expect(captured!.captureScreenAudio, isFalse);
+      verifyNever(
+        () => participant.publishAudioTrack(
+          any(),
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      );
+      expect(vc.state.screenShareEnabled, isTrue);
+    });
+
+    test('サーバーが配信コーデックを書き換えた検査は配信側統計で行う（公開はそのまま始まる）', () async {
+      // flutter_webrtc の sender.parameters はアテにできないため、書き換え
+      // 検査は publish 完了後の配信側統計 (_checkWhipPublish) で行う。
+      // ここでは公開そのものが成功することだけを確認する。
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+
+      final vc = createController(tracksFactory: (_) async => [video]);
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await vc.startWhipScreenShare(
+        _FakeWhipSource(codec: WhipVideoCodec.h264),
+      );
+
+      expect(vc.state.screenShareEnabled, isTrue);
+      expect(vc.whipSendStats, isNull); // 検査完了前は未取得
+    });
+
+    test('WHIP 共有中は配信設定の即時反映 (applyEncoding) を無視する', () async {
+      final encoding = rtc.RTCRtpEncoding(maxBitrate: 1, maxFramerate: 1);
+      final sender = _MockRtpSender();
+      when(() => sender.parameters).thenReturn(
+        rtc.RTCRtpParameters(
+          codecs: [rtc.RTCRTPCodec(name: 'H264')],
+          encodings: [encoding],
+        ),
+      );
+      when(() => sender.setParameters(any())).thenAnswer((_) async => true);
+      final video = screenShareVideoTrack(sender: sender);
+      final videoPub = videoPublication('TR_W', track: video);
+
+      final vc = createController(tracksFactory: (_) async => [video]);
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      await vc.startWhipScreenShare(_FakeWhipSource());
+      expect(vc.state.screenShareEnabled, isTrue);
+
+      await vc.updateBroadcastSettings(
+        const BroadcastSettings(
+          screenShareBitrateKbps: 1000,
+          screenShareFps: 10,
+        ),
+      );
+      verifyNever(() => sender.setParameters(any()));
+    });
+
+    test('共有を止めてもソース (WHIP セッション) はそのまま', () async {
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      final vc = createController(tracksFactory: (_) async => [video]);
+      addTearDown(vc.dispose);
+      vc.debugAttachLkRoomForCameraTest(room, matrixRoom: matrixRoom);
+      stubPublishVideo(videoPub);
+
+      final source = _FakeWhipSource();
+      await vc.startWhipScreenShare(source);
+      await vc.stopScreenShare();
+
+      expect(vc.state.screenShareEnabled, isFalse);
+      // セッション側 (呼び出し側) はそのまま再度開始できる。
+      await vc.startWhipScreenShare(source);
+      expect(vc.state.screenShareEnabled, isTrue);
+      verify(
+        () => participant.publishVideoTrack(
+          video,
+          publishOptions: any(named: 'publishOptions'),
+        ),
+      ).called(2);
+    });
+  });
+
+  group('WHIP 配信側統計の読み取り', () {
+    rtc.StatsReport report(
+      String id,
+      String type,
+      Map<String, Object?> values,
+    ) => rtc.StatsReport(id, type, 0, values);
+
+    test('videoCodecsInSdp: 映像の m= 行から RTX などを除いて順に返す', () {
+      final sdp = [
+        'v=0',
+        'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+        'a=rtpmap:111 opus/48000/2',
+        'm=video 9 UDP/TLS/RTP/SAVPF 45 96 98 99 100',
+        'a=rtpmap:45 AV1/90000',
+        'a=rtpmap:96 VP8/90000',
+        'a=rtpmap:98 rtx/90000',
+        'a=rtpmap:99 VP9/90000',
+        'a=rtpmap:100 H264/90000',
+      ].join('\n');
+      expect(videoCodecsInSdp(sdp), ['av1', 'vp8', 'vp9', 'h264']);
+      expect(videoCodecsInSdp('v=0\n'), isEmpty);
+      expect(videoCodecsInSdp(null), isEmpty);
+    });
+
+    test('映像の outbound-rtp が無ければ null', () {
+      expect(
+        parseWhipSendStats([
+          report('out-audio', 'outbound-rtp', {
+            'kind': 'audio',
+            'framesSent': 9,
+          }),
+        ]),
+        isNull,
+      );
+    });
+
+    test('outbound-rtp と codec-stats からコーデック・実装・フレーム数を求める', () {
+      final stats = parseWhipSendStats([
+        report('codec-1', 'codec', {'mimeType': 'video/AV1'}),
+        report('out-vid', 'outbound-rtp', {
+          'kind': 'video',
+          'codecId': 'codec-1',
+          'encoderImplementation': 'PassthroughAV1',
+          'framesSent': 120,
+          'framesPerSecond': 29.5,
+          'pliCount': 7,
+          'firCount': 1,
+          'nackCount': 23,
+          'retransmittedPacketsSent': 15,
+          'hugeFramesSent': 4,
+          'packetsSent': 2200,
+          'bytesSent': 1040000,
+          'ssrc': 333, // ネイティブ実体は int (kUint32 → Dart int)。
+          'active': true,
+          'targetBitrate': 8500000,
+        }),
+      ]);
+      expect(stats, isNotNull);
+      expect(stats!.codecName, 'av1');
+      expect(stats.encoderImplementation, 'PassthroughAV1');
+      expect(stats.framesSent, 120);
+      expect(stats.framesPerSecond, 29.5);
+      expect(stats.pliCount, 7);
+      expect(stats.firCount, 1);
+      expect(stats.nackCount, 23);
+      expect(stats.retransmittedPacketsSent, 15);
+      expect(stats.hugeFramesSent, 4);
+      expect(stats.packetsSent, 2200);
+      expect(stats.bytesSent, 1040000);
+      expect(stats.ssrc, '333');
+      expect(stats.active, true);
+      expect(stats.targetBitrate, 8500000);
+    });
+
+    test('mediaType が video の古い形式も映像として扱う', () {
+      final stats = parseWhipSendStats([
+        report('out-vid', 'outbound-rtp', {
+          'mediaType': 'video',
+          'framesSent': 3,
+        }),
+      ]);
+      expect(stats, isNotNull);
+      expect(stats!.codecName, isNull);
+      expect(stats.framesSent, 3);
+      // 統計に出ていないカウンタは 0、targetBitrate は null。
+      expect(stats.pliCount, 0);
+      expect(stats.nackCount, 0);
+      expect(stats.packetsSent, 0);
+      expect(stats.ssrc, isNull);
+      expect(stats.active, isNull);
+      expect(stats.targetBitrate, isNull);
+    });
+
+    test('whipCodecMismatch: 実際のコーデックが読めなければ検証しない', () {
+      expect(
+        whipCodecMismatch(
+          trackCodec: null,
+          statsCodecName: null,
+          requested: WhipVideoCodec.av1,
+        ),
+        isNull,
+      );
+      expect(
+        whipCodecMismatch(
+          trackCodec: '',
+          statsCodecName: '',
+          requested: WhipVideoCodec.av1,
+        ),
+        isNull,
+      );
+    });
+
+    test('whipCodecMismatch: 一致なら null（統計を優先）', () {
+      expect(
+        whipCodecMismatch(
+          trackCodec: 'AV1',
+          statsCodecName: 'AV1',
+          requested: WhipVideoCodec.av1,
+        ),
+        isNull,
+      );
+      expect(
+        whipCodecMismatch(
+          trackCodec: null,
+          statsCodecName: 'h264',
+          requested: WhipVideoCodec.h264,
+        ),
+        isNull,
+      );
+      expect(
+        whipCodecMismatch(
+          trackCodec: 'AV1',
+          statsCodecName: null,
+          requested: WhipVideoCodec.av1,
+        ),
+        isNull,
+      );
+    });
+
+    test('whipCodecMismatch: 統計が要求と違えば trackCodec が一致していても検出する', () {
+      // livekit_client の track.codec は要求した av1 のままでも、実際に
+      // ネゴシエートされた統計が vp8 ならサーバー側で別コーデックに
+      // フォールバックしている。
+      expect(
+        whipCodecMismatch(
+          trackCodec: 'av1',
+          statsCodecName: 'vp8',
+          requested: WhipVideoCodec.av1,
+        ),
+        'vp8',
+      );
+      expect(
+        whipCodecMismatch(
+          trackCodec: 'vp8',
+          statsCodecName: 'av1',
+          requested: WhipVideoCodec.av1,
+        ),
+        isNull,
+      );
+    });
+
+    test('whipCodecMismatch: 統計が読めなければ trackCodec で検証する', () {
+      expect(
+        whipCodecMismatch(
+          trackCodec: 'vp8',
+          statsCodecName: null,
+          requested: WhipVideoCodec.av1,
+        ),
+        'vp8',
+      );
+    });
+
+    test('formatWhipStatsLog / formatWhipStatsDeltaLog が全診断項目を含む', () {
+      const relay1 = WhipRelayStats(frames: 100, keyFrames: 2, dropped: 1);
+      const send1 = WhipSendStats(
+        codecMime: 'video/AV1',
+        encoderImplementation: 'PassthroughAV1',
+        framesSent: 95,
+        framesPerSecond: 30.0,
+        pliCount: 1,
+        firCount: 0,
+        nackCount: 4,
+        retransmittedPacketsSent: 2,
+        hugeFramesSent: 3,
+        packetsSent: 1000,
+        bytesSent: 500000,
+        ssrc: '111',
+        active: true,
+        targetBitrate: 8500000,
+      );
+      const relay2 = WhipRelayStats(frames: 160, keyFrames: 3, dropped: 2);
+      const send2 = WhipSendStats(
+        codecMime: 'video/AV1',
+        encoderImplementation: 'PassthroughAV1',
+        framesSent: 150,
+        framesPerSecond: 29.5,
+        pliCount: 2,
+        firCount: 1,
+        nackCount: 9,
+        retransmittedPacketsSent: 6,
+        hugeFramesSent: 5,
+        packetsSent: 1800,
+        bytesSent: 920000,
+        ssrc: '111',
+        active: true,
+        targetBitrate: 2300000,
+      );
+
+      final initial = formatWhipStatsLog(relay: relay1, send: send1);
+      expect(initial, contains('WHIP stats:'));
+      expect(initial, contains('relay(frames=100, key=2, dropped=1)'));
+      expect(initial, contains('codec=av1'));
+      expect(initial, contains('encoder=PassthroughAV1'));
+      expect(initial, contains('ssrc=111'));
+      expect(initial, contains('active=true'));
+      expect(initial, contains('fps=30.0'));
+      expect(initial, contains('huge=3'));
+      expect(initial, contains('targetMbps=8.5'));
+      expect(initial, contains('gap=5'));
+
+      final delta = formatWhipStatsDeltaLog(
+        prevRelay: relay1,
+        relay: relay2,
+        prevSend: send1,
+        send: send2,
+      );
+      expect(delta, contains('WHIP stats delta:'));
+      expect(delta, contains('relay(+60, key+1, dropped+1)'));
+      expect(delta, contains('send(+55,'));
+      expect(delta, contains('codec=av1'));
+      expect(delta, contains('encoder=PassthroughAV1'));
+      expect(delta, contains('ssrc=111'));
+      expect(delta, contains('fps=29.5'));
+      expect(delta, contains('huge+2'));
+      expect(delta, contains('targetMbps=2.3'));
+      expect(delta, contains('active=true'));
+      expect(delta, contains('gap=10'));
+    });
+
+    test('WhipStatsLogTracker は初回・差分・SSRC 変化を出力する', () {
+      final logs = <String>[];
+      final sub = log('voice').onRecord.listen((r) => logs.add(r.message));
+      addTearDown(sub.cancel);
+
+      final tracker = WhipStatsLogTracker();
+      const relay1 = WhipRelayStats(frames: 10, keyFrames: 1, dropped: 0);
+      const send1 = WhipSendStats(
+        codecMime: 'video/H264',
+        encoderImplementation: 'PassthroughH264',
+        framesSent: 10,
+        framesPerSecond: 60.0,
+        pliCount: 0,
+        firCount: 0,
+        nackCount: 0,
+        retransmittedPacketsSent: 0,
+        hugeFramesSent: 1,
+        packetsSent: 100,
+        bytesSent: 50000,
+        ssrc: '100',
+        active: true,
+        targetBitrate: 10000000,
+      );
+      const relay2 = WhipRelayStats(frames: 70, keyFrames: 2, dropped: 0);
+      const send2 = WhipSendStats(
+        codecMime: 'video/H264',
+        encoderImplementation: 'PassthroughH264',
+        framesSent: 70,
+        framesPerSecond: 59.8,
+        pliCount: 1,
+        firCount: 0,
+        nackCount: 2,
+        retransmittedPacketsSent: 1,
+        hugeFramesSent: 2,
+        packetsSent: 700,
+        bytesSent: 350000,
+        ssrc: '200',
+        active: true,
+        targetBitrate: 9500000,
+      );
+
+      tracker.record(relay: relay1, send: send1);
+      tracker.record(relay: relay2, send: send2);
+
+      expect(logs, hasLength(3));
+      expect(logs[0], startsWith('WHIP stats:'));
+      expect(logs[1], 'WHIP send SSRC changed: 100 -> 200');
+      expect(logs[2], startsWith('WHIP stats delta:'));
+      expect(logs[2], contains('huge+1'));
+      expect(logs[2], contains('targetMbps=9.5'));
+    });
+
+    test('デバッグ有効時は WHIP 共有中にバックグラウンドで統計ログを定期出力し、停止・破棄で止まる', () async {
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      stubPublishVideo(videoPub);
+
+      var sendStats = const WhipSendStats(
+        codecMime: 'video/AV1',
+        encoderImplementation: 'PassthroughAV1',
+        framesSent: 30,
+        framesPerSecond: 30.0,
+        pliCount: 0,
+        firCount: 0,
+        nackCount: 0,
+        retransmittedPacketsSent: 0,
+        hugeFramesSent: 1,
+        packetsSent: 300,
+        bytesSent: 150000,
+        ssrc: '42',
+        active: true,
+        targetBitrate: 6000000,
+      );
+      final source = _FakeWhipSource(
+        codec: WhipVideoCodec.av1,
+        hasAudio: false,
+        relayStats: const WhipRelayStats(frames: 32, keyFrames: 1, dropped: 0),
+      );
+      var polls = 0;
+
+      final controller = VoiceScreenShareController(
+        tracksFactory: (_) async => [video],
+        whipDebugLoggingEnabled: () => true,
+        whipDebugStatsInterval: const Duration(milliseconds: 20),
+        whipSendStatsFetcher: () async {
+          polls++;
+          if (polls == 2) {
+            source.relayStats = const WhipRelayStats(
+              frames: 92,
+              keyFrames: 2,
+              dropped: 1,
+            );
+            sendStats = const WhipSendStats(
+              codecMime: 'video/AV1',
+              encoderImplementation: 'PassthroughAV1',
+              framesSent: 88,
+              framesPerSecond: 29.0,
+              pliCount: 1,
+              firCount: 0,
+              nackCount: 3,
+              retransmittedPacketsSent: 1,
+              hugeFramesSent: 2,
+              packetsSent: 900,
+              bytesSent: 450000,
+              ssrc: '42',
+              active: true,
+              targetBitrate: 4200000,
+            );
+          }
+          return sendStats;
+        },
+        room: () => room,
+        isConnected: () => true,
+        generation: () => 1,
+        broadcastSettings: () => const BroadcastSettings(),
+        isE2ee: () => false,
+        localStreamId: () => localStreamId,
+        applyOwnKeyIndex: () async {},
+        onStateChanged: ({
+          required busy,
+          enabled,
+          sourceName,
+          required clearSourceName,
+        }) {},
+        onLocalStreamStarted: (_) {},
+        onLocalStreamStopped: (_) {},
+        onRebuildParticipants: () {},
+      );
+      addTearDown(controller.beginTeardown);
+
+      final logs = <String>[];
+      final sub = log('voice').onRecord.listen((r) => logs.add(r.message));
+      addTearDown(sub.cancel);
+
+      await controller.startWhip(source: source, sourceName: 'OBS');
+      expect(controller.isWhipDebugStatsLoggingActive, isTrue);
+
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+      await controller.stop();
+      expect(controller.isWhipDebugStatsLoggingActive, isFalse);
+
+      expect(logs.any((m) => m.startsWith('WHIP stats:')), isTrue);
+      expect(
+        logs.any(
+          (m) =>
+              m.startsWith('WHIP stats delta:') &&
+              m.contains('huge+1') &&
+              m.contains('targetMbps=4.2'),
+        ),
+        isTrue,
+      );
+
+      final countAfterStop = polls;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(polls, countAfterStop);
+    });
+
+    test('デバッグ無効時は WHIP 共有中でもバックグラウンド統計タイマーを起動しない', () async {
+      final video = screenShareVideoTrack();
+      final videoPub = videoPublication('TR_W', track: video);
+      stubPublishVideo(videoPub);
+
+      final controller = VoiceScreenShareController(
+        tracksFactory: (_) async => [video],
+        whipDebugLoggingEnabled: () => false,
+        whipDebugStatsInterval: const Duration(milliseconds: 10),
+        room: () => room,
+        isConnected: () => true,
+        generation: () => 1,
+        broadcastSettings: () => const BroadcastSettings(),
+        isE2ee: () => false,
+        localStreamId: () => localStreamId,
+        applyOwnKeyIndex: () async {},
+        onStateChanged: ({
+          required busy,
+          enabled,
+          sourceName,
+          required clearSourceName,
+        }) {},
+        onLocalStreamStarted: (_) {},
+        onLocalStreamStopped: (_) {},
+        onRebuildParticipants: () {},
+      );
+      addTearDown(controller.beginTeardown);
+
+      await controller.startWhip(
+        source: _FakeWhipSource(hasAudio: false),
+        sourceName: 'OBS',
+      );
+      expect(controller.isWhipDebugStatsLoggingActive, isFalse);
+    });
   });
 }

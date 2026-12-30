@@ -79,6 +79,7 @@ class ScreenSharePickerState with _$ScreenSharePickerState {
     required this.sourcesState,
     required this.nativeState,
     this.windowsTab = false,
+    this.whipTab = false,
     this.selected,
   });
 
@@ -90,6 +91,9 @@ class ScreenSharePickerState with _$ScreenSharePickerState {
 
   /// ウィンドウタブを選択中か（false ならモニター）。
   final bool windowsTab;
+
+  /// OBS (WHIP) タブを選択中か。開いている間だけ WHIP サーバーが待ち受ける。
+  final bool whipTab;
 
   /// 選択中のキャプチャ元。
   final VoiceScreenShareSource? selected;
